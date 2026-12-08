@@ -26,7 +26,9 @@ internal static class ScrollRequestExtensions
     ///         <paramref name="requests" />.
     ///     </para>
     /// </remarks>
-    /// <param name="bindableFactory">The factory that makes the values. A view model gets it from <c>IOutput</c>.</param>
+    /// <param name="bindableFactory">
+    ///     The factory that makes the values. A view model gets it from <c>IOutput</c>.
+    /// </param>
     /// <param name="requests">The positions to scroll to.</param>
     /// <returns>The bindables.</returns>
     /// <exception cref="ArgumentNullException">
@@ -51,7 +53,9 @@ internal static class ScrollRequestExtensions
     ///         When a request and a clear or a report come in one transaction, the request wins.
     ///     </para>
     /// </remarks>
-    /// <param name="bindableFactory">The factory that makes the values. A view model gets it from <c>IOutput</c>.</param>
+    /// <param name="bindableFactory">
+    ///     The factory that makes the values. A view model gets it from <c>IOutput</c>.
+    /// </param>
     /// <param name="requests">The positions to scroll to.</param>
     /// <param name="clears">The events that withdraw the request.</param>
     /// <returns>The bindables.</returns>
@@ -123,7 +127,9 @@ internal static class ScrollRequestExtensions
     /// <typeparam name="TKey">The type of the keys of the collection.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
-    /// <param name="bindableFactory">The factory that makes the values. A view model gets it from <c>IOutput</c>.</param>
+    /// <param name="bindableFactory">
+    ///     The factory that makes the values. A view model gets it from <c>IOutput</c>.
+    /// </param>
     /// <param name="requests">The keys to scroll to.</param>
     /// <param name="clears">The events that withdraw the request.</param>
     /// <param name="keys">The keys of the collection, in their sequence.</param>
@@ -234,9 +240,9 @@ internal static class ScrollRequestExtensions
                 ? this.Clear()
                 : this.Asked.Match(
                     state: (State: this, reported.Number),
-                    onSome: static (report, asked) =>
-                        asked.Number == report.Number ? report.State.Ask(key: asked.Key) : report.State,
-                    onNone: static report => report.State);
+                    onSome: static (current, asked) =>
+                        asked.Number == current.Number ? current.State.Ask(key: asked.Key) : current.State,
+                    onNone: static current => current.State);
 
         internal Maybe<ScrollRequest> RequestIn<TIdentity, TState>(OrderedKeys<TKey, TIdentity, TState> keys)
             where TIdentity : notnull =>
