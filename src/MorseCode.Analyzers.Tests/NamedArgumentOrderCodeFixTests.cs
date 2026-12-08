@@ -364,6 +364,82 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // The last argument has a comment to the end of its line, and its new position has a comma. Directly after
+    // the argument, the comment contains the comma. Thus, the comment goes after the comma, and stays on the
+    // line of its argument. Before, the provider offered no fix for a list with such a comment on each line.
+    [Test]
+    [Arguments(
+        "result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 // one\n);",
+        "result = Calls.Three(\n    a: 1, // one\n    b: 2, // two\n    c: 3 // three\n);")]
+    [Arguments(
+        "result = Calls.Three(\n    a: 1, // one\n    c: 3, // three\n    b: 2 // two\n);",
+        "result = Calls.Three(\n    a: 1, // one\n    b: 2, // two\n    c: 3 // three\n);")]
+    [Arguments(
+        "result = Calls.Pair(\n    b: 2, /* comma */ // two\n    a: 1 /* first */ // one\n);",
+        "result = Calls.Pair(\n    a: 1 /* first */, // one\n    b: 2 /* comma */ // two\n);")]
+    [Arguments(
+        "result = Calls.Pair(\n    b: 2,\n    a: 1 // one\n);",
+        "result = Calls.Pair(\n    a: 1, // one\n    b: 2\n);")]
+    public async Task ACommentToTheEndOfALineGoesAfterTheCommaOfItsNewPosition(string statement, string expected)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: InRun(statement: statement)).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Title))
+            .IsEquivalentTo(expected: [InOrder], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(offers.Select(selector: static offer => Changed(result: offer.Result)))
+            .IsEquivalentTo(
+                expected: [InRun(statement: expected).Trim()],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The comment goes after a comma only when the line ends after that comma. In the first two samples, the
+    // new position of the comment of c is before the closing parenthesis on the same line. In the next two, the
+    // comma of the new position has an argument after it on its line, and the comment then contains that
+    // argument. In the last, the comma of the argument has such a comment of its own, and the two become one
+    // comment. The provider offers no fix for each of them.
+    [Test]
+    [Arguments("result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 /* one */);")]
+    [Arguments("result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1);")]
+    [Arguments("result = Calls.Three(c: 3, b: 2, a: 1 // one\n);")]
+    [Arguments("result = Calls.Pair(\n    b: 2, a: 1 // one\n);")]
+    [Arguments("result = Calls.Three(\n    c: 3,\n    a: 1 // one\n    , // comma\n    b: 2);")]
+    public async Task NoFixIsOfferedWhereACommentToTheEndOfALineWouldHaveNoLineBreak(string statement)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: InRun(statement: statement)).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // A fix of all reports also moves each such comment after its comma. It leaves the third call, where the
+    // new position of a comment is before the closing parenthesis on the same line.
+    [Test]
+    public async Task AFixOfAllReportsPutsEachCommentToTheEndOfALineAfterItsComma()
+    {
+        const string first = "result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 // one\n);";
+        const string second = "result = Calls.Pair(\n    b: Calls.Pair(b: 4, a: 3), // inner\n    a: 1 // one\n);";
+        const string third = "result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 /* one */);";
+
+        string result =
+            await CodeFixHarness.FixAll(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: Source(body: InRun(statement: first + "\n" + second + "\n" + third)),
+                    equivalenceKey: KeepsEvaluationKey)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Changed(result: result))
+            .IsEqualTo(
+                expected: InRun(
+                        statement:
+                        "result = Calls.Three(\n    a: 1, // one\n    b: 2, // two\n    c: 3 // three\n);\n"
+                        + "result = Calls.Pair(\n    a: 1, // one\n    b: Calls.Pair(a: 3, b: 4) // inner\n);\n"
+                        + third)
+                    .Trim());
+    }
+
     // A cast that can throw, such as an unbox, is an effect. With a second effect, the new order can change which
     // exception the call throws, thus the title says that the order of evaluation changes. Before, the fix read
     // the cast as its operand, which is a constant here, and kept the title that says it does not.
@@ -578,6 +654,12 @@ internal sealed class NamedArgumentOrderCodeFixTests
             source: Source(body: body));
 
     private static string Source(string body) => Declarations + body + "\n" + End;
+
+    // The statements with the indent of the body of Sample.Run on each line.
+    private static string InRun(string statement) =>
+        string.Join(
+            separator: "\n",
+            values: statement.Split(separator: '\n').Select(selector: static line => "        " + line));
 
     // The statements of Sample.Run in a result, without the indent of the first.
     private static string Changed(string result)

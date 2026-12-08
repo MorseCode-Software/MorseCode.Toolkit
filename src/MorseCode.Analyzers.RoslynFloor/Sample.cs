@@ -149,6 +149,12 @@ internal static class Sample
                     c: 3,
                     a: 1,
                     b: 2);
+                /* expect: MC0001+fix */
+                Three(
+                    c: 3, // three
+                    b: 2, // two
+                    a: 1 // one
+                );
                 int written;
                 /* expect: MC0001 */
                 Three(c: written = 5, b: 1, a: written);

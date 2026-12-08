@@ -361,6 +361,8 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     // lines above it, the comments after it, and the comment after its comma. Each position keeps its
     // whitespace and its line breaks. An order shorter than the list covers the constructor arguments of an
     // attribute, which come before the assignments of its properties. Those assignments stay where they are.
+    // The new position of an argument can have a comma. There, a comment to the end of a line directly after
+    // the argument contains the comma. Thus, that comment goes after the comma.
     // KeepsComments is false when a comment to the end of a line has no line break after it at its new position.
     private static (SeparatedSyntaxList<TArgument> Arguments, bool KeepsComments) Rearrange<TArgument>(
         SeparatedSyntaxList<TArgument> arguments,
@@ -407,10 +409,20 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
 
             if (position < commas.Length)
             {
-                trailing = movedAfter.AddRange(trivia: hereLineBreak);
+                // Two comments to the end of a line become one comment on the same line. Thus, the comment
+                // stays when the comma of the argument has such a comment after it.
+                SyntaxTriviaList lineComment =
+                    hereLineBreak.Count == 0 && EndsEachLineComment(trivia: movedCommaComment)
+                        ? LineCommentAtEnd(trivia: movedAfter)
+                        : SyntaxFactory.TriviaList();
+
+                trailing =
+                    SyntaxFactory.TriviaList(trivias: movedAfter.Take(count: movedAfter.Count - lineComment.Count))
+                        .AddRange(trivia: hereLineBreak);
 
                 SyntaxTriviaList commaTrailing =
-                    movedCommaComment.AddRange(trivia: LayoutAfterComma(trivia: commas[position].TrailingTrivia));
+                    movedCommaComment.AddRange(trivia: lineComment)
+                        .AddRange(trivia: LayoutAfterComma(trivia: commas[position].TrailingTrivia));
 
                 separators.Add(item: commas[position].WithTrailingTrivia(trivia: commaTrailing));
                 keepsComments &= EndsEachLineComment(trivia: commaTrailing);
@@ -445,6 +457,17 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     private static SyntaxTriviaList FromLineBreak(SyntaxTriviaList trivia) =>
         SyntaxFactory.TriviaList(
             trivias: trivia.SkipWhile(predicate: static item => !item.IsKind(kind: SyntaxKind.EndOfLineTrivia)));
+
+    // The comment to the end of the line that ends the trivia, with the whitespace before it, or nothing.
+    private static SyntaxTriviaList LineCommentAtEnd(SyntaxTriviaList trivia) =>
+        trivia.Count > 0 && trivia[index: trivia.Count - 1].IsKind(kind: SyntaxKind.SingleLineCommentTrivia)
+            ? SyntaxFactory.TriviaList(
+                trivias: trivia.Reverse()
+                    .Skip(count: 1)
+                    .TakeWhile(predicate: static item => item.IsKind(kind: SyntaxKind.WhitespaceTrivia))
+                    .Reverse()
+                    .Append(element: trivia[index: trivia.Count - 1]))
+            : SyntaxFactory.TriviaList();
 
     // The comment on the line of a comma, after the comma, without the whitespace after it.
     private static SyntaxTriviaList CommentAfterComma(SyntaxTriviaList trivia)
