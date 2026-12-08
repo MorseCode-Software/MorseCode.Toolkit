@@ -59,12 +59,13 @@ With 0.2.x, an app bound TotalCount and Rows to such a list. Without this overlo
 it pass a sink of the report and a stream of positions that never fires.
 
 The package targets net472, net6.0, net8.0, and netstandard2.0, as MorseCode.Mvvm does, so a project
-of view models keeps the targets that it has. It depends on MorseCode.Mvvm 0.3.0, and on SodaFlow
-[6.0.0, 7.0.0), SodaFlow.Bindable.ObjectModel [5.0.0, 6.0.0), SodaFlow.Collections [3.0.0, 4.0.0),
-and SodaFlow.Functional [4.0.0, 5.0.0). Each range ends before the next breaking version, as the
-dependencies between the packages of this repository do. A project that asks for a SodaFlow major
-past the ceiling gets NuGet warning NU1608 at restore. A SodaFlow major therefore needs a release
-of this package, even when nothing here changes.
+of view models keeps the targets that it has. It depends on MorseCode.Mvvm [0.3.0, 0.4.0-0.0), and
+on SodaFlow [6.0.0, 7.0.0-0.0), SodaFlow.Bindable.ObjectModel [5.0.0, 6.0.0-0.0),
+SodaFlow.Collections [3.0.0, 4.0.0-0.0), and SodaFlow.Functional [4.0.0, 5.0.0-0.0). Each range
+ends before the next breaking version and its prereleases. A project that asks for a SodaFlow major
+past the ceiling, or for a prerelease of it, gets NuGet warning NU1608 at restore. A SodaFlow major
+therefore needs a release of this package, even when nothing here changes. The bounds are SemVer
+2.0.0 versions, thus the package needs NuGet 4.3.0 or later.
 
 New: the net8.0 build is marked as compatible with trimming and native AOT. The build of the
 package runs the trim, AOT, and single-file analyzers on it and fails on a report, so code that

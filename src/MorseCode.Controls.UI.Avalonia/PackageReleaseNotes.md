@@ -178,11 +178,17 @@ Before, they kept the old look until Avalonia used their containers for other po
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.0.0, 6.0.0) and SodaFlow.Functional [4.0.0, 5.0.0). Before, the one on SodaFlow.Functional was a
-floor only. The dependency on Avalonia is still a floor. A project that asks for a SodaFlow major
-past the ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could
-fail at run time. A SodaFlow major therefore needs a release of this package, even when nothing
-here changes.
+[5.0.0, 6.0.0-0.0) and SodaFlow.Functional [4.0.0, 5.0.0-0.0). Before, the one on
+SodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor. A project that
+asks for a SodaFlow major past the ceiling now gets NuGet warning NU1608 at restore, where before
+it got nothing and could fail at run time. A SodaFlow major therefore needs a release of this
+package, even when nothing here changes.
+
+Changed: the range of each dependency, apart from Avalonia, ends before the prereleases of the next
+breaking version, as in MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0). NuGet sorts a prerelease
+such as 0.4.0-rc.1 before 0.4.0, so a range that ends at 0.4.0 lets a restore take that prerelease
+with no warning. Such a restore gives NU1608, as a restore of 0.4.0 itself does. The bound is a
+SemVer 2.0.0 version, thus the package needs NuGet 4.3.0 or later.
 
 New: the net8.0 and net10.0 builds are marked as compatible with trimming and native AOT. The build
 of the package runs the trim, AOT, and single-file analyzers on them and fails on a report, so code

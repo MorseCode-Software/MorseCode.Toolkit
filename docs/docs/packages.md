@@ -135,10 +135,20 @@ On its own, NuGet never picks a version past the end of a range. If your project
 directly, NuGet uses it and warns with NU1608, which a build that treats warnings as errors fails
 on. Without the ceiling, that pairing would restore without a word and could fail at run time.
 
-From 1.0.0 the next breaking version is the next major, so 1.4.2 gets `[1.4.2, 2.0.0)`. Below 1.0.0
-it is the next minor, because a 0.x package takes its breaking changes in the minor version.
-`MorseCode.Mvvm` 0.2.4, for example, depends on `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The
-one exception is `MorseCode.Mvvm` 0.1.0, which was released with `[0.1.0, 1.0.0)` before this rule.
+From 1.0.0 the next breaking version is the next major, so 1.4.2 gets `[1.4.2, 2.0.0-0.0)`. Below
+1.0.0 it is the next minor, because a 0.x package takes its breaking changes in the minor version.
+`MorseCode.Mvvm` 0.3.0, for example, depends on `MorseCode.StagedConstruction`
+`[0.3.0, 0.4.0-0.0)`.
+
+The `-0.0` keeps out the prereleases of the next breaking version too. NuGet sorts 0.4.0-rc.1
+before 0.4.0, so a range that ends at 0.4.0 would take that prerelease without a warning. With the
+`-0.0`, a project that asks for it gets NU1608, the same as for 0.4.0 itself. That bound is a
+SemVer 2.0.0 version, so these packages need NuGet 4.3.0 or later.
+
+The packages before 0.3.0 end their ranges at the next breaking version itself, so they do take one
+of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
+`MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. `MorseCode.Mvvm` 0.1.0 was released with
+`[0.1.0, 1.0.0)`, before the rule for 0.x versions.
 
 The dependency on Avalonia is a floor only, the version the package was built against. Before 0.3.0
 the dependencies on SodaFlow were a floor only too: `MorseCode.Mvvm` 0.2.4, for example, depends on
