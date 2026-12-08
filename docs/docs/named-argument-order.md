@@ -90,7 +90,10 @@ chose. The first takes only the reports where nothing can change, and the second
 An argument list inside another one is fixed in the same step.
 
 The fix isn't offered when one argument declares a variable, as `out int value` does, and another
-argument uses it, because a new order could put the use first. It isn't offered either when a
+argument uses it, because a new order could put the use first. The same holds when one argument
+writes a variable that another names: with `count = 5`, `count += 5`, `count++`, `out count`, or
+`ref count`, also inside a call in the argument. A new order could read `count` before it's written,
+and that doesn't compile when `count` has no value before the call. It isn't offered either when a
 directive such as `#if` sits between the arguments, because the directive would end up guarding a
 different argument, or when the move would put a `//` comment before a closing parenthesis on the
 same line.

@@ -79,7 +79,9 @@ an effect, or one has and each other argument is a constant, the title of the fi
 puts the arguments in order. In each other case, the title says that it changes the order in which
 they run, and the fix has a different equivalence key, so a fix of all reports with the first key
 never moves an effect. The fix is not offered when one argument declares a variable that a
-different argument names. For MC0003, the fix writes in before the type, or scoped in on a parameter of a ref struct. It first
+different argument names, or writes one, as count = 5, count++, and out count do, because the new
+order can put the read first, and the code then does not compile when the variable has no value
+before the call. For MC0003, the fix writes in before the type, or scoped in on a parameter of a ref struct. It first
 compiles each part of the type with the change, and is offered only when that adds no error, so it
 is not offered for a parameter that a member captures, that a lambda uses, or that code writes. It
 does not change a ref, out, or ref readonly parameter. Each fix has a fix of all reports for a
