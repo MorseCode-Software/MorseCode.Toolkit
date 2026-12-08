@@ -171,9 +171,9 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         return isPermutation ? new Target(list: node, order: order) : null;
     }
 
-    // Null when the fix cannot move the arguments. That occurs when a different argument names a variable that
-    // one argument declares, because a new order can put the use before the declaration. Otherwise, true when the
-    // new order keeps the evaluation of the arguments.
+    // Null when the fix cannot move the arguments. That occurs when one argument declares or writes a variable
+    // that a different argument names. A new order can then put the use before the declaration or the write.
+    // Otherwise, true when the new order keeps the evaluation of the arguments.
     private static bool? CanMove(SemanticModel model, SyntaxNode list)
     {
         // The constructor arguments of an attribute are constants, typeof, and arrays of them, thus their
@@ -184,7 +184,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         }
 
         if (arguments.Arguments.Any(
-                predicate: argument => DeclaresANameOfAnother(argument: argument, arguments: arguments.Arguments)))
+                predicate: argument => SetsANameOfAnother(argument: argument, arguments: arguments.Arguments)))
         {
             return null;
         }
@@ -202,22 +202,51 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                || (effects == 1 && evaluations.All(predicate: static evaluation => evaluation != Evaluation.Read));
     }
 
-    // True when the argument declares a variable, and a different argument of the list has its name.
-    private static bool DeclaresANameOfAnother(SyntaxNode argument, SeparatedSyntaxList<ArgumentSyntax> arguments)
+    // True when the argument declares or writes a variable, and a different argument of the list has its name.
+    private static bool SetsANameOfAnother(SyntaxNode argument, SeparatedSyntaxList<ArgumentSyntax> arguments)
     {
-        HashSet<string> declared =
-        [
-            .. argument.DescendantNodes()
-                .OfType<SingleVariableDesignationSyntax>()
-                .Select(selector: static designation => designation.Identifier.ValueText)
-        ];
+        HashSet<string> set = [.. argument.DescendantNodesAndSelf().SelectMany(selector: NamesThatItSets)];
 
-        return declared.Count > 0
+        return set.Count > 0
                && arguments
                    .Where(predicate: other => other != argument)
                    .SelectMany(selector: static other => other.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                   .Any(predicate: name => declared.Contains(item: name.Identifier.ValueText));
+                   .Any(predicate: name => set.Contains(item: name.Identifier.ValueText));
     }
+
+    // The names of the variables that a node declares or writes. A write is an assignment, a compound
+    // assignment, an increment, a decrement, or an argument with out or ref. The check reads only the syntax.
+    // Thus, each name alone counts, also the name of a field, and a member of an object does not.
+    private static IEnumerable<string> NamesThatItSets(SyntaxNode node) =>
+        node switch
+        {
+            SingleVariableDesignationSyntax designation => [designation.Identifier.ValueText],
+            AssignmentExpressionSyntax assignment => NamesIn(target: assignment.Left),
+            PrefixUnaryExpressionSyntax prefix
+                when prefix.IsKind(kind: SyntaxKind.PreIncrementExpression)
+                     || prefix.IsKind(kind: SyntaxKind.PreDecrementExpression) =>
+                NamesIn(target: prefix.Operand),
+            PostfixUnaryExpressionSyntax postfix
+                when postfix.IsKind(kind: SyntaxKind.PostIncrementExpression)
+                     || postfix.IsKind(kind: SyntaxKind.PostDecrementExpression) =>
+                NamesIn(target: postfix.Operand),
+            ArgumentSyntax passed
+                when passed.RefKindKeyword.IsKind(kind: SyntaxKind.OutKeyword)
+                     || passed.RefKindKeyword.IsKind(kind: SyntaxKind.RefKeyword) =>
+                NamesIn(target: passed.Expression),
+            _ => []
+        };
+
+    // The names in the target of a write: a name alone, also in parentheses, and each such name of a tuple.
+    private static IEnumerable<string> NamesIn(ExpressionSyntax target) =>
+        target switch
+        {
+            IdentifierNameSyntax name => [name.Identifier.ValueText],
+            ParenthesizedExpressionSyntax parenthesized => NamesIn(target: parenthesized.Expression),
+            TupleExpressionSyntax tuple =>
+                tuple.Arguments.SelectMany(selector: static element => NamesIn(target: element.Expression)),
+            _ => []
+        };
 
     private static Evaluation EvaluationOf(SemanticModel model, ArgumentSyntax argument)
     {

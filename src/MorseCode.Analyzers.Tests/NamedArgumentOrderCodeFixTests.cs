@@ -47,6 +47,10 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 b = a;
                 return a;
             }
+
+            public static int When(int a, bool b) => b ? a : 0;
+
+            public static int Bump(ref int a) => a++;
         }
 
         public sealed class Grid
@@ -428,6 +432,98 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(offers).IsEmpty();
+    }
+
+    // One argument writes a variable that exists, and a different argument names it. A new order can put the read
+    // before the write. The variable of the first two samples has no value before the call, and the result of
+    // the fix did not compile (CS0165). Thus, the provider offers no fix. The samples show each type of write:
+    // an assignment, an out argument, a compound assignment, an increment, a decrement, a ref argument, and a
+    // deconstruction. The guard reads only the syntax. Thus, the field that the last sample writes by its name
+    // alone counts too.
+    [Test]
+    [Arguments("int n; result = Calls.Three(c: n = 5, b: 1, a: n);")]
+    [Arguments("int n; result = Calls.When(b: int.TryParse(\"1\", out n), a: n);")]
+    [Arguments("int n = 1; result = Calls.Three(c: n += 5, b: 1, a: n);")]
+    [Arguments("int n = 1; result = Calls.Three(c: n++, b: 1, a: n);")]
+    [Arguments("int n = 1; result = Calls.Three(c: --n, b: 1, a: n);")]
+    [Arguments("int n = 1; result = Calls.Pair(b: Calls.Bump(ref n), a: n);")]
+    [Arguments("int n = 1; result = Calls.Store(b: out n, a: n);")]
+    [Arguments("int n; int m; result = Calls.Pair(b: ((n, m) = (5, 6)).Item2, a: n);")]
+    [Arguments("int n; result = Calls.Three(c: (n) = 5, b: 1, a: n);")]
+    [Arguments("result = Calls.Pair(b: Field = 5, a: Field);")]
+    public async Task NoFixIsOfferedWhenAMoveWouldReadAVariableBeforeItsWrite(string statements)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: "        " + statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // No other argument names the variable that the first call writes, thus no read can come before the write,
+    // and the call gets its fix. The second call writes a field of an object, which is not a name alone.
+    [Test]
+    public async Task AWriteThatNoOtherArgumentNamesGetsTheFix()
+    {
+        const string body =
+            """
+                    int n;
+                    result = Calls.Three(c: n = 5, b: 1, a: x);
+                    result = Calls.Pair(b: grid.Rows = 3, a: grid.Rows);
+            """;
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Key ?? string.Empty))
+            .IsEquivalentTo(
+                expected: [ChangesEvaluationKey, ChangesEvaluationKey],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Result))
+            .IsEquivalentTo(
+                expected:
+                [
+                    Source(
+                        body: body.Replace(
+                            oldValue: "Three(c: n = 5, b: 1, a: x)",
+                            newValue: "Three(a: x, b: 1, c: n = 5)")),
+                    Source(
+                        body: body.Replace(
+                            oldValue: "Pair(b: grid.Rows = 3, a: grid.Rows)",
+                            newValue: "Pair(a: grid.Rows, b: grid.Rows = 3)"))
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A fix of all reports with the key that changes the evaluation uses the same guard. Thus, it leaves the two
+    // calls that write a variable that a different argument names. It fixes the third call. Before, it moved all
+    // three, and the result did not compile.
+    [Test]
+    public async Task AFixOfAllReportsLeavesAWriteThatADifferentArgumentNames()
+    {
+        const string body =
+            """
+                    int n;
+                    result = Calls.Three(c: n = 5, b: 1, a: n);
+                    int m;
+                    result = Calls.When(b: int.TryParse("1", out m), a: m);
+                    result = Calls.Pair(b: Calls.Next(), a: x);
+            """;
+
+        string changing =
+            await CodeFixHarness.FixAll(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: Source(body: body),
+                    equivalenceKey: ChangesEvaluationKey)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(changing)
+            .IsEqualTo(
+                expected: Source(
+                    body: body.Replace(
+                        oldValue: "Pair(b: Calls.Next(), a: x)",
+                        newValue: "Pair(a: x, b: Calls.Next())")));
     }
 
     // A fix of all reports with the key that keeps the evaluation does not change a report that changes the
