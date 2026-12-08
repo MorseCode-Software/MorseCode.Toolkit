@@ -1428,6 +1428,91 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(recursive).IsEmpty();
     }
 
+    // MC1007. A method of the handle as a method group makes a delegate that holds the handle. The delegate
+    // runs where it goes, as a lambda does. The first three samples give it to a method without
+    // InstantHandle: directly, from a variable that holds the handle, and from a Select. The fourth keeps
+    // it in a variable. In the last two, the receiver calls it before the receiver returns: a parameter
+    // with InstantHandle, and a member on the list of names.
+    [Test]
+    public async Task AMethodGroupOfTheHandleIsFollowedAsALambdaIs()
+    {
+        IReadOnlyList<Diagnostic> later =
+            await AnalyzeBody(statements: "return Helpers.MakeLater(make: construct.Construct<Thing>);")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> fromAVariable =
+            await AnalyzeBody(
+                    statements: """
+                                Constructor<Values> next = construct;
+
+                                return Helpers.MakeLater(make: next.Construct<Thing>);
+                                """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> fromASelect =
+            await AnalyzeBody(
+                    statements: """
+                                return Helpers.MakeLater(
+                                    make: construct.Select(selector: static values => values).Construct<Thing>);
+                                """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> variable =
+            await AnalyzeBody(
+                    statements: """
+                                Func<Func<Values, Thing>, Constructed<Thing>> make = construct.Construct<Thing>;
+                                _ = Helpers.Later(f: () => make);
+
+                                return make(arg: static values => new Thing(values: values));
+                                """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> now =
+            await AnalyzeBody(statements: "return Helpers.MakeNow(make: construct.Construct<Thing>);")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> known =
+            await AnalyzeBody(
+                    statements: $"""
+                                 _ = Transaction.Run(f: construct.ToString);
+
+                                 return construct.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: later))
+            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: later))
+            .IsEquivalentTo(expected: ["construct"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(later[0].GetMessage())
+            .IsEqualTo(
+                expected: "The handle construct is in the method group Construct, which MakeLater gets and can call "
+                          + "after the continuation returns, and the analyzer cannot follow it there");
+
+        await Assert.That(Ids(found: fromAVariable))
+            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: fromAVariable))
+            .IsEquivalentTo(expected: ["next"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: fromASelect))
+            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(fromASelect[0].GetMessage())
+            .Contains(expected: "is in the method group Construct, which MakeLater gets");
+
+        await Assert.That(Ids(found: variable))
+            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(variable[0].GetMessage())
+            .Contains(expected: "is in the method group Construct, which is used as a value that is not an argument");
+
+        await Assert.That(now).IsEmpty();
+        await Assert.That(known).IsEmpty();
+    }
+
     // MC1003 and MC1004 read the returns of a local function that the continuation calls by its name. They
     // do this when the value of the call is the result. A variable can hold the value of the call. A call
     // whose value is not the result gives no report. A local function that calls itself ends the search. The

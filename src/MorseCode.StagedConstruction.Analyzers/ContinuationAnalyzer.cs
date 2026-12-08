@@ -409,7 +409,12 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         {
             // A member of the handle. Construct and Advance are the usual ones, and the other rules examine them.
             IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) => null,
-            IMemberReferenceOperation member when OperationTree.Same(first: member.Instance, second: handle) => null,
+            IMemberReferenceOperation member and not IMethodReferenceOperation
+                when OperationTree.Same(first: member.Instance, second: handle) => null,
+
+            // A method of the handle that is not called makes a delegate that holds the handle.
+            IMethodReferenceOperation group when OperationTree.Same(first: group.Instance, second: handle) =>
+                KeptDelegate(continuation: continuation, group: group, source: $"the method group {group.Method.Name}"),
 
             IArgumentOperation { Parent: IInvocationOperation call } => ArgumentTo(
                 continuation: continuation,
@@ -561,17 +566,23 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         Continuation continuation,
         IOperation reference,
         string name,
-        HashSet<IMethodSymbol> examined)
+        HashSet<IMethodSymbol> examined) =>
+        KeptDelegate(continuation: continuation, group: reference, source: $"the local function {name}")
+        ?? Captor(continuation: continuation, place: reference, examined: examined);
+
+    // A delegate from a method group runs where the delegate goes, as a lambda does. This gives the text for
+    // a delegate that can run after the continuation returns. Null if the receiver of the delegate calls it
+    // before the receiver returns.
+    private static string? KeptDelegate(Continuation continuation, IOperation group, string source)
     {
-        if (Receiver(function: reference) is not (var method, var parameter))
+        if (Receiver(function: group) is not (var method, var parameter))
         {
-            return $"is in the local function {name}, which is used as a value that is not an argument";
+            return $"is in {source}, which is used as a value that is not an argument";
         }
 
         return RunsBeforeReturn(continuation: continuation, method: method, parameter: parameter)
-            ? Captor(continuation: continuation, place: reference, examined: examined)
-            : $"is in the local function {name}, which {method.Name} gets and can call after the continuation "
-              + "returns";
+            ? null
+            : $"is in {source}, which {method.Name} gets and can call after the continuation returns";
     }
 
     // A generic local function has a different symbol at each call. Its OriginalDefinition is the symbol that
