@@ -31,7 +31,8 @@ that does not use its handle. These six are warnings, and each reports only what
 MC1007 is information: it reports where the handle goes to code that the analyzer cannot follow,
 such as a helper method, a field, or a lambda that can run after the continuation returns. It
 follows a local function to each place that uses it: a call runs it there, and a delegate made from
-it is read as a lambda is. A C#
+it is read as a lambda is. A method of the handle that is named and not called, such as
+construct.Construct<Thing>, also makes a delegate, and it is read in the same way. A C#
 project that has this package anywhere in its packages runs the analyzer with no step of its own,
 and a rule is turned off by its severity in .editorconfig. The documentation page on the
 continuation rules describes each one. The analyzer needs Roslyn 4.4 or later: the .NET 7 SDK or

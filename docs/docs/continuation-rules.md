@@ -231,6 +231,17 @@ return Make();         // No report.
 return Later(Make);    // MC1007: Later gets Make and can call it after the continuation returns
 ```
 
+A method of the handle that is named and not called, such as `construct.Construct<Thing>`, makes a
+delegate that holds the handle. That delegate is checked exactly like a lambda too: passing it to
+something that runs it before returning isn't reported, and passing it anywhere else, or storing it
+in a variable, is.
+
+```csharp
+static Constructed<Thing> Build(Func<Func<Values, Thing>, Constructed<Thing>> make) => ...
+
+return Build(construct.Construct<Thing>);   // MC1007: Build gets the method group Construct
+```
+
 `[InstantHandle]` works on a method in the same project as the continuation. It usually doesn't
 work on a method from a compiled library: the attribute is conditional, and a library that doesn't
 define `JETBRAINS_ANNOTATIONS` doesn't carry it in its assembly. That is why the analyzer knows the
