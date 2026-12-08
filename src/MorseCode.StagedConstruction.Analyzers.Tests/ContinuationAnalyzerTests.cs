@@ -2180,6 +2180,65 @@ internal sealed class ContinuationAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // An assignment stores a conditional as a declaration does. In the first sample, each branch is the
+    // handle, and the variable keeps it. In the second, the assignment replaces a different handle, which
+    // the rules then do not report. In the third, one branch is a different handle, and the reports are
+    // the reports of the same conditional in a declaration.
+    [Test]
+    public async Task AConditionalThatAnAssignmentStoresIsExaminedAsThatStore()
+    {
+        const string select = "construct.Select(selector: static values => values)";
+        const string other = "Constructor.From(values: new Values())";
+
+        IReadOnlyList<Diagnostic> each =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next;
+                                 next = Use.Flag ? construct : {select};
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> replaced =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = {other};
+                                 next = Use.Flag ? construct : {select};
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> different =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next;
+                                 next = Use.Flag ? construct : {other};
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> declared =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = Use.Flag ? construct : {other};
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(each).IsEmpty();
+        await Assert.That(replaced).IsEmpty();
+
+        await Assert.That(Ids(found: different))
+            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: different))
+            .IsEquivalentTo(expected: Reports(found: declared), ordering: CollectionOrdering.Matching);
+    }
+
     // MC1007. A tuple that holds the handle is not a return, thus the message names the tuple. The first
     // sample makes the tuple for a deconstruction, and the second keeps the tuple in a variable. A
     // lambda that returns the handle keeps the message of a return.

@@ -541,7 +541,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             handle = select;
         }
 
-        return OperationTree.User(operation: DeclaredValue(handle: handle)) switch
+        return OperationTree.User(operation: StoredValue(handle: handle)) switch
         {
             // A member of the handle. Construct and Advance are the usual ones, and the other rules examine them.
             IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) => null,
@@ -588,10 +588,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    // The conditional that has the handle as a branch, if a declaration stores its value in a variable.
-    // The variable gets one of the branches, thus that store is the use of the handle to examine. In each
-    // other case, the result is the handle itself.
-    private static IOperation DeclaredValue(IOperation handle)
+    // A declaration or an assignment can store a conditional in a local variable. When the handle is a
+    // branch of that conditional, the result is the conditional. The variable gets one of the branches,
+    // thus that store is the use of the handle to examine. In each other case, the result is the handle.
+    private static IOperation StoredValue(IOperation handle)
     {
         IOperation value = handle;
 
@@ -601,7 +601,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             value = choice;
         }
 
-        return OperationTree.User(operation: value) is IVariableInitializerOperation ? value : handle;
+        return OperationTree.User(operation: value)
+            is IVariableInitializerOperation
+            or ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation }
+            ? value
+            : handle;
     }
 
     // The first variable that a pattern of the test declares for the handle and that does not keep the
