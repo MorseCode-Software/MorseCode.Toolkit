@@ -570,7 +570,12 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             ITupleOperation or IReturnOperation
                 when IsInStageBody(continuation: continuation, operation: handle) => null,
             ITupleOperation => "is put in a tuple",
-            IReturnOperation => "is returned from a lambda",
+            IReturnOperation => OperationTree.Owner(operation: handle) switch
+            {
+                IAnonymousFunctionOperation => "is returned from a lambda",
+                ILocalFunctionOperation local => $"is returned from the local function {local.Symbol.Name}",
+                _ => "is returned"
+            },
 
             // A pattern that declares a variable stores the handle in it, as a declaration does. A pattern that
             // declares no variable only tests the handle.

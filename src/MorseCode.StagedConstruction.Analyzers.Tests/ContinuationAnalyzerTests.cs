@@ -2482,6 +2482,53 @@ internal sealed class ContinuationAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // MC1007. A local function that returns the handle is not a lambda, thus the message names the local
+    // function. In the second sample, the continuation is a method that a method group names, and the
+    // local function is in that method.
+    [Test]
+    public async Task AHandleThatALocalFunctionReturnsIsReportedWithTheNameOfTheFunction()
+    {
+        const string expected =
+            "MC1007 on construct: The handle construct is returned from the local function Get, and the analyzer "
+            + "cannot follow it there";
+
+        IReadOnlyList<Diagnostic> inALambda =
+            await AnalyzeBody(
+                    statements: $"""
+                                 return Get().Construct({Samples.Make});
+
+                                 Constructor<Values> Get() => construct;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> inAMethod =
+            await Analyze(
+                    source: Samples.With(
+                        code: $$"""
+                                public static class Use
+                                {
+                                    public static Thing Go() => Base.Create<Thing>(continuation: Build);
+
+                                    private static Constructed<Thing> Build(string output, Constructor<Values> construct)
+                                    {
+                                        return Get().Construct({{Samples.Make}});
+
+                                        Constructor<Values> Get()
+                                        {
+                                            return construct;
+                                        }
+                                    }
+                                }
+                                """))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: inALambda))
+            .IsEquivalentTo(expected: [expected], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: inAMethod))
+            .IsEquivalentTo(expected: [expected], ordering: CollectionOrdering.Matching);
+    }
+
     // MC1007. A lambda holds the handle, and nothing says that its receiver calls it before the
     // receiver returns. The receiver is a method without InstantHandle, a function of a cell, and a
     // variable.

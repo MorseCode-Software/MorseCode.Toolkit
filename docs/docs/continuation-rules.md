@@ -188,7 +188,8 @@ The analyzer follows the handle through these uses, and reports none of them:
 - Returning it from the function of `Stage.From`.
 
 It reports the handle anywhere else: passed to another method, passed to the constructor of
-another type, put in a tuple, or stored in a field or a property.
+another type, put in a tuple, returned from a lambda or a local function, or stored in a field or
+a property. The message says which.
 
 A local variable counts as the handle at a read only when every value that can reach that read is
 the handle, followed the same way MC1004 follows a returned variable. The other rules check a call
