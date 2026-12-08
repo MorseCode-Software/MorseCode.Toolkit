@@ -663,6 +663,153 @@ internal sealed class ExplicitCastAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // A compound assignment to a type smaller than int calculates an int, and converts the result to the type
+    // of the variable. That conversion is explicit, with no cast in the source: 200 += 100 gives 44 in a byte.
+    // The report marks the operator. A checked statement makes the conversion throw, and it stays explicit.
+    [Test]
+    public async Task ACompoundAssignmentThatConvertsItsResultExplicitlyIsReported()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ExplicitCastAnalyzer(),
+                    source: """
+                            public static class Sums
+                            {
+                                public static void Run(
+                                    byte b,
+                                    short s,
+                                    char c,
+                                    sbyte small,
+                                    ushort u,
+                                    byte? maybe,
+                                    short? maybeShort,
+                                    char? maybeChar)
+                                {
+                                    b += 100;
+                                    s *= 1000;
+                                    c += ' ';
+                                    small -= 1;
+                                    u /= 2;
+                                    b %= 3;
+                                    b &= 1;
+                                    b |= 1;
+                                    b ^= 1;
+                                    b <<= 1;
+                                    b >>= 1;
+                                    b >>>= 1;
+                                    s += s;
+                                    maybe += 1;
+                                    maybeShort *= 2;
+                                    maybeChar += ' ';
+                                    checked { b += 100; }
+                                }
+                            }
+                            """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found.Select(selector: static diagnostic => Covered(diagnostic: diagnostic)))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "+=", "*=", "+=", "-=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", ">>>=", "+=", "+=", "*=", "+=",
+                    "+="
+                ],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(found.Take(count: 3).Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "Avoid the explicit cast to byte: the += casts its result; keep the value in a type of the right size, or write the assignment in full and convert the result in one place with a name",
+                    "Avoid the explicit cast to short: the *= casts its result; keep the value in a type of the right size, or write the assignment in full and convert the result in one place with a name",
+                    "Avoid the explicit cast to char: the += casts its result; keep the value in a type of the right size, or write the assignment in full and convert the result in one place with a name"
+                ],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(found[index: 13].GetMessage())
+            .IsEqualTo(
+                expected:
+                "Avoid the explicit cast to byte?: the += casts its result; keep the value in a type of the right size, or write the assignment in full and convert the result in one place with a name");
+    }
+
+    // A compound assignment whose result has the type of the variable converts nothing, or converts implicitly.
+    // That is so for int and each larger number, for text, for a delegate, for an enum, and for an operator that
+    // the user wrote. An event has no conversion, and ++ and ??= are not compound assignments. None gives a
+    // report.
+    [Test]
+    public async Task ACompoundAssignmentThatDoesNotConvertExplicitlyGivesNoReport()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ExplicitCastAnalyzer(),
+                    source: """
+                            using System;
+
+                            [Flags]
+                            public enum Sides : byte { None, Left, Right }
+
+                            public readonly struct Total
+                            {
+                                public static Total operator +(Total left, int right) => left;
+                            }
+
+                            public sealed class Counter
+                            {
+                                public event Action? Changed;
+
+                                public void Run(
+                                    int i,
+                                    long l,
+                                    uint unsigned,
+                                    float f,
+                                    double d,
+                                    decimal m,
+                                    string text,
+                                    Action action,
+                                    Sides sides,
+                                    Total total,
+                                    dynamic anything,
+                                    int? maybe,
+                                    string? none,
+                                    byte b)
+                                {
+                                    i += 1;
+                                    i <<= 2;
+                                    l += i;
+                                    unsigned += 1;
+                                    f += 1;
+                                    d += 1.5;
+                                    d *= i;
+                                    m += 1;
+                                    text += "more";
+                                    text += i;
+                                    action += this.Handle;
+                                    action -= this.Handle;
+                                    this.Changed += action;
+                                    this.Changed -= action;
+                                    sides |= Sides.Left;
+                                    sides &= ~Sides.Right;
+                                    sides += 1;
+                                    total += 1;
+                                    anything += 1;
+                                    i += anything;
+                                    maybe += 1;
+                                    none ??= "text";
+                                    i++;
+                                    b++;
+                                    --b;
+                                    this.Changed?.Invoke();
+                                    _ = (l, unsigned, f, d, m, text, sides, total, maybe, none, b);
+                                }
+
+                                private void Handle() { }
+                            }
+                            """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
     // An editor analyzes code before it compiles. A cast, a foreach, or a range variable whose type has an
     // error gives no report. A query over a sequence with an error also gives no report.
     [Test]

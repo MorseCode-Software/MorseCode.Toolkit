@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace MorseCode.Analyzers;
@@ -33,6 +34,12 @@ namespace MorseCode.Analyzers;
 ///         cast in the source. A range variable of a query with a type does the same.
 ///         The analyzer reports them too, when the conversion is explicit, and marks
 ///         the type.
+///     </para>
+///     <para>
+///         A compound assignment converts the result of its operator to the type of
+///         its target, also with no cast in the source. For a type smaller than
+///         <c>int</c>, such as <c>b += 100</c> for a <c>byte</c>, that conversion is
+///         explicit. The analyzer reports it, and marks the operator.
 ///     </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -120,6 +127,38 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
                 CheckRangeVariable(context: nodeContext, type: join.Type, sequence: join.InExpression);
             },
             syntaxKinds: SyntaxKind.JoinClause);
+
+        context.RegisterOperationAction(
+            action: CheckCompoundAssignment,
+            operationKinds: OperationKind.CompoundAssignment);
+    }
+
+    // A compound assignment converts the result of its operator to the type of its target. The compiler says
+    // which conversion it makes. The operator of a type smaller than int calculates an int, thus the conversion
+    // is explicit there. An operator that the user wrote must give a type that converts implicitly.
+    private static void CheckCompoundAssignment(OperationAnalysisContext context)
+    {
+        if (context.Operation is not ICompoundAssignmentOperation
+            {
+                Syntax: AssignmentExpressionSyntax assignment,
+                Target.Type: { } target and not IErrorTypeSymbol
+            } compound
+            || !compound.GetOutConversion().IsExplicit)
+        {
+            return;
+        }
+
+        context.ReportDiagnostic(
+            diagnostic: Diagnostic.Create(
+                descriptor: Rule,
+                location: assignment.OperatorToken.GetLocation(),
+                messageArgs:
+                [
+                    target.ToDisplayString(format: SymbolDisplayFormat.CSharpShortErrorMessageFormat),
+                    $"the {assignment.OperatorToken.ValueText} casts its result; "
+                    + "keep the value in a type of the right size, "
+                    + "or write the assignment in full and convert the result in one place with a name"
+                ]));
     }
 
     // A foreach with a type converts each element to that type. The compiler says which conversion it makes.

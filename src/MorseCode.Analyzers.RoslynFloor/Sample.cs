@@ -208,6 +208,10 @@ internal static class Sample
                 _ = from object value in objects join string text in objects on value equals text select text;
                 _ = obj as string;
                 _ = obj is int matched ? matched : 0;
+                byte narrow = 200;
+                /* expect: MC0002 */
+                narrow += 100;
+                small += 1;
             }
         }
         """;
