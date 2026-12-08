@@ -18,7 +18,7 @@
         <MinVerTagPrefix>morsecode-analyzers-</MinVerTagPrefix>
         <Product>MorseCode.Analyzers</Product>
         <Title>MorseCode.Analyzers</Title>
-        <Description>Roslyn analyzers for the conventions that MorseCode Software writes C# with, such as named arguments in the order of the parameters.</Description>
+        <Description>Roslyn analyzers for the conventions that MorseCode Software writes C# with: named arguments in the order of the parameters (MC0001), no explicit cast (MC0002), and the in modifier on each primary constructor parameter of a class or a struct (MC0003).</Description>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Analyzers</AssemblyName>
