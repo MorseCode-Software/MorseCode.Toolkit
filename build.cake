@@ -716,6 +716,9 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
 // The last tag of a package: the highest version with its prefix, of the tags in the history of this
 // commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here. A tag whose
 // version IsReleaseVersion refuses is not a release of the package, thus it does not count.
+//
+// The order is that of CompareReleaseVersions, and not that of git. With --sort=-v:refname, git puts
+// 0.3.0-rc.1 before 0.3.0, and the check then compares a package with its release candidate.
 string LastTag(string prefix)
 {
     var exitCode = StartProcess(
@@ -724,8 +727,7 @@ string LastTag(string prefix)
         {
             Arguments = new ProcessArgumentBuilder()
                 .Append("tag").Append("--merged").Append("HEAD")
-                .Append("--list").AppendQuoted(prefix + "*")
-                .Append("--sort=-v:refname"),
+                .Append("--list").AppendQuoted(prefix + "*"),
             RedirectStandardOutput = true,
         },
         out var tags);
@@ -735,7 +737,53 @@ string LastTag(string prefix)
         throw new Exception($"git tag failed with exit code {exitCode}.");
     }
 
-    return tags.FirstOrDefault(tag => IsTagOf(tag, prefix) && IsReleaseVersion(tag.Substring(prefix.Length)));
+    return tags
+        .Where(tag => IsTagOf(tag, prefix) && IsReleaseVersion(tag.Substring(prefix.Length)))
+        .OrderByDescending(tag => tag.Substring(prefix.Length), Comparer<string>.Create(CompareReleaseVersions))
+        .FirstOrDefault();
+}
+
+// Compares two versions that IsReleaseVersion accepts, in the order that SemVer 2.0.0 gives them. A
+// version is after each of its prereleases: 0.3.0-0.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0, 0.10.0.
+int CompareReleaseVersions(string left, string right)
+{
+    static string[] NumbersOf(string version) => version.Split('-')[0].Split('.');
+
+    static string[] LabelsOf(string version) =>
+        version.Contains('-') ? version.Substring(version.IndexOf('-') + 1).Split('.') : Array.Empty<string>();
+
+    static bool IsNumber(string label) => label.All(character => character >= '0' && character <= '9');
+
+    // A number has no zero before it, thus the longer number is the larger one.
+    static int CompareNumbers(string left, string right) =>
+        left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left, right);
+
+    // A label that is a number is before a label that is not one. Two other labels are in ASCII order.
+    static int CompareLabels(string left, string right) =>
+        (IsNumber(left), IsNumber(right)) switch
+        {
+            (true, true) => CompareNumbers(left, right),
+            (true, false) => -1,
+            (false, true) => 1,
+            _ => string.CompareOrdinal(left, right),
+        };
+
+    var numbers = NumbersOf(left).Zip(NumbersOf(right), CompareNumbers).FirstOrDefault(result => result != 0);
+    if (numbers != 0)
+    {
+        return numbers;
+    }
+
+    var leftLabels = LabelsOf(left);
+    var rightLabels = LabelsOf(right);
+    if (leftLabels.Length == 0 || rightLabels.Length == 0)
+    {
+        return (leftLabels.Length == 0 ? 1 : 0) - (rightLabels.Length == 0 ? 1 : 0);
+    }
+
+    // When each label of the shorter list is the same, the longer list is the later version.
+    var labels = leftLabels.Zip(rightLabels, CompareLabels).FirstOrDefault(result => result != 0);
+    return labels != 0 ? labels : leftLabels.Length.CompareTo(rightLabels.Length);
 }
 
 // True when a folder is different at this commit and at a tag. A Markdown file does not count. The
