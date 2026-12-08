@@ -28,8 +28,10 @@ get to the result is not read, and a continuation inside another is read only fo
 MC1004 follows a local variable to each value that can reach the read, across assignments, branches,
 loops, and try statements. A declaration or an assignment whose value is a conditional, a null
 coalescing, or a switch expression gives the variable each value that the expression can give, and
-??= adds its value to the values that the variable already has. A variable that a pattern declares
-for the value it tests, such as is var next, gets that value. A local variable is the handle at a
+??= adds its value to the values that the variable already has. The handle is never null, so a null
+coalescing whose left side is the handle gives only that side, and ??= on a variable that holds
+only the handle adds no value. A variable that a pattern declares for the value it tests,
+such as is var next, gets that value. A local variable is the handle at a
 read only when each value that can reach the read is the handle. The analyzer decides that for all
 the reads of a continuation in one pass, so a variable that many branches of a loop write, a long
 sequence of Select calls on one variable, or a long sequence of copies of the handle from one

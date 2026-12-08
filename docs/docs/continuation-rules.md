@@ -127,12 +127,14 @@ For a local variable, the rule reads every value that can reach the point where 
 read, along any path through the code. A later assignment replaces an earlier one, and a branch, a
 loop, or a `try` statement adds the values from each path through it. An assignment whose value is a
 conditional, a `??`, or a switch expression gives the variable every value that expression can
-produce, and `??=` adds its value to the ones the variable already has. A branch or an arm that
-throws produces no value, and neither does one the compiler knows can't run, such as a branch behind
-a constant condition. A chain of variables is
-followed to its end. Where the analyzer can't know the value, it reports nothing: after an `out` or
-`ref` argument, or for a variable that a lambda or a `finally` block assigns, or that a `ref` local
-refers to. A lambda can run at any time, so when a lambda reads a variable of the continuation, the
+produce, and `??=` adds its value to the ones the variable already has. The handle is never null,
+so a `??` whose left side is the handle produces only that side, as in
+`next = construct ?? Constructor.From(...)`, and a `??=` on a variable that holds only the handle
+adds nothing. A branch or an arm that throws produces no value, and neither does one the compiler
+knows can't run, such as a branch behind a constant condition. A chain of variables is followed to
+its end. Where the analyzer can't know the value, it reports nothing: after an `out` or `ref`
+argument, or for a variable that a lambda or a `finally` block assigns, or that a `ref` local refers
+to. A lambda can run at any time, so when a lambda reads a variable of the continuation, the
 rule follows that variable only if it is assigned once.
 
 MC1003 and MC1004 read the values that the continuation can return. A call that returns the value of
