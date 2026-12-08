@@ -100,10 +100,13 @@ public interface IVirtualItemsSource
     ///         own, thus a second request for a position is a different value.
     ///     </para>
     ///     <para>
-    ///         The control scrolls one time for each value, and then runs
-    ///         <see cref="ScrollHandled" /> with it. A position after the end of the list waits until
-    ///         the count gets it. A negative position can never apply. Thus, the control reports it
-    ///         and does not scroll.
+    ///         The control scrolls to the position of each value until the row of the position is
+    ///         on the screen. It then runs <see cref="ScrollHandled" /> with the value, one time. A
+    ///         position with no row shows a placeholder, and the rows that come can have a different
+    ///         size. Thus, the first scroll does not always show the row, and the control scrolls
+    ///         again after the row comes. A position after the end of the list waits until the count
+    ///         gets it. A negative position can never apply. Thus, the control reports it and does
+    ///         not scroll.
     ///     </para>
     /// </remarks>
     IOneWayBindableValue<Maybe<ScrollRequest>> ScrollRequest { get; }
@@ -112,10 +115,10 @@ public interface IVirtualItemsSource
     ///     Gets the action that the control runs with a request that it handled.
     /// </summary>
     /// <remarks>
-    ///     The control runs the action one time for each request that it handles. The view model
-    ///     clears the request only if the request is still that one. The view model can clear or
-    ///     change the request while the action runs. Thus, the control records that it handled the
-    ///     request before it runs the action.
+    ///     The control runs the action one time for each request, when the row of the position is
+    ///     on the screen. The view model clears the request only if the request is still that one.
+    ///     The view model can clear or change the request while the action runs. Thus, the control
+    ///     records that it handled the request before it runs the action.
     /// </remarks>
     IBindableAction<ScrollRequest> ScrollHandled { get; }
 }

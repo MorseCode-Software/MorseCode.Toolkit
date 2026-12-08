@@ -41,11 +41,11 @@ The scroll protocol is also new. The control no longer writes none to ScrollRequ
 now a ScrollRequest: the position, and a number that goes up at each request. The control runs
 ScrollHandled with the request that it handled, and the view model clears a request only if it is
 still that one. A request that the view model made while the report was on its way was cleared
-with the old one before. The control also scrolls once for each request, so a change of the count
-before the view model clears the request does not scroll again. Because of the number, a second
-request for a position is a different value. The control scrolls for it also when it never saw the
-request go to none between the two, which happens when the second request comes before the binding
-thread delivered the clear of the first.
+with the old one before. The control also reports each request once and does not scroll for it
+after that, so a change of the count before the view model clears the request does not scroll
+again. Because of the number, a second request for a position is a different value. The control
+scrolls for it also when it never saw the request go to none between the two, which happens when
+the second request comes before the binding thread delivered the clear of the first.
 
 The control follows its source only while it is in a visual tree. When it leaves the tree, it
 removes its handlers from the values of the source, so a view model that outlives its view does
@@ -56,6 +56,27 @@ A container that Avalonia recycles after a reset or a removal no longer builds i
 for no content. The base clears the content of a container before its template, and the
 ContentPresenter of Avalonia 12 builds an explicit template also when the content is null. The
 control now clears the template first.
+
+Fixed: a scroll request down the list could leave its row below the screen and still be reported
+as handled. A position with no row shows a placeholder, and the control scrolled once, to that
+placeholder, and ran ScrollHandled. Rows that are higher than the placeholder then pushed the
+position off the screen, and nothing scrolled again. This happened with no PlaceholderTemplate and
+any row higher than a line of text. The control now runs ScrollHandled when the row of the position
+is on screen: it scrolls again after the row has arrived and been laid out, and reports the request
+once, then. While a request waits for its row, the control does not scroll, unless the position
+leaves the screen. A request for a position that already has its row is reported as before, after
+one scroll. A control of your own that reads an IVirtualItemsSource must do the same, and the
+remarks of IVirtualItemsSource.ScrollRequest now say so.
+
+New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
+position arrives, as the control does for a request. It hides the method of ItemsControl, which is
+not virtual, so a call through a variable of the type ItemsControl still scrolls once only.
+
+Fixed: a list that was scrolled to its end did not stay there when the placeholders at the end
+became rows of another height. With no PlaceholderTemplate and rows of 40, moving the thumb to the
+bottom of a list of 1,000 stopped 120 short of the end, and the last rows had no container. The
+control now scrolls to the last position once, after those rows are laid out. It does so only when
+the scroll offset was at the end as the rows arrived, and a scroll away after that stays.
 
 Fixed: a scroll request made while the list was hidden was reported as handled, and the list
 never scrolled. The control checked only that it was loaded and had a panel. The panel of Avalonia

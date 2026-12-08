@@ -269,9 +269,15 @@ Each overload takes an optional `Stream<Unit>` of clears. See
 A view model asks for a scroll through the `ScrollRequest` of its source, and the view doesn't call
 `ScrollIntoView` itself. The request is a value and not an event, so it isn't lost when the view
 model asks before the view is bound, before the list has laid out, or while the list is hidden. The
-control keeps the request until it can use it, scrolls, and then runs `ScrollHandled` with the
-request it handled. The view
-model clears the request when it receives the report, and only if the request is still that one.
+control keeps the request until it can use it, scrolls until the row of the position is on screen,
+and then runs `ScrollHandled` once with the request it handled. The view model clears the request
+when it receives the report, and only if the request is still that one.
+
+A position that has no row yet shows its placeholder after the first scroll. When the rows arrive,
+they can be higher than the placeholders and push the position off the screen, so the control
+scrolls again once the row is there, and reports the request only then. While the request waits for
+its row, the control does not scroll, unless the position leaves the screen: then it scrolls back
+to it.
 
 `CreateVirtualItemsSource` takes a `Stream<int>` of positions. The request starts as `None`, and
 each position makes it `Some` of a `ScrollRequest`: the position, and a number that goes up with
@@ -294,6 +300,13 @@ does to any `ICommand`.
 
 The request is a position and not an item, because the control has a row only for the positions
 that are on screen. The scroll brings the position into view, as `ScrollIntoView` does.
+
+Code in the view can call `ScrollIntoView(int)` of the control instead. It scrolls at once, and
+scrolls again when the row arrives, as the control does for a request. The method hides the one
+of `ItemsControl`, which Avalonia does not make virtual, so call it on a variable of the type
+`VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls once,
+and rows that are higher than their placeholders can leave the position off the screen. A request
+that is waiting has priority: while there is one, `ScrollIntoView` scrolls once only.
 
 ### Scroll to a key
 
@@ -331,8 +344,8 @@ collection keyed by `int` would make the two overloads indistinguishable.
   request it handled, position and number, and the view model clears the request only if it is
   still that one. A new request for the same position has a new number, so the report does not
   clear it.
-- The control scrolls once for each request. A change of the `TotalCount` of `Rows` before the view
-  model has cleared the request does not scroll again.
+- The control reports each request once, and does not scroll for it after that. A change of the
+  `TotalCount` of `Rows` before the view model has cleared the request does not scroll again.
 - The tests of the control use these methods with a real SodaFlow graph, including a request made
   before the view binds. The graph of the request has tests of its own.
 
@@ -424,6 +437,11 @@ as a row.
 
 If rows differ in height, use a typical height. Avalonia corrects its estimate as real rows
 arrive.
+
+A placeholder that is lower or higher than a row does not make a scroll miss. A scroll request
+and `ScrollIntoView` scroll again once the row is there, and a list that is scrolled to its end
+stays at its end when the placeholders there become rows. A placeholder as high as a row avoids
+that second scroll.
 
 With no `PlaceholderTemplate`, a placeholder is an empty line of text: it shows nothing, it is as
 high as a line of text in your theme, and it is as wide as the font size. That keeps Avalonia from
@@ -519,8 +537,13 @@ Reporting:
 
 Scrolling:
 
-- Scroll once for each `ScrollRequest` value, then run `ScrollHandled` with that value. Each request
-  has a number of its own, so two requests for the same position are different values.
+- Scroll to the position of each `ScrollRequest` value until its row is in view, then run
+  `ScrollHandled` once with that value. Each request has a number of its own, so two requests for
+  the same position are different values.
+- Do not report a request while its position shows a placeholder. The rows that arrive can have
+  another size and move the position off the screen, so scroll again after the row is there and
+  laid out, and report then. While you wait for the row, scroll again only if the position has
+  left the screen, and not at every layout.
 - Mark the request as handled before you run `ScrollHandled`. The view model can clear or replace
   it while the action runs, and that new value must not be marked as handled.
 - Let a position past the end of the list wait until the count reaches it. A negative position can

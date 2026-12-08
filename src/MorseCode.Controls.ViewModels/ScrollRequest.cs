@@ -8,8 +8,8 @@ namespace MorseCode.Controls.ViewModels;
 /// <remarks>
 ///     <para>
 ///         A source gives each request the next number. Thus, two requests of one source are never
-///         equal, also when they ask for the same position. The control scrolls one time for each
-///         value, and reports the value that it handled.
+///         equal, also when they ask for the same position. The control scrolls for each value
+///         until the row of the position is on the screen, and reports the value one time.
 ///     </para>
 ///     <para>
 ///         The number is necessary. With the position only, a second request for a position equals
