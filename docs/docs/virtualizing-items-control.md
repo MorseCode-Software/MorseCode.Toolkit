@@ -81,8 +81,8 @@ StreamSink<int> scrollTo = Stream.CreateSink<int>();
 IVirtualItemsSource source = output.CreateVirtualItemsSource(
     collection: collection,
     project: key => new RowViewModel(key, /* bindables built from collection.StateCell(key) */),
-    scrollRequests: scrollTo,
-    onEvicted: static row => row.Dispose());
+    onEvicted: static row => row.Dispose(),
+    scrollRequests: scrollTo);
 
 IBindableAction<int> scrollToAction = output.BindableFactory.CreateBindableAction(scrollTo);
 ```
@@ -95,6 +95,10 @@ then it calls `onEvicted` for the oldest. Scrolling back over rows you have just
 the number of live view models stays bounded however long the list is. The helper registers
 the `MappedItems` with the output, so disposing of the view model releases the rows that are still
 in use. You cannot forget it.
+
+If your rows hold nothing to release, leave `onEvicted` out. The overload without it drops a row
+without telling you, as SodaFlow's `Map` without `onEvicted` does. The overload with it doesn't
+accept `null`.
 
 The count, the offset, and the rows come from one cell, so they always agree. The rows are the list
 that `Map` gives, passed on without a copy. The control reads that list when it needs a row, and not when it
@@ -299,8 +303,8 @@ StreamSink<OrderId> scrollTo = Stream.CreateSink<OrderId>();
 IVirtualItemsSource source = output.CreateVirtualItemsSourceByKey(
     collection: collection,
     project: key => new RowViewModel(key, /* ... */),
-    scrollRequests: scrollTo,
-    onEvicted: static row => row.Dispose());
+    onEvicted: static row => row.Dispose(),
+    scrollRequests: scrollTo);
 ```
 
 A key that the collection doesn't have once those edits are applied makes no request. Everything

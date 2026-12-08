@@ -56,7 +56,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
                 Drain(scheduler: scheduler, shown: shown);
 
-                requests.Send(a: 700);
+                requests.Send(value: 700);
                 scheduler.Run();
                 shown.Settle();
 
@@ -69,7 +69,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
                 await Assert.That(shown.Shown()[0].Text).IsEqualTo(expected: "Row 0");
 
-                requests.Send(a: 700);
+                requests.Send(value: 700);
                 Drain(scheduler: scheduler, shown: shown);
 
                 await Assert.That(shown.Shown().Any(predicate: static pair => pair.Text == "Row 700")).IsTrue();

@@ -99,7 +99,7 @@ for loops.
 
 | Member | What it registers |
 | --- | --- |
-| `AddListener(listener)` | A SodaFlow weak listener. `Dispose` calls `Unlisten` on it. |
+| `AddListener(listener)` | A SodaFlow listener. `Dispose` disposes it. |
 | `AddDisposable(disposable)` | Any `IDisposable`. `Dispose` disposes it. |
 | `BindableFactory` | Makes bindable values and actions, and registers each one it makes. |
 
@@ -110,14 +110,14 @@ makes the object:
 IListener listener = output.AddListener(count.Listen(Console.WriteLine));
 ```
 
-`AddListener` keeps a reference to the listener. The garbage collector therefore does not remove a
-weak listener while the view model is alive.
+`AddListener` keeps a reference to the listener. The garbage collector therefore does not remove the
+listener while the view model is alive.
 
 ### BindableFactory
 
 `output.BindableFactory` has the same methods as SodaFlow's `IBindableFactory`:
 
-- `CreateOneWay`, `CreateTwoWay`, and `CreateOneWayToSource` for bindable values.
+- `CreateOneWay` and `CreateTwoWay` for bindable values.
 - `CreateBindableAction` for commands, with or without a parameter, and with an optional cell
   that says whether the command is enabled.
 

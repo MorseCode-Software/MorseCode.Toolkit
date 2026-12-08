@@ -33,10 +33,10 @@
         its collections. Maybe is the type of a scroll request.
     -->
     <ItemGroup>
-        <PackageReference Include="SodaFlow" Version="5.0.1"/>
-        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="4.0.0"/>
-        <PackageReference Include="SodaFlow.Collections" Version="2.0.0"/>
-        <PackageReference Include="SodaFlow.Functional" Version="3.0.2"/>
+        <PackageReference Include="SodaFlow" Version="6.0.0"/>
+        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.0.0"/>
+        <PackageReference Include="SodaFlow.Collections" Version="3.0.0"/>
+        <PackageReference Include="SodaFlow.Functional" Version="4.0.0"/>
     </ItemGroup>
 
     <!-- CreateVirtualItemsSource registers the disposal of its source with the IOutput of a view model. -->

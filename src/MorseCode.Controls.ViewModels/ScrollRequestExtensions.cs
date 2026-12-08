@@ -78,9 +78,9 @@ internal static class ScrollRequestExtensions
                 // report. A report clears the request only if it is the request that is there now.
                 Cell<Maybe<ScrollRequest>> request =
                     requests.Map(f: static position => Change(f: state => state.Ask(position: position)))
-                        .OrElse(s2: clears.Map(f: static _ => Change(f: static state => state.Clear())))
+                        .OrElse(stream2: clears.Map(f: static _ => Change(f: static state => state.Clear())))
                         .OrElse(
-                            s2: handled.Map(
+                            stream2: handled.Map(
                                 f: static reported =>
                                     Change(f: state => state.IsFor(request: reported) ? state.Clear() : state)))
                         .Accum(initialState: State.Empty, f: static (change, state) => change(arg: state))

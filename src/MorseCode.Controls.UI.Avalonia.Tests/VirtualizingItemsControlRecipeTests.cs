@@ -98,8 +98,11 @@ public sealed class VirtualizingItemsControlRecipeTests
                 shown.Scroller.Offset = new Vector(x: 0, y: 10000);
                 shown.Settle();
 
+                // The rows that the view has stay at the first position, and the map makes no row. The
+                // disposal released the rows of the map, thus VisibleRows gives no rows.
                 await Assert.That(shown.List.ReportedRange.Visible.First).IsEqualTo(expected: 500);
-                await Assert.That(model.VisibleRows.Sample()[0].Position).IsEqualTo(expected: 0);
+                await Assert.That(model.Rows.Value.Offset).IsEqualTo(expected: 0);
+                await Assert.That(model.VisibleRows.Sample()).IsEmpty();
                 await Assert.That(model.Built.Count).IsEqualTo(expected: 10);
             });
 

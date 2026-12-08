@@ -5,7 +5,6 @@ using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
 using TUnit.Assertions;
-using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -28,11 +27,11 @@ public sealed class ViewModelBaseBindableFactoryTests
         int notifications = 0;
         made[0].PropertyChanged += (_, _) => notifications++;
 
-        cell.Send(a: 2);
+        cell.Send(value: 2);
         int notificationsBeforeDispose = notifications;
 
         viewModel.Dispose();
-        cell.Send(a: 3);
+        cell.Send(value: 3);
 
         await Assert.That(notificationsBeforeDispose).IsEqualTo(expected: 1);
         await Assert.That(notifications).IsEqualTo(expected: 1);
@@ -73,44 +72,6 @@ public sealed class ViewModelBaseBindableFactoryTests
         Exception caught = Catch(action: () => made[0].Value = 3);
 
         await Assert.That(caught).IsTypeOf<ObjectDisposedException>();
-    }
-
-    [Test]
-    public async Task OneWayToSourceValueOverAStreamDropsAWriteAfterDispose()
-    {
-        StreamSink<int> edits = Stream.CreateSink<int>();
-        List<int> received = [];
-        IListener listener = edits.ListenStrong(handler: received.Add);
-        List<IOneWayToSourceBindableValue<int>> made = [];
-
-        ViewModelBase viewModel =
-            Create(
-                register: output =>
-                    made.Add(
-                        item: output.BindableFactory.CreateOneWayToSource(editsStreamSink: edits, initialValue: 0)));
-
-        made[0].Value = 2;
-        viewModel.Dispose();
-        made[0].Value = 3;
-        listener.Unlisten();
-
-        await Assert.That(received).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
-    }
-
-    [Test]
-    public async Task OneWayToSourceValueOverACellSinkDropsAWriteAfterDispose()
-    {
-        CellSink<int> sink = Cell.CreateSink(initialValue: 0);
-        List<IOneWayToSourceBindableValue<int>> made = [];
-
-        ViewModelBase viewModel =
-            Create(register: output => made.Add(item: output.BindableFactory.CreateOneWayToSource(sink: sink)));
-
-        made[0].Value = 2;
-        viewModel.Dispose();
-        made[0].Value = 3;
-
-        await Assert.That(sink.Sample()).IsEqualTo(expected: 2);
     }
 
     [Test]

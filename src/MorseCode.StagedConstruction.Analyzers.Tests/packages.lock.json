@@ -26,12 +26,12 @@
       },
       "SodaFlow": {
         "type": "Direct",
-        "requested": "[5.0.1, )",
-        "resolved": "5.0.1",
-        "contentHash": "CeQyU53++j6pKk3K/hN4mhpyRSX7vDBtPKl5vPrKK+NwIFsvHkNpcVjxmPNqggHTV6XfAa+s/emmaRTEd9yrzA==",
+        "requested": "[6.0.0, )",
+        "resolved": "6.0.0",
+        "contentHash": "EdczibrTD73UhSSaRdx+Zusu3FQKdl9nFWmalvGc63eoB48oQg4Ld5Ob34tzbqT++aB/nBvfrihGxmiZ5S03bA==",
         "dependencies": {
-          "SodaFlow.Core": "[5.0.0, 6.0.0)",
-          "SodaFlow.Functional": "[3.0.2, 4.0.0)",
+          "SodaFlow.Core": "[6.0.0, 7.0.0-0.0)",
+          "SodaFlow.Functional": "[4.0.0, 5.0.0-0.0)",
           "System.ValueTuple": "4.6.2"
         }
       },
@@ -127,16 +127,16 @@
       },
       "SodaFlow.Core": {
         "type": "Transitive",
-        "resolved": "5.0.0",
-        "contentHash": "LSJtWDGie+NbVqOzY/s9PxiNO3d5hAFgiFqne2I6dYOHH/9zcKd0oVZtlobkQBU1lh7eFB5Qz1pzJHiG7ERlug==",
+        "resolved": "6.0.0",
+        "contentHash": "i8gAbQwCPd0hPnqpFzpGXWhJoEbeTjjyNX6zCQo93ClirDB8AgIPvO3ZdXLsXq3NqXzxbmY14MhhKZXp7Ayyyw==",
         "dependencies": {
           "System.ValueTuple": "4.6.2"
         }
       },
       "SodaFlow.Functional": {
         "type": "Transitive",
-        "resolved": "3.0.2",
-        "contentHash": "KPwRRnnxRodPjPoFXqQ395cym2Je9WT4A907inTAWUIoJaefZaSDNPjadc+74XOi8kLBvBrxOFt5rxbEsgsa7w=="
+        "resolved": "4.0.0",
+        "contentHash": "q0Qtf1XmzQ4ZZi+SfWXh4fgN4Ft/DqvaNl8vMlcWOBYTCo/Sa4ca8NkeGYG1anI1clywrVdrTyjIEjPZXxuIkg=="
       },
       "System.ValueTuple": {
         "type": "Transitive",
