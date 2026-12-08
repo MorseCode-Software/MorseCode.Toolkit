@@ -45,8 +45,9 @@ var inspectionDirectory = Directory("./inspection");
 // Kept between runs, and keyed by the settings in force; see InspectionCacheFor. Not
 // inspectionDirectory, which is cleaned at the start of every inspection.
 var inspectionCacheDirectory = Directory("./.inspectcode-cache");
-// A byte-identical copy of SodaFlow's src/SodaFlow.sln.DotSettings. The two repositories are held
-// to one rule set, so a rule change there is copied here.
+// This file follows SodaFlow's src/SodaFlow.sln.DotSettings. The two repositories are held to one
+// rule set, so a person copies a rule change there to here. No check here can read the other
+// repository, thus nothing reports a difference between the two files.
 var inspectionSettings = File("./src/MorseCode.Toolkit.sln.DotSettings");
 // The editor-only copies beside the sample solutions, which must match it byte for byte. Rider pairs
 // a .DotSettings file with the solution beside it, so each solution needs a copy of its own. CI reads
