@@ -5,13 +5,18 @@ Each package in this repository releases on its own, from a tag. The tag is the 
 the Build workflow. Its Publish job pushes that one package to nuget.org, and only that package.
 
 The version in a tag is three numbers, such as `0.3.0`, and can end with a prerelease part, such as
-`0.3.0-rc.1`. The package takes its version from the tag only when the tag has that form. A tag such
-as `morsecode-mvvm-0.3` or `morsecode-mvvm-0.3.0.0` would leave the package at the version of an
-earlier tag, so the build refuses it before it builds anything.
+`0.3.0-rc.1`. Each number is at most 2147483647, the largest that MinVer reads. The package takes
+its version from the tag only when the tag has that form. A tag such as `morsecode-mvvm-0.3` or
+`morsecode-mvvm-0.3.0.0` would leave the package at the version of an earlier tag, so the build
+refuses it before it builds anything.
 
 nuget.org accepts a prerelease part only when it starts with a letter or has a dot. So `0.3.0-rc1`
 and `0.3.0-rc.1` are fine, and `0.3.0-0` and `0.3.0-1` are not. The build refuses such a tag too,
 and the pack fails when a package, or the range of one of its dependencies, has such a version.
+
+Write the prerelease part in lowercase. nuget.org and MinVer ignore its case, so to them
+`0.3.0-RC.1` and `0.3.0-rc.1` are the same version, and the build refuses a tag with a capital
+letter there.
 
 A stable version can't depend on a prerelease. While `MorseCode.StagedConstruction` has only
 `0.3.0-rc.1`, the build of `morsecode-mvvm-0.3.0` fails in the pack, and nothing is published.
@@ -40,7 +45,9 @@ Every build packs, so a section that is too long fails the pull request that wro
 release.
 
 Every package needs that file. The pack also fails for a project that packs and has no
-`PackageReleaseNotes.md`, or an empty one, and the error names the file to write.
+`PackageReleaseNotes.md`, and when the top section has nothing below its first line: an empty
+file, a file that starts with a blank line or a title, or one whose lines end in CR only. The error
+names the file to write.
 
 ## Steps
 
