@@ -204,6 +204,10 @@ public class VirtualizingItemsControl : ItemsControl
     ///         old source and attaches it to the new one.
     ///     </para>
     ///     <para>
+    ///         A source serves one control at a time. Thus, give each control a source of its own,
+    ///         also when two controls show the same list.
+    ///     </para>
+    ///     <para>
     ///         The control follows the source only while it is in a visual tree. A control that left the
     ///         tree keeps no reference in the source. Thus, a view model that outlives its view does not
     ///         keep the view alive. The control reads the source again when it returns to a tree.

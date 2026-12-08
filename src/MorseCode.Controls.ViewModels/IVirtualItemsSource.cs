@@ -25,6 +25,10 @@ namespace MorseCode.Controls.ViewModels;
 ///         then. Thus, a view that outlives its view model can report with no effect.
 ///     </para>
 ///     <para>
+///         A source serves one control at a time, because it keeps one range and one request.
+///         Thus, a view model makes one source for each view that shows the list.
+///     </para>
+///     <para>
 ///         <c>VirtualizingItemsControl</c> is the control of this toolkit, for Avalonia. A control of
 ///         a different package can use a source too. The remarks of each member tell what that
 ///         control must do. The control removes its handlers from the two values when it leaves the

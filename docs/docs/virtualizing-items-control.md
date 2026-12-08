@@ -53,6 +53,11 @@ They live together in one object, an `IVirtualItemsSource`. The view model gives
 view, and the view binds one property. The control attaches to all of them when you set `Source`,
 and detaches when you set it again or clear it.
 
+A source serves one control at a time, because it holds one reported range and one scroll request.
+When two views show the same list together, such as a split view or a detached window, have the
+view model make one source for each view. The sources can share one collection, and each one builds
+its own rows.
+
 The control reports through bindable actions rather than by writing a value. An action does nothing
 once its view model has been disposed, so a view that is still on screen after its view model is
 gone can go on reporting without an error.
