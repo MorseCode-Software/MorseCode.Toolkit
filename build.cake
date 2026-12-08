@@ -190,11 +190,38 @@ Task("Pack")
             MSBuildSettings = WarningsAsErrors(),
         });
 
+    var prereleaseFloors = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
+        prereleaseFloors.AddRange(PrereleaseFloorsOf(package).Select(floor => $"  {package.GetFilename()}: {floor}"));
+    }
+
+    // The part of NU5104 that src/Directory.Build.props still needs. See PrereleaseFloorsOf.
+    if (prereleaseFloors.Count > 0)
+    {
+        throw new Exception(
+            "A stable package must not depend on a prerelease. These dependencies start at one:" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, prereleaseFloors) + Environment.NewLine +
+            "Release the stable version of each dependency first, or give the package a prerelease version.");
     }
 });
+
+// The dependencies of a stable package whose range starts at a prerelease. NuGet reports them with
+// NU5104, and the pack made that warning an error. NU5104 also reports a range that ends at a
+// prerelease, as each ceiling of src/Directory.Build.props does. Thus, that file turns NU5104 off, and
+// this keeps the half of it that finds a mistake.
+List<string> PrereleaseFloorsOf(FilePath package) =>
+    IsPrerelease(VersionOf(package))
+        ? new List<string>()
+        : DependenciesOf(package)
+            .Where(dependency => IsPrerelease(dependency.Version))
+            .Select(dependency => $"{dependency.Id} {dependency.Version}")
+            .ToList();
+
+// True for a version with a prerelease part. Build metadata can hold a hyphen, and it is not one.
+bool IsPrerelease(string version) => version.Split('+')[0].Contains('-');
 
 // compiler(line): RuleId: text - the shape an editor, a log reader and a person already scan.
 string Describe(IIssue issue) =>
@@ -864,12 +891,7 @@ FilePath PackageFileOf(string packageId)
 FilePath PackageFileOfTag(string tag, string packageId, string version)
 {
     var package = PackageFileOf(packageId);
-    var packed = NuspecOf(package)
-        .Descendants()
-        .Where(element => element.Name.LocalName == "version" && element.Parent?.Name.LocalName == "metadata")
-        .Select(element => element.Value.Trim())
-        .SingleOrDefault()
-        ?? throw new Exception($"The nuspec of {package.GetFilename()} has no version.");
+    var packed = VersionOf(package);
 
     if (!string.Equals(packed, version, StringComparison.Ordinal))
     {
@@ -894,6 +916,15 @@ XDocument NuspecOf(FilePath package)
     using var stream = nuspec.Open();
     return XDocument.Load(stream);
 }
+
+// The version in the nuspec of a package file.
+string VersionOf(FilePath package) =>
+    NuspecOf(package)
+        .Descendants()
+        .Where(element => element.Name.LocalName == "version" && element.Parent?.Name.LocalName == "metadata")
+        .Select(element => element.Value.Trim())
+        .SingleOrDefault()
+        ?? throw new Exception($"The nuspec of {package.GetFilename()} has no version.");
 
 // The dependencies that the nuspec of a package declares, each with the lowest version of its
 // range. Each target framework has its own group, thus a dependency can occur more than once.
