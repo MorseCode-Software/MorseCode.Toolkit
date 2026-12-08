@@ -211,6 +211,89 @@ internal sealed class ContinuationAnalyzerTests
         }
     }
 
+    // Match, MatchSome, and MatchNone of Maybe, and Match of each Either, call one function before they
+    // return. Each has an overload with a state. A sample that names a member that SodaFlow.Functional does
+    // not have does not compile. Thus, this test also compares the list of names with the library.
+    [Test]
+    public async Task EachKnownMatchCanHoldTheHandleInItsFunctions()
+    {
+        const string some = "SodaFlow.Functional.Maybe.Some(value: 1)";
+        const string none = "SodaFlow.Functional.Maybe<int>.None";
+        const string result = "construct.Construct(MAKE)";
+
+        string[] names = ["onFirst", "onSecond", "onThird", "onFourth", "onFifth", "onSixth", "onSeventh", "onEighth"];
+
+        IEnumerable<string> calls =
+        [
+            $"made = {some}.Match(onSome: value => {result}, onNone: () => {result});",
+            $"made = {some}.Match(state: 2, onSome: (state, value) => {result}, onNone: state => {result});",
+            $"{some}.MatchSome(onSome: value => made = {result});",
+            $"{some}.MatchSome(state: 2, onSome: (state, value) => made = {result});",
+            $"{none}.MatchNone(onNone: () => made = {result});",
+            $"{none}.MatchNone(state: 2, onNone: state => made = {result});",
+
+            // An Either of two types to an Either of eight types, each with a function for each case.
+            .. from count in Enumerable.Range(start: 2, count: 7)
+            let types = string.Join(separator: ", ", values: Enumerable.Repeat(element: "int", count: count))
+            let cases = names.Take(count: count)
+            from arguments in new[]
+            {
+                string.Join(
+                    separator: ", ",
+                    values: cases.Select(selector: static name => $"{name}: value => {result}")),
+                "state: 2, "
+                + string.Join(
+                    separator: ", ",
+                    values: cases.Select(selector: static name => $"{name}: (state, value) => {result}"))
+            }
+            select $"made = default(SodaFlow.Functional.Either<{types}>).Match({arguments});"
+        ];
+
+        foreach (string call in calls)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(
+                        statements: $"""
+                                     Constructed<Thing>? made = null;
+                                     {call.Replace(oldValue: "MAKE", newValue: Samples.Make)}
+
+                                     return made ?? throw new InvalidOperationException();
+                                     """)
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Ids(found: found)).IsEmpty().Because(message: call);
+        }
+    }
+
+    // MatchAsync of Maybe is not on the list of names. Its functions are asynchronous, and such a function
+    // can continue after MatchAsync returns.
+    [Test]
+    public async Task AnAsynchronousMatchIsNotAKnownMember()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing>? made = null;
+
+                                 _ = SodaFlow.Functional.Maybe.Some(value: 1)
+                                     .MatchAsync(
+                                         onSome: value =>
+                                             System.Threading.Tasks.Task.FromResult(
+                                                 result: made = construct.Construct({Samples.Make})),
+                                         onNone: static () =>
+                                             System.Threading.Tasks.Task.FromResult<Constructed<Thing>?>(
+                                                 result: null));
+
+                                 return made ?? throw new InvalidOperationException();
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(found[0].GetMessage()).Contains(expected: "is in a lambda that is given to MatchAsync");
+    }
+
     // InstantHandle on a parameter says that the method calls the function before it returns. The
     // analyzer reads the attribute on a method of the same project.
     [Test]
