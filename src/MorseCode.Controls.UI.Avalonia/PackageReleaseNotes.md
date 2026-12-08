@@ -172,7 +172,9 @@ the source in the view model with CreateVirtualItemsSource, expose it as an IVir
 and replace the bindings in the view with Source="{Binding Source}".
 
 Fixed: with no PlaceholderTemplate, a placeholder showed the name of an internal type,
-MorseCode.Controls.UI.Avalonia.RowPlaceholder. It is now an empty line of text, as high as before.
+MorseCode.Controls.UI.Avalonia.RowPlaceholder. It is now an empty line of text, as high as before
+and as wide as its font size. The width is for a list from left to right, where a placeholder with
+no width would never fill the panel, and Avalonia would make a container for every position.
 A PlaceholderTemplate that is set or changed while placeholders are on screen now reaches them.
 Before, they kept the old look until Avalonia used their containers for other positions.
 

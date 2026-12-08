@@ -413,15 +413,18 @@ What follows from that:
 
 Avalonia fills the screen with whatever height the rows have. A placeholder with no height looks
 like many short rows, so Avalonia would ask for far more positions than fit on the screen, and the
-view model would build rows nobody can see. Make the placeholder about as high as a row.
+view model would build rows nobody can see. Make the placeholder about as high as a row. A list
+that runs from left to right fills the screen by width, so there, make the placeholder about as wide
+as a row.
 
 If rows differ in height, use a typical height. Avalonia corrects its estimate as real rows
 arrive.
 
-With no `PlaceholderTemplate`, a placeholder is an empty line of text: it shows nothing, and it is
-as high as a line of text in your theme. That keeps Avalonia from the problem above, but a template
-as high as a row keeps the scroll bar steadier. Changing `PlaceholderTemplate` while the list is on
-screen, for example for a new theme, gives the new template to the placeholders already showing.
+With no `PlaceholderTemplate`, a placeholder is an empty line of text: it shows nothing, it is as
+high as a line of text in your theme, and it is as wide as the font size. That keeps Avalonia from
+the problem above in a list that runs either way, but a template the size of a row keeps the scroll
+bar steadier. Changing `PlaceholderTemplate` while the list is on screen, for example for a new
+theme, gives the new template to the placeholders already showing.
 
 ### The control decides how far ahead to ask
 
