@@ -287,6 +287,30 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
             });
 
+    // Here, the user stops short of the end. Avalonia lays out the low placeholders, makes the scroll
+    // area shorter, and thus moves the offset to the end before a row comes. The user did not put the
+    // list at the end, and the list must stay where the user put it.
+    [Test]
+    [Arguments(200, 280)]
+    [Arguments(800, 1200)]
+    public Task AScrollNearTheEndStaysWhenAvaloniaMovesTheOffsetToTheEnd(int windowHeight, int shortOfTheEnd) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: 40);
+                shown.SetHeight(height: windowHeight);
+
+                ScrollViewer scroller = shown.Scroller;
+                double place = scroller.Extent.Height - scroller.Viewport.Height - shortOfTheEnd;
+                scroller.Offset = new Vector(x: 0, y: place);
+                shown.Settle();
+
+                await Assert.That(scroller.Offset.Y).IsLessThanOrEqualTo(maximum: place);
+                await Assert.That(scroller.Offset.Y).IsGreaterThan(minimum: place - 40);
+                await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
+            });
+
     // The row of the position shows in full, inside the scroll viewer.
     private static async Task TheRowIsOnTheScreen(ShownVirtual shown, int position)
     {

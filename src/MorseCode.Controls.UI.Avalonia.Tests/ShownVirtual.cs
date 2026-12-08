@@ -210,6 +210,16 @@ internal sealed class ShownVirtual : IDisposable
     public void Remove() => this.window.Content = null;
 
     /// <summary>
+    ///     Gives the window a different height, and runs the layout.
+    /// </summary>
+    /// <param name="height">The height of the window.</param>
+    public void SetHeight(int height)
+    {
+        this.window.Height = height;
+        this.Settle();
+    }
+
+    /// <summary>
     ///     Moves the control into a box of the given height that clips it, and runs the layout. The
     ///     control keeps the height of the window. Thus, a control above the list hides the rows outside
     ///     the box, and the scroll viewer of the list does not.

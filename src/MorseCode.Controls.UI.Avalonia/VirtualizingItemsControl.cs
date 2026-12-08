@@ -155,6 +155,23 @@ public class VirtualizingItemsControl : ItemsControl
     // True from rows that came to the screen while the list was at its end until the next scroll.
     private bool isEndPinned;
 
+    // True when the last scroll of the user put the list at its end. Avalonia also moves the offset, for
+    // example to the end of a scroll area that becomes shorter. Such a move does not count.
+    private bool isLeftAtTheEnd;
+
+    // The scroll viewer that the control watches for a scroll of the user.
+    private ScrollViewer? scroller;
+
+    // The extent and the viewport of that scroll viewer at the last layout.
+    private Size extentAtLayout;
+    private Size viewportAtLayout;
+
+    // True from a change of a container until the next layout. That layout can move the offset.
+    private bool areContainersChanging;
+
+    // True while the control scrolls.
+    private bool isOwnScroll;
+
     // The source that the control reads and reports to.
     private IVirtualItemsSource? source;
 
@@ -192,13 +209,14 @@ public class VirtualizingItemsControl : ItemsControl
     {
         this.bufferFor = bufferFor;
         this.ItemsSource = this.items;
-        this.ContainerPrepared += (_, _) => this.RequestReport();
-        this.ContainerClearing += (_, _) => this.RequestReport();
+        this.ContainerPrepared += (_, _) => this.OnContainerChange();
+        this.ContainerClearing += (_, _) => this.OnContainerChange();
 
         // The amount of a row that shows changes with each scroll and with each change of a size, and no
         // container changes then. A layout is the one event that each of those has.
         this.LayoutUpdated += (_, _) =>
         {
+            this.WatchScroller();
             this.RequestReport();
             this.RequestWaitingScroll();
         };
@@ -309,7 +327,8 @@ public class VirtualizingItemsControl : ItemsControl
     /// </remarks>
     public new void ScrollIntoView(int index)
     {
-        base.ScrollIntoView(index: index);
+        this.ScrollTo(position: index);
+        this.isLeftAtTheEnd = false;
 
         bool waitsForItsRow =
             !this.WaitingRequest().HasValue()
@@ -439,6 +458,8 @@ public class VirtualizingItemsControl : ItemsControl
             {
                 bool hasContainer = this.Show(itemChange: itemChange);
 
+                this.areContainersChanging |= hasContainer;
+
                 gotRowOnTheScreen |=
                     hasContainer && itemChange is { Before: RowPlaceholder, After: not RowPlaceholder };
             }
@@ -450,7 +471,7 @@ public class VirtualizingItemsControl : ItemsControl
                 // before the layout that shows the position.
                 this.RequestReport();
             }
-            else if (gotRowOnTheScreen && this.IsAtTheEnd())
+            else if (gotRowOnTheScreen && this.isLeftAtTheEnd && this.IsAtTheEnd())
             {
                 // A row is not always as high as its placeholder. The scroll viewer keeps the first
                 // container in its place, thus higher rows push the end of the list off the screen.
@@ -467,6 +488,7 @@ public class VirtualizingItemsControl : ItemsControl
         else if (change.Property == RecyclesRowViewsProperty || change.Property == PlaceholderTemplateProperty)
         {
             // Each container gets its template again, as it does for a new row template.
+            this.areContainersChanging = true;
             this.RefreshContainers();
         }
 
@@ -732,6 +754,7 @@ public class VirtualizingItemsControl : ItemsControl
     {
         // The request moves the list. A scroll to the end before that is of no use.
         this.isEndPinned = false;
+        this.isLeftAtTheEnd = false;
 
         if (request.Position < 0
             || (this.CanScrollTo(position: request.Position) && this.TryShowRow(position: request.Position)))
@@ -743,6 +766,7 @@ public class VirtualizingItemsControl : ItemsControl
     private void ApplyOwnScroll(int position)
     {
         this.isEndPinned = false;
+        this.isLeftAtTheEnd = false;
 
         // A list that got shorter does not have the position.
         if (position >= this.items.Count
@@ -763,7 +787,7 @@ public class VirtualizingItemsControl : ItemsControl
         }
 
         this.isEndPinned = false;
-        base.ScrollIntoView(index: this.items.Count - 1);
+        this.ScrollTo(position: this.items.Count - 1);
     }
 
     // The request that the control has not handled, or none.
@@ -787,7 +811,7 @@ public class VirtualizingItemsControl : ItemsControl
                 return false;
             }
 
-            base.ScrollIntoView(index: position);
+            this.ScrollTo(position: position);
 
             return true;
         }
@@ -799,7 +823,7 @@ public class VirtualizingItemsControl : ItemsControl
             return false;
         }
 
-        base.ScrollIntoView(index: position);
+        this.ScrollTo(position: position);
 
         // A panel that makes no container for the position cannot show it. Without this result, the
         // control scrolls for the position again at each layout.
@@ -856,13 +880,10 @@ public class VirtualizingItemsControl : ItemsControl
     private bool CanApplyScrollTo(int position) =>
         this.CanScrollTo(position: position) && this.CanShowRow(position: position);
 
-    // True when the scroll viewer of the list is at the end of its scroll area. A scroll viewer above
-    // the control does not count, because the end of its area is not always the end of the list.
+    // True when the scroll viewer of the list is at the end of its scroll area.
     private bool IsAtTheEnd()
     {
-        if (this.ItemsPanelRoot is not { } panel
-            || panel.FindAncestorOfType<ScrollViewer>() is not { } scroller
-            || !this.IsVisualAncestorOf(target: scroller))
+        if (this.ItemsPanelRoot is not { } panel || this.ScrollerOfTheList() is not { } scroller)
         {
             return false;
         }
@@ -875,11 +896,87 @@ public class VirtualizingItemsControl : ItemsControl
         return extent > viewport && offset + viewport > extent - EndTolerance;
     }
 
+    // The scroll viewer inside the control that scrolls the panel. A scroll viewer above the control does
+    // not count, because the end of its area is not always the end of the list.
+    private ScrollViewer? ScrollerOfTheList() =>
+        this.ItemsPanelRoot?.FindAncestorOfType<ScrollViewer>() is { } scroller
+        && this.IsVisualAncestorOf(target: scroller)
+            ? scroller
+            : null;
+
+    // Keeps the extent and the viewport of the layout. A change of the offset with the same extent and
+    // viewport, and with no container that changed, is a scroll of the user.
+    private void WatchScroller()
+    {
+        this.areContainersChanging = false;
+
+        ScrollViewer? current = this.ScrollerOfTheList();
+
+        if (!ReferenceEquals(objA: current, objB: this.scroller))
+        {
+            if (this.scroller is not null)
+            {
+                this.scroller.PropertyChanged -= this.OnScrollerChange;
+            }
+
+            this.scroller = current;
+
+            if (current is not null)
+            {
+                current.PropertyChanged += this.OnScrollerChange;
+            }
+        }
+
+        if (current is not null)
+        {
+            this.extentAtLayout = current.Extent;
+            this.viewportAtLayout = current.Viewport;
+        }
+    }
+
+    // Avalonia moves the offset in a layout when the extent or the viewport changes, and when a container
+    // changes its size. The control moves it when it scrolls. Each other move is a scroll of the user.
+    private void OnScrollerChange(object? sender, AvaloniaPropertyChangedEventArgs change)
+    {
+        if (change.Property != ScrollViewer.OffsetProperty
+            || sender is not ScrollViewer changed
+            || this.isOwnScroll
+            || this.areContainersChanging
+            || changed.Extent != this.extentAtLayout
+            || changed.Viewport != this.viewportAtLayout)
+        {
+            return;
+        }
+
+        this.isLeftAtTheEnd = this.IsAtTheEnd();
+    }
+
+    private void OnContainerChange()
+    {
+        this.areContainersChanging = true;
+        this.RequestReport();
+    }
+
+    private void ScrollTo(int position)
+    {
+        this.isOwnScroll = true;
+
+        try
+        {
+            base.ScrollIntoView(index: position);
+        }
+        finally
+        {
+            this.isOwnScroll = false;
+        }
+    }
+
     // The scrolls that the control does for itself, and not for a request of the source.
     private void StopOwnScrolls()
     {
         this.positionToShow = Maybe<int>.None;
         this.isEndPinned = false;
+        this.isLeftAtTheEnd = false;
     }
 
     private void Handle(ScrollRequest request)
