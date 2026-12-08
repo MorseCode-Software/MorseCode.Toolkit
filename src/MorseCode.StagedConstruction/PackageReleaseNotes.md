@@ -16,7 +16,10 @@ covariant; no caller in this repository used that variance.
 New: the package carries a Roslyn analyzer, under analyzers/dotnet/cs, for the continuation that a
 subclass gives to a base. The compiler checks only that a continuation returns a
 Constructed<TResult>. The analyzer reports the usual ways to return one that did not come from the
-handle of the continuation. MC1001 reports Value read directly from Construct or Advance on the
+handle of the continuation. The continuation can be a lambda, a local function, or a method that
+the code passes by its name. A method is read where the compilation has its body, so a method of
+another assembly and an abstract method are not. MC1001 reports Value read directly from Construct
+or Advance on the
 handle. MC1002 reports a result of that call that is not used. MC1003 reports a null return. MC1004
 reports the result of a handle that the continuation made with Constructor.From. Both read what the
 continuation returns, also through a call that returns the value of a lambda, such as the function

@@ -17,9 +17,11 @@ The analyzer needs Roslyn 4.4 or later: the .NET 7 SDK or later, or Visual Studi
 later. An older compiler doesn't run it, so the rules report nothing there. The library itself
 doesn't need that compiler.
 
-It examines each lambda that becomes a `StageContinuation` and whose second parameter is a
-`Constructor<T>` or a `Stage<,,>`. That parameter is the handle. A stage can hand its continuation
-something that isn't a handle, and no rule applies to that continuation.
+It examines each function that becomes a `StageContinuation` and whose second parameter is a
+`Constructor<T>` or a `Stage<,,>`. That parameter is the handle. The function can be a lambda, or a
+local function or a method that you pass by name, as in `CreateBase(continuation: Build)`. A named
+method is examined where the project that is being compiled has its body. A stage can hand its
+continuation something that isn't a handle, and no rule applies to that continuation.
 
 | Rule | Severity | Reports |
 | --- | --- | --- |
@@ -276,7 +278,8 @@ return Finish(construct);
 
 ## What it doesn't see
 
-- A continuation that is a method group and not a lambda.
+- A continuation that is a method from another assembly, or a method with no body, such as an
+  abstract one. The analyzer has no code to read there, so it reports nothing.
 - What a helper method, a field, or a type of your own does with the handle once it has it. MC1007
   marks where that happens.
 - A handle of your own type whose `ConstructCore` changes the value on its way back.
