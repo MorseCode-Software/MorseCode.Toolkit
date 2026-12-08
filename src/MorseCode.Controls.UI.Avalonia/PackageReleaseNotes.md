@@ -16,8 +16,8 @@ ItemRange, ScrollRequest, CreateVirtualItemsSource, and CreateVirtualItemsSource
 namespace MorseCode.Controls.ViewModels. This package depends on that one, so a project of views
 gets both. A project of view models references that one alone, and gets no Avalonia. Before, a view
 model that named VirtualRows or ItemRange had to reference this package. The notes of
-MorseCode.Controls.ViewModels 0.3.0 say what is new in the methods that build a source. The entries
-below say what changed in the control, and in the values that it reads and writes.
+MorseCode.Controls.ViewModels 0.3.0 say what is new in the methods that build a source. The
+paragraphs below say what changed in the control, and in the values that it reads and writes.
 
 Breaking: VirtualizingItemsControl is now bound through one property, Source, and the
 public properties TotalCount, Rows, VisibleRange, and ScrollRequest are gone. The type of
@@ -126,7 +126,7 @@ ContainerPrepared is raised when Avalonia makes a container for a position, and 
 the row of a position changes. An item that is a Control, and a container that is not a
 ContentPresenter or a ContentControl, are replaced through the panel as before. A change of more
 than 512 rows is no longer a reset, as it was in 0.2.1. Only a change of the count by more than 512
-positions is one, as the next entry says.
+positions is one, as the next paragraph says.
 
 Changed: a change of the count by more than 512 positions now raises one reset of the list, where
 0.2.1 raised an add or remove event that held one item for each position. In 0.2.1, a change of 0
