@@ -71,6 +71,9 @@ Every cast expression, whatever the conversion is:
   A compound assignment on an `int` or a larger number, a `string`, an enum, a delegate, or an
   event isn't reported, and neither is one that uses an operator that you wrote: the result already
   has the type of the variable, or converts to it implicitly. `++` and `--` aren't reported either.
+  A compound assignment with a `dynamic` value, such as `count += amount` where `amount` is
+  `dynamic`, isn't reported: the conversion it makes is chosen when the code runs, so the analyzer
+  can't see it.
 
 The warning marks the type in parentheses, such as `(int)`, and not the value after it. A cast on
 a long expression doesn't underline the expression. For a `foreach` or a query, it marks the type

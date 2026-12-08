@@ -736,7 +736,8 @@ internal sealed class ExplicitCastAnalyzerTests
     // That is so for int and each larger number, for text, for a delegate, for an enum, and for an operator that
     // the user wrote. An event has no conversion, and ++ and ??= are not compound assignments. None gives a
     // report. The difference of two values of one enum has the underlying type, and the conversion back to the
-    // enum is explicit. The enum holds each value of that type, thus that conversion also gives no report.
+    // enum is explicit. The enum holds each value of that type, thus that conversion also gives no report. With
+    // a dynamic value, the conversion occurs when the code runs, thus the analyzer cannot see it.
     [Test]
     public async Task ACompoundAssignmentThatDoesNotConvertExplicitlyGivesNoReport()
     {
@@ -801,6 +802,7 @@ internal sealed class ExplicitCastAnalyzerTests
                                     total += 1;
                                     anything += 1;
                                     i += anything;
+                                    b += anything;
                                     maybe += 1;
                                     none ??= "text";
                                     i++;

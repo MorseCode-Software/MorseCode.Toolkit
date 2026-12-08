@@ -90,8 +90,9 @@ compound operator, also |= and <<=. The report marks the operator, and the messa
 value in a type of the right size, or to write the assignment in full and convert the result in one
 place with a name. A compound assignment on an int or a larger number, a string, an enum, a
 delegate, or an event gives no report, and neither does one with an operator that the user wrote,
-nor ++ and --. A build with -warnaserror can now fail on such an assignment where it passed with
-0.1.2: bit operations on bytes and shorts are where to look first.
+nor ++ and --. A compound assignment with a dynamic value gives no report, because the conversion
+that it makes is chosen when the code runs. A build with -warnaserror can now fail on such an
+assignment where it passed with 0.1.2: bit operations on bytes and shorts are where to look first.
 
 New: code fixes for MC0001 and MC0003, in a second assembly, MorseCode.Analyzers.CodeFixes, beside
 the analyzer under analyzers/dotnet/cs. An editor loads it, and the compiler does not, because a
