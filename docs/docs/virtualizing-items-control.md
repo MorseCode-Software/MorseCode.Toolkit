@@ -586,7 +586,7 @@ Avalonia 12 does. Reference it from the project that holds your views.
 in `MorseCode.Controls.ViewModels`. Reference it from the project that holds your view models. It
 has the same targets as `MorseCode.Mvvm`. It depends on SodaFlow, `SodaFlow.Bindable.ObjectModel`,
 `SodaFlow.Collections`, `SodaFlow.Functional`, and `MorseCode.Mvvm`, each up to its next breaking
-version: `MorseCode.Mvvm` from 0.3.0 and below 0.4.0. See
+version: `MorseCode.Mvvm` from 0.3.0 and below 0.4.0 and its prereleases. See
 [Version ranges](packages.md#version-ranges). The source is made of SodaFlow bindable values, and
 `CreateVirtualItemsSource` works with the `IOutput` of a `ViewModelBase`.
 

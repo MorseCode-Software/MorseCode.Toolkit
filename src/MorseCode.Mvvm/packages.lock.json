@@ -25,7 +25,7 @@
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Direct",
-        "requested": "[5.0.0, 6.0.0)",
+        "requested": "[5.0.0, 6.0.0-0.0)",
         "resolved": "5.0.0",
         "contentHash": "YQx3G/Sn7cF9ohrldNYmKiekJddeG+2PgFv8FQoOF7S7HuAMPdnky/UiWtceKdiTFm+9itf//HzEfYWQYvK+ZA==",
         "dependencies": {
@@ -105,7 +105,7 @@
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Direct",
-        "requested": "[5.0.0, 6.0.0)",
+        "requested": "[5.0.0, 6.0.0-0.0)",
         "resolved": "5.0.0",
         "contentHash": "YQx3G/Sn7cF9ohrldNYmKiekJddeG+2PgFv8FQoOF7S7HuAMPdnky/UiWtceKdiTFm+9itf//HzEfYWQYvK+ZA==",
         "dependencies": {
@@ -176,7 +176,7 @@
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Direct",
-        "requested": "[5.0.0, 6.0.0)",
+        "requested": "[5.0.0, 6.0.0-0.0)",
         "resolved": "5.0.0",
         "contentHash": "YQx3G/Sn7cF9ohrldNYmKiekJddeG+2PgFv8FQoOF7S7HuAMPdnky/UiWtceKdiTFm+9itf//HzEfYWQYvK+ZA==",
         "dependencies": {
@@ -248,7 +248,7 @@
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Direct",
-        "requested": "[5.0.0, 6.0.0)",
+        "requested": "[5.0.0, 6.0.0-0.0)",
         "resolved": "5.0.0",
         "contentHash": "YQx3G/Sn7cF9ohrldNYmKiekJddeG+2PgFv8FQoOF7S7HuAMPdnky/UiWtceKdiTFm+9itf//HzEfYWQYvK+ZA==",
         "dependencies": {

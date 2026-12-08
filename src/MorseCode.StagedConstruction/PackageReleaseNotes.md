@@ -72,6 +72,10 @@ New: each assembly in the package carries its PDB, with Source Link to the commi
 debugger can step into the source with no symbol server, and a stack trace on .NET shows line
 numbers. The package has a readme, and its metadata gives the URL of the repository.
 
+Changed: the release notes in the package are the notes of this version only, and they end with a
+link to the file that has the notes of each earlier version. Before, the package carried the notes
+of every version.
+
 0.2.1
 
 No signature or behavior changed. This release reformats the code and the

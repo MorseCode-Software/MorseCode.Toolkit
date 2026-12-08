@@ -206,11 +206,17 @@ Before, they kept the old look until Avalonia used their containers for other po
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.0.0, 6.0.0) and SodaFlow.Functional [4.0.0, 5.0.0). Before, the one on SodaFlow.Functional was a
-floor only. The dependency on Avalonia is still a floor. A project that asks for a SodaFlow major
-past the ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could
-fail at run time. A SodaFlow major therefore needs a release of this package, even when nothing
-here changes.
+[5.0.0, 6.0.0-0.0) and SodaFlow.Functional [4.0.0, 5.0.0-0.0). Before, the one on
+SodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor. A project that
+asks for a SodaFlow major past the ceiling now gets NuGet warning NU1608 at restore, where before
+it got nothing and could fail at run time. A SodaFlow major therefore needs a release of this
+package, even when nothing here changes.
+
+Changed: the range of each dependency, apart from Avalonia, ends before the prereleases of the next
+breaking version, as in MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0). NuGet sorts a prerelease
+such as 0.4.0-rc.1 before 0.4.0, so a range that ends at 0.4.0 lets a restore take that prerelease
+with no warning. Such a restore gives NU1608, as a restore of 0.4.0 itself does. The bound is a
+SemVer 2.0.0 version, thus the package needs NuGet 4.3.0 or later.
 
 New: the net8.0 and net10.0 builds are marked as compatible with trimming and native AOT. The build
 of the package runs the trim, AOT, and single-file analyzers on them and fails on a report, so code
@@ -243,6 +249,10 @@ still leaves the tree and joins it again, and that is the larger part of what re
 New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
 debugger can step into the source with no symbol server, and a stack trace on .NET shows line
 numbers. The package has a readme, and its metadata gives the URL of the repository.
+
+Changed: the release notes in the package are the notes of this version only, and they end with a
+link to the file that has the notes of each earlier version. Before, the package carried the notes
+of every version.
 
 0.2.2
 
