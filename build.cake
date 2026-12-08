@@ -713,6 +713,44 @@ List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string I
     return unreleased;
 }
 
+// Throws when this commit is not in the history of main on origin. A tag can be on any commit, and
+// the build of a tag publishes what it builds. Thus, a tag on the head of a branch that is not merged
+// publishes code that was never on main.
+//
+// The check reads origin/main as this clone has it. A tag build has it: the checkout of build.yml
+// fetches each branch with the whole history. On a machine, fetch first.
+void RequireCommitOnMain(string tag)
+{
+    const string main = "refs/remotes/origin/main";
+
+    // git merge-base --is-ancestor gives 0 when the first commit is in the history of the second,
+    // and 1 when it is not. A larger code is a failure of git, such as a ref that does not exist.
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("merge-base").Append("--is-ancestor").Append("HEAD").Append(main),
+        });
+
+    if (exitCode == 1)
+    {
+        throw new Exception(
+            $"Tag '{tag}' is for this commit, and this commit is not in the history of origin/main. A " +
+            "release comes from a commit on main, so nothing was built or published. Delete the tag if " +
+            "it is pushed, merge the change, and tag a commit on main. If this commit is on main, this " +
+            "clone has an old origin/main or not the whole history: fetch origin, and run this again.");
+    }
+
+    if (exitCode != 0)
+    {
+        throw new Exception(
+            $"git could not compare this commit with {main} (exit code {exitCode}), so there is no way to " +
+            $"tell that tag '{tag}' is for a commit on main. Nothing was built or published. The check " +
+            "needs that ref and the whole history: fetch origin, and run this again.");
+    }
+}
+
 // A tag build packs all packages from the source at its commit. A package that the tagged package
 // references declares the version of its last tag. But the build compiles the tagged package against
 // the source of that package at this commit. If that source changed after its last tag, the release
@@ -724,10 +762,13 @@ List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string I
 // through a different project, with the last tag of that project. It does not see a change that is
 // not in those folders, for example in src/Directory.Build.props. It also does not see a change to a
 // Markdown file in a folder. See ChangedSince.
+//
+// Before that, the target fails for a tag that PackageOfTag refuses, and for a commit that is not on
+// main. See RequireCommitOnMain.
 Task("Verify-Release-Order")
     .Description(
-        "Fails when the tag names no package or no version that MinVer reads, or when the tagged package " +
-        "compiles against a package here that changed after its last tag.")
+        "Fails when the tag names no package or no version that MinVer reads, when the commit is not on " +
+        "main, or when the tagged package compiles against a package here that changed after its last tag.")
     .Does(() =>
 {
     // With --tag, the check runs for a tag before the push.
@@ -743,6 +784,7 @@ Task("Verify-Release-Order")
     // which would otherwise release nothing, the wrong package, or a version that the tag does not name.
     var packages = PackagesByPrefix();
     var (packageId, project, _) = PackageOfTag(tag, packages);
+    RequireCommitOnMain(tag);
     var unreleased = UnreleasedReferences(project, packages);
 
     if (unreleased.Count > 0)
@@ -755,7 +797,10 @@ Task("Verify-Release-Order")
             "again. RELEASING.md gives the steps.");
     }
 
-    Information("Tag '{0}' releases {1}, and each package that it compiles against is released.", tag, packageId);
+    Information(
+        "Tag '{0}' releases {1}, this commit is on main, and each package that it compiles against is released.",
+        tag,
+        packageId);
 });
 
 // True for the build of a tag in GitHub Actions, which is the one build that publishes.
