@@ -29,6 +29,10 @@ internal sealed class Continuation
     // first examines a read of a variable of a handle type.
     private readonly Lazy<HashSet<ILocalReferenceOperation>> handleReads;
 
+    // The result of LostWrites for each variable that a rule examined.
+    private readonly Dictionary<ILocalSymbol, HashSet<SyntaxNode>?> lostWrites =
+        new(comparer: SymbolEqualityComparer.Default);
+
     private Continuation(
         IAnonymousFunctionOperation lambda,
         IParameterSymbol handle,
@@ -157,14 +161,7 @@ internal sealed class Continuation
     /// <param name="write">The syntax of the declarator or of the assignment.</param>
     /// <returns>True if the handle stays the handle at each read.</returns>
     public bool KeepsTheHandle(ILocalSymbol local, SyntaxNode write) =>
-        this.Operations.OfType<ILocalReferenceOperation>()
-            .Where(
-                predicate: read =>
-                    SymbolEqualityComparer.Default.Equals(x: read.Local, y: local) && LocalValues.IsRead(reference: read))
-            .All(
-                predicate: read =>
-                    this.values.Value.WritesTo(read: read, cancellationToken: this.cancellationToken) is { } writes
-                    && (!writes.Contains(item: write) || this.IsHandle(operation: read)));
+        this.LostWrites(local: local) is { } lost && !lost.Contains(item: write);
 
     /// <summary>
     ///     Gives each value that <paramref name="read" /> can get. See
@@ -187,6 +184,39 @@ internal sealed class Continuation
     public bool IsContinuation(IAnonymousFunctionOperation function) =>
         From(lambda: function, symbols: this.Symbols, graph: this.graph, cancellationToken: this.cancellationToken)
             is not null;
+
+    // The syntax of each write of the variable that can get to a read that is not the handle. Null if the
+    // analyzer does not follow the variable at one of its reads. The analyzer keeps the result, because
+    // the rules examine the same variable for each write that stores the handle in it. Without the kept
+    // result, each write in a long sequence of writes to one variable finds the writes of each read again.
+    private HashSet<SyntaxNode>? LostWrites(ILocalSymbol local)
+    {
+        if (this.lostWrites.TryGetValue(key: local, value: out HashSet<SyntaxNode>? known))
+        {
+            return known;
+        }
+
+        HashSet<SyntaxNode>? lost = [];
+
+        foreach (ILocalReferenceOperation read in this.reads.Value[key: local])
+        {
+            if (this.values.Value.WritesTo(read: read, cancellationToken: this.cancellationToken) is not { } writes)
+            {
+                lost = null;
+
+                break;
+            }
+
+            if (!this.IsHandle(operation: read))
+            {
+                lost.UnionWith(other: writes);
+            }
+        }
+
+        this.lostWrites.Add(key: local, value: lost);
+
+        return lost;
+    }
 
     private bool IsHandleParameter(IParameterReferenceOperation parameter) =>
         SymbolEqualityComparer.Default.Equals(x: parameter.Parameter, y: this.Handle);

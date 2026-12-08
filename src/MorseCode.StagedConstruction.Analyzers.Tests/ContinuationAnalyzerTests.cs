@@ -2039,6 +2039,35 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(found).IsEmpty();
     }
 
+    // Generated code can have a long sequence of statements that each give the variable a Select of its
+    // own value. A search that calls itself for each statement uses all of the stack, and the compiler
+    // stops. A rule that finds the writes of each read again for each statement does not end in the time
+    // limit. The variable is the handle at each read, thus no rule reports.
+    [Test]
+    [Timeout(timeoutInMilliseconds: 60_000)]
+    public async Task ALongSequenceOfSelectsOfOneVariableDoesNotUseAllOfTheStack(CancellationToken cancellationToken)
+    {
+        string writes =
+            string.Join(
+                separator: "\n",
+                values: Enumerable.Repeat(
+                    element: "next = next.Select(selector: static values => values);",
+                    count: 3_000));
+
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = construct;
+                                 {writes}
+
+                                 return next.Construct({Samples.Make});
+                                 """,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
     // A stage whose continuation advances it. Through the function of Transaction.Run, the continuation of
     // the stage returns the result of its own handle on one path. On the other path, it returns the given
     // value.
