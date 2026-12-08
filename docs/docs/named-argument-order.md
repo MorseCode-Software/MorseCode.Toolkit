@@ -113,7 +113,10 @@ The fix isn't offered when one argument declares a variable, as `out int value` 
 argument uses it, because a new order could put the use first. The same holds when one argument
 writes a variable that another names: with `count = 5`, `count += 5`, `count++`, `out count`, or
 `ref count`, also inside a call in the argument. A new order could read `count` before it's written,
-and that doesn't compile when `count` has no value before the call. It isn't offered either when a
+and that doesn't compile when `count` has no value before the call. Writing a field of a local or a
+parameter whose type is a struct, such as `point.X = 5`, counts as writing `point`, also through a
+field that is itself a struct, because C# tracks each field of a struct variable that has no value
+yet. Writing a field of an object, such as `grid.Rows = 3`, doesn't. It isn't offered either when a
 directive such as `#if` sits between the arguments, because the directive would end up guarding a
 different argument, or when the move would leave code after a `//` comment on the same line. That
 happens when the list above ends with `a: 1);`, because the comment of `c` would land before the
