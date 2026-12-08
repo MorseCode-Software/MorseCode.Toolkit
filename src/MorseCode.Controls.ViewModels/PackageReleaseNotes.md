@@ -23,14 +23,18 @@ IVirtualItemsSource, and it registers the rows with the output, so disposing of 
 releases them. Another overload is for a view model that makes its own rows. It takes a Cell of
 VirtualRows, which carries their count, a StreamSink that receives each report of the control, and
 a Stream of scroll positions. Each takes an optional Stream of clears that withdraw a scroll
-request.
+request. The overload for a collection is a pair, as Map of SodaFlow.Collections 3.0.0 is. One
+takes onEvicted after the function that builds a row, and calls it with each row that the map
+removes, so that the row can release what it holds. It does not accept null. The other has no
+onEvicted, for rows that hold nothing to release.
 
 New: CreateVirtualItemsSourceByKey, which takes a Stream of keys instead of a Stream of positions.
 It finds the position of a key in the collection in the transaction of the request, after the edits
 of that transaction, so a view model does not keep positions, which move when the collection
 changes, and can add an item and scroll to it in one step. A key that the collection does not have
 after those edits makes no request. It has its own name because a collection with int keys would
-make an overload by key the same as the overload by position.
+make an overload by key the same as the overload by position. It is the same pair, with onEvicted
+and without it.
 
 Moved: the helper CreateScrollRequest of MorseCode.Mvvm 0.2.4 is now inside this package and is
 not public. CreateVirtualItemsSource uses it to make the request and the report.
