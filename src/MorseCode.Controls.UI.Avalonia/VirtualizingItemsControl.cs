@@ -48,7 +48,9 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     <para>
 ///         To scroll, the view model makes a request in the source. The control scrolls there when
 ///         it can. It reports the request back when the row of the position is on the screen. Thus,
-///         a request made before the control is bound or laid out is not lost.
+///         a request made before the control is bound or laid out is not lost. A scroll of the user,
+///         or a call of <see cref="ScrollIntoView(int)" />, ends the wait of a request. The control
+///         does not report that request.
 ///     </para>
 ///     <para>
 ///         Do not set <see cref="ItemsControl.ItemsSource" />. The control sets it. A
@@ -143,10 +145,11 @@ public class VirtualizingItemsControl : ItemsControl
     // True from a request to scroll until the dispatcher runs it.
     private bool isScrollPending;
 
-    // True from the moment that the control handled the request that it holds until the request or the
-    // source changes. The view model clears the request after it receives the report, and that can take a
-    // moment.
-    private bool isRequestHandled;
+    // True from the moment that the control is done with the request that it holds until the request or
+    // the source changes. The control is done when it handled the request, and when a newer scroll ended
+    // the wait of the request. The view model clears the request after it receives the report, and that
+    // can take a moment.
+    private bool isRequestDone;
 
     // The position of the last call of ScrollIntoView that found a placeholder there. The control
     // scrolls to it again when its row comes, as it does for a request, and has nothing to report.
@@ -321,18 +324,19 @@ public class VirtualizingItemsControl : ItemsControl
     ///         variable of the type <see cref="VirtualizingItemsControl" />.
     ///     </para>
     ///     <para>
-    ///         The next call, and the next request of the source, replace the position.
-    ///         While a request of the source waits, this method scrolls one time only.
+    ///         The next call, the next request of the source, and a scroll of the user
+    ///         replace the position. A call while a request of the source waits ends the
+    ///         wait of that request. The control does not report it.
     ///     </para>
     /// </remarks>
     public new void ScrollIntoView(int index)
     {
+        // The call is a newer wish of the app than the scrolls that wait.
+        this.EndWaits();
         this.ScrollTo(position: index);
-        this.isLeftAtTheEnd = false;
 
         bool waitsForItsRow =
-            !this.WaitingRequest().HasValue()
-            && index >= 0
+            index >= 0
             && index < this.items.Count
             && this.items[index: index] is RowPlaceholder;
 
@@ -340,7 +344,8 @@ public class VirtualizingItemsControl : ItemsControl
     }
 
     // The request of the view model to show a position. The control scrolls until the row of the
-    // position is on the screen, and then reports the request to the source one time. A request
+    // position is on the screen, and then reports the request to the source one time. A scroll of the
+    // user ends the wait, and the control does not report the request then. A request
     // has a number, thus a second request for a position is a new value. If the view model has not
     // cleared the request yet, a change of the count does not scroll again. A request beyond the count
     // stays until the count grows. A negative position can never apply, so the control reports it at once
@@ -496,7 +501,7 @@ public class VirtualizingItemsControl : ItemsControl
         // the last call of ScrollIntoView, thus it replaces the position of that call.
         if (change.Property == ScrollRequestProperty)
         {
-            this.isRequestHandled = false;
+            this.isRequestDone = false;
 
             if (this.ScrollRequest.HasValue())
             {
@@ -790,9 +795,9 @@ public class VirtualizingItemsControl : ItemsControl
         this.ScrollTo(position: this.items.Count - 1);
     }
 
-    // The request that the control has not handled, or none.
+    // The request that the control is not done with, or none.
     private Maybe<ScrollRequest> WaitingRequest() =>
-        this.isRequestHandled ? Maybe<ScrollRequest>.None : this.ScrollRequest;
+        this.isRequestDone ? Maybe<ScrollRequest>.None : this.ScrollRequest;
 
     // Scrolls to the position if a scroll can help now. Returns true when the control can do no more
     // for the position, which is when its row is on the screen.
@@ -948,7 +953,18 @@ public class VirtualizingItemsControl : ItemsControl
             return;
         }
 
+        // The scroll of the user is newer than the scrolls that wait. A scroll back undoes it.
+        this.EndWaits();
         this.isLeftAtTheEnd = this.IsAtTheEnd();
+    }
+
+    // Stops the wait of the request and the scrolls that the control does for itself. The row of the
+    // request did not show, thus the control does not report the request. The source keeps it, and only
+    // a new request value scrolls again.
+    private void EndWaits()
+    {
+        this.isRequestDone = true;
+        this.StopOwnScrolls();
     }
 
     private void OnContainerChange()
@@ -983,7 +999,7 @@ public class VirtualizingItemsControl : ItemsControl
     {
         // The flag comes first. The report can make the view model clear or replace the request at once,
         // and that change of the request resets the flag.
-        this.isRequestHandled = true;
+        this.isRequestDone = true;
 
         this.source?.ScrollHandled.Execute(parameter: request);
     }
@@ -996,7 +1012,7 @@ public class VirtualizingItemsControl : ItemsControl
 
         // The control handled no request of the new source. The clear of the previous source can come after
         // this change, and the control does not follow that source now. Thus, the mark must not wait for it.
-        this.isRequestHandled = false;
+        this.isRequestDone = false;
         this.StopOwnScrolls();
 
         if (newSource is null)

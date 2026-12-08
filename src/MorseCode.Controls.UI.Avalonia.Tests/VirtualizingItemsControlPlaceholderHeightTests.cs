@@ -119,10 +119,42 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                     .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
             });
 
-    // The request is the order of the view model until the control reports it. Thus, the control
-    // scrolls back when the position leaves the screen before its row comes.
+    // A scroll of the user is newer than the request. The control stops the wait of the request, and does
+    // not scroll back. It does not report the request, because the row did not show. The model keeps it.
     [Test]
-    public Task ARequestThatWaitsForItsRowBringsItsPositionBackToTheScreen() =>
+    public Task AScrollOfTheUserEndsTheWaitOfARequest() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 30, placeholderHeight: 20);
+
+                model.Hold();
+                model.Request(position: 700);
+                shown.Settle();
+
+                int[] offsets = [0, 100, 200];
+
+                foreach (int offset in offsets)
+                {
+                    shown.Scroller.Offset = new Vector(x: 0, y: offset);
+                    shown.Settle();
+
+                    await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: offset);
+                    await Assert.That(TextAt(shown: shown, position: 700)).IsEqualTo(expected: "none");
+                }
+
+                model.Release();
+                shown.Settle();
+
+                await Assert.That(TextAt(shown: shown, position: 700)).IsEqualTo(expected: "none");
+                await Assert.That(model.ScrollReports).IsEmpty();
+                await Assert.That(model.CurrentRequest).IsEqualTo(expected: Maybe<int>.Some(value: 700));
+            });
+
+    // The model keeps the request that the user left. Only a new request scrolls again.
+    [Test]
+    public Task ANewRequestAfterAScrollOfTheUserScrollsAgain() =>
         TestApplication.Run(
             test: static async () =>
             {
@@ -136,13 +168,13 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 shown.Scroller.Offset = new Vector(x: 0, y: 0);
                 shown.Settle();
 
-                await Assert.That(TextAt(shown: shown, position: 700)).IsEqualTo(expected: PlaceholderText);
-                await Assert.That(model.ScrollReports).IsEmpty();
-
+                model.Request(position: 700);
+                shown.Settle();
                 model.Release();
                 shown.Settle();
 
                 await TheRowIsOnTheScreen(shown: shown, position: 700);
+                await Assert.That(model.CurrentRequest).IsEqualTo(expected: Maybe<int>.None);
 
                 await Assert.That(model.ScrollReports)
                     .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
@@ -239,6 +271,60 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
 
                 await TheRowIsOnTheScreen(shown: shown, position: 900);
                 await Assert.That(model.ScrollReports).IsEmpty();
+            });
+
+    // ScrollIntoView waits for its row as a request does. A scroll of the user ends that wait too.
+    [Test]
+    public Task AScrollOfTheUserEndsTheWaitOfScrollIntoView() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 30, placeholderHeight: 20);
+
+                model.Hold();
+                shown.List.ScrollIntoView(index: 700);
+                shown.Settle();
+
+                shown.Scroller.Offset = new Vector(x: 0, y: 0);
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 0);
+                await Assert.That(TextAt(shown: shown, position: 700)).IsEqualTo(expected: "none");
+
+                model.Release();
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 0);
+                await Assert.That(TextAt(shown: shown, position: 700)).IsEqualTo(expected: "none");
+            });
+
+    // ScrollIntoView is a newer wish of the app than a request that waits. It ends the wait of the
+    // request, as a scroll of the user does, and the control keeps the position of ScrollIntoView.
+    [Test]
+    public Task ScrollIntoViewEndsTheWaitOfARequest() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 30, placeholderHeight: 20);
+
+                model.Hold();
+                model.Request(position: 700);
+                shown.Settle();
+
+                shown.List.ScrollIntoView(index: 100);
+                shown.Settle();
+
+                await Assert.That(TextAt(shown: shown, position: 100)).IsEqualTo(expected: PlaceholderText);
+                await Assert.That(TextAt(shown: shown, position: 700)).IsEqualTo(expected: "none");
+
+                model.Release();
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: 100);
+                await Assert.That(model.ScrollReports).IsEmpty();
+                await Assert.That(model.CurrentRequest).IsEqualTo(expected: Maybe<int>.Some(value: 700));
             });
 
     // The user moves the thumb to the end. The placeholders at the end become rows, which are higher,
