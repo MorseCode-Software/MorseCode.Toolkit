@@ -662,6 +662,129 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["null"], ordering: CollectionOrdering.Matching);
     }
 
+    // An editor analyzes one file and shows only the reports that are local to that file. A report in a
+    // function of the file of the delegate is local to that file. That is also true for a local function
+    // and for a named method. The analysis of the whole compilation gives each report one time.
+    [Test]
+    public async Task AReportInAFunctionOfTheFileOfTheDelegateIsLocalToThatFile()
+    {
+        (string Code, string[] Expected)[] samples =
+        [
+            (Samples.With(
+                    code: """
+                          public static class Use
+                          {
+                              public static Thing Go() =>
+                                  Base.Create<Thing>(continuation: (output, construct) => null!);
+                          }
+                          """),
+                ["MC1006", "MC1003"]),
+            (Samples.With(
+                    code: $$"""
+                            public static class Use
+                            {
+                                public static Thing Go()
+                                {
+                                    return Base.Create<Thing>(continuation: Build);
+
+                                    Constructed<Thing> Build(string output, Constructor<Values> construct)
+                                    {
+                                        Constructor<Values> next = construct;
+
+                                        if (output.Length > 0)
+                                        {
+                                            next = Constructor.From(values: new Values());
+                                        }
+
+                                        return next.Construct({{Samples.Make}});
+                                    }
+                                }
+                            }
+                            """),
+                ["MC1007", "MC1004"]),
+            (Samples.With(
+                    code: $$"""
+                            public sealed class Maker
+                            {
+                                public Constructed<Thing> Build(string output, Constructor<Values> construct) => null!;
+                            }
+
+                            public static class MakerExtensions
+                            {
+                                public static Constructed<Thing> Extended(
+                                    this Maker maker,
+                                    string output,
+                                    Constructor<Values> construct) =>
+                                    {{Samples.Foreign}};
+                            }
+
+                            public static class Use
+                            {
+                                public static Thing First() => Base.Create<Thing>(continuation: new Maker().Build);
+
+                                public static Thing Second() => Base.Create<Thing>(continuation: new Maker().Extended);
+                            }
+                            """),
+                ["MC1006", "MC1003", "MC1006", "MC1004"])
+        ];
+
+        foreach ((string code, string[] expected) in samples)
+        {
+            IReadOnlyList<Diagnostic> all =
+                await AnalyzeFiles(files: [code], project: null).ConfigureAwait(continueOnCapturedContext: false);
+
+            (IReadOnlyList<Diagnostic> local, IReadOnlyList<Diagnostic> other) =
+                (await AnalyzeEachFile(files: [code]).ConfigureAwait(continueOnCapturedContext: false))[0];
+
+            await Assert.That(Ids(found: all))
+                .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching)
+                .Because(message: code);
+
+            await Assert.That(Reports(found: local))
+                .IsEquivalentTo(expected: Reports(found: all), ordering: CollectionOrdering.Matching)
+                .Because(message: code);
+
+            await Assert.That(other).IsEmpty().Because(message: code);
+        }
+    }
+
+    // A report in a method of a different file is not local to the file of the delegate. The analysis of
+    // the file of the method does not examine the delegate. Thus, an editor that analyzes one file shows
+    // the report in neither file. The analysis of the whole compilation gives it.
+    [Test]
+    public async Task AReportInAMethodOfADifferentFileIsLocalToNoFile()
+    {
+        string[] files =
+        [
+            Samples.With(
+                code: """
+                      public static class Use
+                      {
+                          public static Thing Go() => Base.Create<Thing>(continuation: Named.Build);
+                      }
+                      """),
+            """
+            using MorseCode.StagedConstruction;
+
+            public static class Named
+            {
+                public static Constructed<Thing> Build(string output, Constructor<Values> construct) => null!;
+            }
+            """
+        ];
+
+        IReadOnlyList<Diagnostic> all =
+            await AnalyzeFiles(files: files, project: null).ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<(IReadOnlyList<Diagnostic> Local, IReadOnlyList<Diagnostic> Other)> each =
+            await AnalyzeEachFile(files: files).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: all))
+            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(each.SelectMany(selector: static file => file.Local)).IsEmpty();
+    }
+
     // The analyzer reads a method only where the compilation has its body. A method of a compiled library
     // has none, and an abstract method has none. A method of a different project has its body in the
     // compilation of that project. Each sample names such a method, which returns null, and no rule reports
@@ -3410,23 +3533,61 @@ internal sealed class ContinuationAnalyzerTests
             cancellationToken: cancellationToken);
 
     // Compiles the files into one compilation, and gives what the analyzer reports. The harness compiles
-    // one file. With a project, the compilation references the compilation of that source, and not a
-    // compiled assembly. Each compilation must have no error.
+    // one file.
     private static async Task<IReadOnlyList<Diagnostic>> AnalyzeFiles(IEnumerable<string> files, string? project)
     {
-        CSharpCompilation? referenced = project is null ? null : Compile(name: "Project", files: [project]);
-
-        CSharpCompilation compilation =
-            Compile(name: "Sample", files: files, referenced: referenced?.ToMetadataReference());
-
         ImmutableArray<Diagnostic> found =
-            await compilation.WithAnalyzers(analyzers: [new ContinuationAnalyzer()])
+            await CompileFiles(files: files, project: project)
+                .WithAnalyzers(analyzers: [new ContinuationAnalyzer()])
                 .GetAnalyzerDiagnosticsAsync()
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         return [.. found.OrderBy(keySelector: static diagnostic => diagnostic.Location.SourceSpan.Start)];
+    }
 
-        CSharpCompilation Compile(string name, IEnumerable<string> files, MetadataReference? referenced = null)
+    // What an editor gets for each file: a new analysis of the file alone. It gives the reports that are
+    // local to the file and the reports that are not.
+    private static async Task<IReadOnlyList<(IReadOnlyList<Diagnostic> Local, IReadOnlyList<Diagnostic> Other)>>
+        AnalyzeEachFile(IEnumerable<string> files)
+    {
+        CSharpCompilation compilation = CompileFiles(files: files, project: null);
+        List<(IReadOnlyList<Diagnostic> Local, IReadOnlyList<Diagnostic> Other)> each = [];
+
+        foreach (SyntaxTree tree in compilation.SyntaxTrees)
+        {
+            AnalysisResult result =
+                await compilation.WithAnalyzers(analyzers: [new ContinuationAnalyzer()])
+                    .GetAnalysisResultAsync(
+                        model: compilation.GetSemanticModel(syntaxTree: tree),
+                        filterSpan: null,
+                        cancellationToken: CancellationToken.None)
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            IEnumerable<Diagnostic> local =
+                result.SemanticDiagnostics.TryGetValue(
+                    key: tree,
+                    value: out ImmutableDictionary<DiagnosticAnalyzer, ImmutableArray<Diagnostic>>? byAnalyzer)
+                    ? byAnalyzer.Values.SelectMany(selector: static found => found)
+                    : [];
+
+            each.Add(
+                item: (
+                    [.. local.OrderBy(keySelector: static diagnostic => diagnostic.Location.SourceSpan.Start)],
+                    [.. result.CompilationDiagnostics.Values.SelectMany(selector: static found => found)]));
+        }
+
+        return each;
+    }
+
+    // Compiles the files into one compilation. With a project, the compilation references the compilation
+    // of that source, and not a compiled assembly. Each compilation must have no error.
+    private static CSharpCompilation CompileFiles(IEnumerable<string> files, string? project)
+    {
+        CSharpCompilation? referenced = project is null ? null : Compile(name: "Project", files: [project]);
+
+        return Compile(name: "Sample", files: files, referenced: referenced?.ToMetadataReference());
+
+        static CSharpCompilation Compile(string name, IEnumerable<string> files, MetadataReference? referenced = null)
         {
             CSharpCompilation compiled =
                 CSharpCompilation.Create(

@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -69,24 +70,32 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                 start.RegisterOperationAction(
                     action: operationContext => Check(context: operationContext, symbols: symbols),
                     operationKinds: ImmutableArray.Create(item: OperationKind.DelegateCreation));
+
+                // A report from the action on a delegate is local to the file only when it is in the delegate.
+                // An editor asks for the local reports of one file, thus it does not show a report in a named
+                // function. Each report from the action on the semantic model of a file is local to that file.
+                // Thus, that action examines a delegate that names a function of its own file.
+                start.RegisterSemanticModelAction(
+                    action: modelContext => CheckNamed(context: modelContext, symbols: symbols));
             });
     }
 
+    // CheckNamed examines a delegate that names a function of its own file. Thus, this action does not.
     private static void Check(OperationAnalysisContext context, KnownSymbols symbols)
     {
         if (context.Operation is not IDelegateCreationOperation creation
-            || !symbols.IsContinuation(type: creation.Type)
-            || ContinuationOf(context: context, creation: creation, symbols: symbols) is not { } continuation)
+            || NamesAFunctionOfItsFile(creation: creation))
         {
             return;
         }
 
         IEnumerable<Diagnostic> found =
-            HandleNotUsed(continuation: continuation)
-                .Concat(
-                    second: ReturnedValues(continuation: continuation, cancellationToken: context.CancellationToken))
-                .Concat(second: Calls(continuation: continuation))
-                .Concat(second: HandleLeaves(continuation: continuation));
+            Examine(
+                creation: creation,
+                compilation: context.Compilation,
+                symbols: symbols,
+                graph: context.GetControlFlowGraph,
+                cancellationToken: context.CancellationToken);
 
         foreach (Diagnostic diagnostic in found)
         {
@@ -94,32 +103,164 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static void CheckNamed(SemanticModelAnalysisContext context, KnownSymbols symbols)
+    {
+        IEnumerable<Diagnostic> found =
+            from creation in NamedInTheFile(model: context.SemanticModel, cancellationToken: context.CancellationToken)
+            from diagnostic in Examine(
+                creation: creation,
+                compilation: context.SemanticModel.Compilation,
+                symbols: symbols,
+                graph: GraphOfTheCode(
+                    operation: creation,
+                    model: context.SemanticModel,
+                    cancellationToken: context.CancellationToken),
+                cancellationToken: context.CancellationToken)
+            select diagnostic;
+
+        foreach (Diagnostic diagnostic in found)
+        {
+            context.ReportDiagnostic(diagnostic: diagnostic);
+        }
+    }
+
+    // The reports for the continuation that the delegate holds, if it holds one.
+    private static IEnumerable<Diagnostic> Examine(
+        IDelegateCreationOperation creation,
+        Compilation compilation,
+        KnownSymbols symbols,
+        Func<ControlFlowGraph> graph,
+        CancellationToken cancellationToken)
+    {
+        if (!symbols.IsContinuation(type: creation.Type)
+            || ContinuationOf(
+                creation: creation,
+                compilation: compilation,
+                symbols: symbols,
+                graph: graph,
+                cancellationToken: cancellationToken) is not { } continuation)
+        {
+            return [];
+        }
+
+        return HandleNotUsed(continuation: continuation)
+            .Concat(second: ReturnedValues(continuation: continuation, cancellationToken: cancellationToken))
+            .Concat(second: Calls(continuation: continuation))
+            .Concat(second: HandleLeaves(continuation: continuation));
+    }
+
+    // A local function is always in the file of the delegate. A method is in that file when the part of it
+    // that the analyzer reads is in that file.
+    private static bool NamesAFunctionOfItsFile(IDelegateCreationOperation creation) =>
+        creation.Target is IMethodReferenceOperation reference
+        && (reference.Method.MethodKind == MethodKind.LocalFunction
+            || Declared(method: reference.Method).DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree
+            == creation.Syntax.SyntaxTree);
+
+    // The delegates of the file that name a function of the file. A method group names its function by
+    // the name of the function. Thus, the search asks for an operation only at a name that the file
+    // declares for a method or a local function. It does not ask at each node of the file.
+    private static IEnumerable<IDelegateCreationOperation> NamedInTheFile(
+        SemanticModel model,
+        CancellationToken cancellationToken)
+    {
+        SyntaxNode root = model.SyntaxTree.GetRoot(cancellationToken: cancellationToken);
+
+        HashSet<string> names =
+            new(
+                collection: root.DescendantNodes()
+                    .Select(
+                        selector: static node => node switch
+                        {
+                            MethodDeclarationSyntax method => method.Identifier.ValueText,
+                            LocalFunctionStatementSyntax local => local.Identifier.ValueText,
+                            _ => null
+                        })
+                    .OfType<string>(),
+                comparer: StringComparer.Ordinal);
+
+        return root.DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Where(predicate: name => names.Contains(item: name.Identifier.ValueText))
+            .Select(selector: MethodGroup)
+            .Select(selector: group => DelegateOf(group: group, model: model, cancellationToken: cancellationToken))
+            .OfType<IDelegateCreationOperation>()
+            .Where(predicate: NamesAFunctionOfItsFile);
+    }
+
+    // The expression that can be a method group with the name. The name of a method of an instance or of a
+    // type comes after a dot. Then the method group is all of the member access.
+    private static ExpressionSyntax MethodGroup(SimpleNameSyntax name) =>
+        name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name;
+
+    // The delegate that the method group makes, or null if the expression is not a method group.
+    private static IDelegateCreationOperation? DelegateOf(
+        SyntaxNode group,
+        SemanticModel model,
+        CancellationToken cancellationToken) =>
+        model.GetOperation(node: group, cancellationToken: cancellationToken) switch
+        {
+            IDelegateCreationOperation creation => creation,
+            IMethodReferenceOperation { Parent: IDelegateCreationOperation creation } => creation,
+            _ => null
+        };
+
+    // The graph of the method body or the initializer that holds the operation, as the action on an
+    // operation gives it. The analyzer makes it only at the first use.
+    private static Func<ControlFlowGraph> GraphOfTheCode(
+        IOperation operation,
+        SemanticModel model,
+        CancellationToken cancellationToken)
+    {
+        IOperation root = operation;
+
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        Lazy<ControlFlowGraph> graph =
+            new(
+                valueFactory: () =>
+                    ControlFlowGraph.Create(
+                        node: root.Syntax,
+                        semanticModel: model,
+                        cancellationToken: cancellationToken)
+                    ?? throw new InvalidOperationException(message: "The code that holds a delegate has no graph."));
+
+        return () => graph.Value;
+    }
+
     // The function that the delegate holds, as a continuation. A lambda is in the delegate. A method group
     // names a local function, which is in the same body as the delegate, or a method.
     private static Continuation? ContinuationOf(
-        OperationAnalysisContext context,
         IDelegateCreationOperation creation,
-        KnownSymbols symbols) =>
+        Compilation compilation,
+        KnownSymbols symbols,
+        Func<ControlFlowGraph> graph,
+        CancellationToken cancellationToken) =>
         creation.Target switch
         {
             IAnonymousFunctionOperation lambda => Continuation.From(
                 lambda: lambda,
                 symbols: symbols,
-                graph: context.GetControlFlowGraph,
-                cancellationToken: context.CancellationToken),
+                graph: graph,
+                cancellationToken: cancellationToken),
             IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } reference =>
                 LocalFunction(use: reference, local: reference.Method) is { } function
                     ? Continuation.From(
                         function: function,
                         symbol: function.Symbol,
                         symbols: symbols,
-                        graph: context.GetControlFlowGraph,
-                        cancellationToken: context.CancellationToken)
+                        graph: graph,
+                        cancellationToken: cancellationToken)
                     : null,
             IMethodReferenceOperation reference => FromMethod(
-                context: context,
+                creation: creation,
+                compilation: compilation,
                 method: Declared(method: reference.Method),
-                symbols: symbols),
+                symbols: symbols,
+                cancellationToken: cancellationToken),
             _ => null
         };
 
@@ -151,29 +292,30 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     // A method is a continuation only where this compilation has its body. A method of a different
     // assembly, an abstract method, and an extern method have none.
     private static Continuation? FromMethod(
-        OperationAnalysisContext context,
+        IOperation creation,
+        Compilation compilation,
         IMethodSymbol method,
-        KnownSymbols symbols)
+        KnownSymbols symbols,
+        CancellationToken cancellationToken)
     {
-        if (!SymbolEqualityComparer.Default.Equals(x: method.ContainingAssembly, y: context.Compilation.Assembly)
+        if (!SymbolEqualityComparer.Default.Equals(x: method.ContainingAssembly, y: compilation.Assembly)
             || method.DeclaringSyntaxReferences.FirstOrDefault() is not { } declaration)
         {
             return null;
         }
 
-        SyntaxNode syntax = declaration.GetSyntax(cancellationToken: context.CancellationToken);
+        SyntaxNode syntax = declaration.GetSyntax(cancellationToken: cancellationToken);
 
         // The model of the delegate reads only its own file. A method in a different file needs the model of
         // that file.
 #pragma warning disable RS1030 // The compiler keeps one model for each file while analyzers run. This call gets it.
         SemanticModel? model =
-            syntax.SyntaxTree == context.Operation.Syntax.SyntaxTree
-                ? context.Operation.SemanticModel
-                : context.Compilation.GetSemanticModel(syntaxTree: syntax.SyntaxTree);
+            syntax.SyntaxTree == creation.Syntax.SyntaxTree
+                ? creation.SemanticModel
+                : compilation.GetSemanticModel(syntaxTree: syntax.SyntaxTree);
 #pragma warning restore RS1030
 
-        if (model?.GetOperation(node: syntax, cancellationToken: context.CancellationToken) is not IMethodBodyOperation
-            body)
+        if (model?.GetOperation(node: syntax, cancellationToken: cancellationToken) is not IMethodBodyOperation body)
         {
             return null;
         }
@@ -184,14 +326,14 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             new(
                 valueFactory: () => ControlFlowGraph.Create(
                     methodBody: body,
-                    cancellationToken: context.CancellationToken));
+                    cancellationToken: cancellationToken));
 
         return Continuation.From(
             function: body,
             symbol: method,
             symbols: symbols,
             graph: () => graph.Value,
-            cancellationToken: context.CancellationToken);
+            cancellationToken: cancellationToken);
     }
 
     // MC1006. A continuation that only throws returns no value, thus it has no result to get wrong.
