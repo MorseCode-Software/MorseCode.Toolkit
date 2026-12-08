@@ -108,6 +108,11 @@ public interface IVirtualItemsSource
     ///         gets it. A negative position can never apply. Thus, the control reports it and does
     ///         not scroll.
     ///     </para>
+    ///     <para>
+    ///         A scroll of the user ends the wait of a value. The control then does not scroll back
+    ///         and does not report the value, because its row did not show. The value stays until the
+    ///         view model clears or replaces it.
+    ///     </para>
     /// </remarks>
     IOneWayBindableValue<Maybe<ScrollRequest>> ScrollRequest { get; }
 
@@ -115,8 +120,8 @@ public interface IVirtualItemsSource
     ///     Gets the action that the control runs with a request that it handled.
     /// </summary>
     /// <remarks>
-    ///     The control runs the action one time for each request, when the row of the position is
-    ///     on the screen. The view model clears the request only if the request is still that one.
+    ///     The control runs the action one time for each request whose row it shows, when that row
+    ///     is on the screen. The view model clears the request only if the request is still that one.
     ///     The view model can clear or change the request while the action runs. Thus, the control
     ///     records that it handled the request before it runs the action.
     /// </remarks>

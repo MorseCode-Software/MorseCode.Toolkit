@@ -64,9 +64,11 @@ position off the screen, and nothing scrolled again. This happened with no Place
 any row higher than a line of text. The control now runs ScrollHandled when the row of the position
 is on screen: it scrolls again after the row has arrived and been laid out, and reports the request
 once, then. While a request waits for its row, the control does not scroll, unless the position
-leaves the screen. A request for a position that already has its row is reported as before, after
-one scroll. A control of your own that reads an IVirtualItemsSource must do the same, and the
-remarks of IVirtualItemsSource.ScrollRequest now say so.
+leaves the screen. A scroll by the user, or a call of ScrollIntoView, ends that wait: the control
+does not scroll back and does not report the request, which stays in the source until the view
+model clears it or makes a new one. A request for a position that already has its row is reported
+as before, after one scroll. A control of your own that reads an IVirtualItemsSource must do the
+same, and the remarks of IVirtualItemsSource.ScrollRequest now say so.
 
 New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
 position arrives, as the control does for a request. It hides the method of ItemsControl, which is

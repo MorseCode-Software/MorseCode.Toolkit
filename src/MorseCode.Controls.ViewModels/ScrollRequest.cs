@@ -9,7 +9,8 @@ namespace MorseCode.Controls.ViewModels;
 ///     <para>
 ///         A source gives each request the next number. Thus, two requests of one source are never
 ///         equal, also when they ask for the same position. The control scrolls for each value
-///         until the row of the position is on the screen, and reports the value one time.
+///         until the row of the position is on the screen, and reports the value one time. A
+///         scroll of the user ends the wait, and the control does not report the value then.
 ///     </para>
 ///     <para>
 ///         The number is necessary. With the position only, a second request for a position equals

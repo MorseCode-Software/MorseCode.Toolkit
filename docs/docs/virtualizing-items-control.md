@@ -276,8 +276,14 @@ when it receives the report, and only if the request is still that one.
 A position that has no row yet shows its placeholder after the first scroll. When the rows arrive,
 they can be higher than the placeholders and push the position off the screen, so the control
 scrolls again once the row is there, and reports the request only then. While the request waits for
-its row, the control does not scroll, unless the position leaves the screen: then it scrolls back
-to it.
+its row, the control does not scroll, unless the position leaves the screen on its own, for example
+because rows above it got higher: then it scrolls back to it.
+
+A scroll by the user ends that wait, and so does a call of `ScrollIntoView`. Either one is newer
+than the request, so the control does not scroll back to the position, and it does not report the
+request, because the row never showed. The request stays in the source until the view model clears
+it or makes a new one, and a new request scrolls again. A source that answers late, or never, thus
+does not hold the list on the position.
 
 `CreateVirtualItemsSource` takes a `Stream<int>` of positions. The request starts as `None`, and
 each position makes it `Some` of a `ScrollRequest`: the position, and a number that goes up with
@@ -549,6 +555,10 @@ Scrolling:
   another size and move the position off the screen, so scroll again after the row is there and
   laid out, and report then. While you wait for the row, scroll again only if the position has
   left the screen, and not at every layout.
+- Stop waiting for a request when the user scrolls, and do not report it then. Tell a scroll by the
+  user from the moves of the layout: a change of the offset that comes with a change of the extent
+  or the viewport, or after a change of a container, is not the user's. The request stays in the
+  source, so only a new value scrolls again.
 - Mark the request as handled before you run `ScrollHandled`. The view model can clear or replace
   it while the action runs, and that new value must not be marked as handled.
 - Let a position past the end of the list wait until the count reaches it. A negative position can
