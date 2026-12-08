@@ -55,6 +55,10 @@ internal static class Program
         new PrimaryConstructorParameterCodeFixProvider()
     ];
 
+    // A fix of all reports with one of these keys also takes each report whose fix has a different key. The
+    // second key of MC0001 moves each argument list that the fix can move, also where the evaluation stays.
+    private static readonly ImmutableArray<string> KeysThatTakeEachFix = ["MC0001.ChangesEvaluationOrder"];
+
     private static async Task<int> Main()
     {
         string[] failures =
@@ -163,10 +167,11 @@ internal static class Program
 
         List<string> failures = [.. ReportFailures(reports: reports, expected: expected)];
 
-        Dictionary<CodeFixProvider, List<string?>> keys =
+        // For each provider, the keys of the fixes that it offers for each of its reports.
+        Dictionary<CodeFixProvider, List<IReadOnlyList<string?>>> keys =
             Providers.ToDictionary(
                 keySelector: static provider => provider,
-                elementSelector: static _ => new List<string?>());
+                elementSelector: static _ => new List<IReadOnlyList<string?>>());
 
         foreach (Diagnostic report in reports)
         {
@@ -183,29 +188,28 @@ internal static class Program
                                     mark.Line == LineOf(report: report) && mark.Id == report.Id && mark.Fix))
                         .ConfigureAwait(continueOnCapturedContext: false);
 
-                keys[key: provider].AddRange(collection: offered);
+                keys[key: provider].Add(item: offered);
                 failures.AddRange(collection: fixFailures);
             }
         }
 
-        Console.WriteLine(value: $"Fixes offered: {keys.Values.Sum(selector: static offered => offered.Count)}.");
+        int fixes =
+            keys.Values.SelectMany(selector: static offered => offered).Sum(selector: static report => report.Count);
+
+        Console.WriteLine(value: $"Fixes offered: {fixes}.");
 
         foreach (CodeFixProvider provider in Providers)
         {
+            string?[] offered = [.. keys[key: provider].SelectMany(selector: static report => report).Distinct()];
+
             // A provider that offered no fix runs with the identifier of its rule as the key. Then the fix of
             // all reports has nothing to change.
-            (string? Key, int Fixes)[] runs =
-                keys[key: provider].Count > 0
-                    ?
-                    [
-                        .. keys[key: provider]
-                            .GroupBy(keySelector: static key => key)
-                            .Select(selector: static group => (group.Key, group.Count()))
-                    ]
-                    : [(provider.FixableDiagnosticIds[index: 0], 0)];
-
-            foreach ((string? key, int fixes) in runs)
+            foreach (string? key in offered.Length > 0 ? offered : [provider.FixableDiagnosticIds[index: 0]])
             {
+                int taken =
+                    keys[key: provider]
+                        .Count(predicate: report => report.Any(predicate: fix => Takes(key: key, offered: fix)));
+
                 failures.AddRange(
                     collection: await FixAllFailures(
                             document: document,
@@ -216,7 +220,7 @@ internal static class Program
                                     predicate: report => provider.FixableDiagnosticIds.Contains(item: report.Id))
                             ],
                             key: key,
-                            fixes: fixes)
+                            taken: taken)
                         .ConfigureAwait(continueOnCapturedContext: false));
             }
         }
@@ -305,14 +309,18 @@ internal static class Program
         return ([.. actions.Select(selector: static action => action.EquivalenceKey)], failures);
     }
 
-    // The fix of all reports of a provider, with one equivalence key. The result must compile, and each report
-    // whose fix has that key must be gone.
+    // True when a fix of all reports with the key takes a report that has a fix with the offered key.
+    private static bool Takes(string? key, string? offered) =>
+        offered == key || (key is not null && KeysThatTakeEachFix.Contains(item: key));
+
+    // The fix of all reports of a provider, with one equivalence key. The result must compile. The reports that
+    // it takes must be gone, and each other report must stay.
     private static async Task<IReadOnlyList<string>> FixAllFailures(
         Document document,
         CodeFixProvider provider,
         ImmutableArray<Diagnostic> reports,
         string? key,
-        int fixes)
+        int taken)
     {
         string what = $"The fix of all {provider.FixableDiagnosticIds[index: 0]} with the key {key}";
 
@@ -365,10 +373,10 @@ internal static class Program
             int left = after.Count(predicate: report => provider.FixableDiagnosticIds.Contains(item: report.Id));
 
             Console.WriteLine(
-                value: $"{what}: {reports.Length} report(s), {fixes} fix(es) with this key, {left} report(s) left.");
+                value: $"{what}: {reports.Length} report(s), {taken} that it takes, {left} report(s) left.");
 
-            return left > reports.Length - fixes
-                ? [$"{what} leaves {left} of {reports.Length} reports, and {fixes} fixes have this key."]
+            return left != reports.Length - taken
+                ? [$"{what} leaves {left} of {reports.Length} reports, and must leave {reports.Length - taken}."]
                 : [];
         }
         catch (Exception exception)
