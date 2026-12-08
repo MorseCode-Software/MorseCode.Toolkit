@@ -100,16 +100,24 @@ internal static class ScrollRequestExtensions
     /// <remarks>
     ///     <para>
     ///         A key on <paramref name="requests" /> makes a request only if <paramref name="keys" />
-    ///         has the key after the edits of that transaction. The request keeps the key and its
-    ///         number. Its position is the position of the key in <paramref name="keys" />. Thus, the
-    ///         position of a request that waits follows the key when the collection changes. While
-    ///         the collection does not have the key, the request is none.
+    ///         has the key after the edits of that transaction. The request keeps the key and not a
+    ///         position. Its position is the position of the key in <paramref name="keys" />. Thus, the
+    ///         position of a request that waits follows the key when the collection changes, and an
+    ///         edit does not change its number. While the collection does not have the key, the
+    ///         request is none.
     ///     </para>
     ///     <para>
-    ///         A report of the control clears the request that has the number of the report. The
-    ///         position of the report can be from before an edit. Each value on
-    ///         <paramref name="clears" /> sets the request to none. When a request and a clear or a
-    ///         report come in one transaction, the request wins.
+    ///         A report clears the request only if it has the number of the request and the
+    ///         position of the key at the report. A report with the number and a different position
+    ///         is from before an edit: the control scrolled to a position that the key left. The
+    ///         request then stays. It gets the next number, which makes it a value that the control
+    ///         did not handle. The same occurs while <paramref name="keys" /> does not have the
+    ///         key. Thus, the request never has a number that the control reported. A report with a
+    ///         different number changes nothing.
+    ///     </para>
+    ///     <para>
+    ///         Each value on <paramref name="clears" /> sets the request to none. When a request and
+    ///         a clear or a report come in one transaction, the request wins.
     ///     </para>
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys of the collection.</typeparam>
@@ -144,14 +152,18 @@ internal static class ScrollRequestExtensions
                         .FilterSome();
 
                 // The changes of the state are those of the method by position, with a key for a position.
+                // A report also reads the keys, because the state has no position to compare with. The
+                // action sends each report in a transaction of its own, thus Snapshot gives the same keys.
+                // SnapshotLatest keeps the rule of the requests above if a report and an edit come in one
+                // transaction.
                 Cell<KeyState<TKey>> state =
                     asked.Map(f: static key => KeyChange<TKey>(f: state => state.Ask(key: key)))
                         .OrElse(stream2: clears.Map(f: static _ => KeyChange<TKey>(f: static state => state.Clear())))
                         .OrElse(
-                            stream2: handled.Map(
-                                f: static reported =>
-                                    KeyChange<TKey>(
-                                        f: state => state.IsFor(request: reported) ? state.Clear() : state)))
+                            stream2: handled.SnapshotLatest(
+                                cell: keys,
+                                f: static (reported, all) =>
+                                    KeyChange<TKey>(f: state => state.Report(reported: reported, keys: all))))
                         .Accum(initialState: KeyState<TKey>.Empty, f: static (change, state) => change(arg: state));
 
                 // A position is correct only for the keys of one instant, thus the state does not hold one.
@@ -209,13 +221,22 @@ internal static class ScrollRequestExtensions
 
         internal KeyState<TKey> Clear() => this with { Asked = Maybe<KeyRequest<TKey>>.None };
 
-        // Only the number. The position of the request changes while the request waits, thus a report can
-        // have the position from before an edit. No two requests have the same number.
-        internal bool IsFor(ScrollRequest request) =>
-            this.Asked.Match(
-                state: request.Number,
-                onSome: static (number, asked) => asked.Number == number,
-                onNone: static _ => false);
+        // A report clears the request only if it is equal to the request in the keys. A report with the
+        // number of the request and a different position is for a scroll to a position that the key left.
+        // The request then gets the next number, as a new request for the key does. Thus, the request
+        // never has a number that the control reported, and the control does not see it as a value that
+        // it handled. A report with a different number is not for this request.
+        internal KeyState<TKey> Report<TIdentity, TState>(
+            ScrollRequest reported,
+            OrderedKeys<TKey, TIdentity, TState> keys)
+            where TIdentity : notnull =>
+            this.RequestIn(keys: keys).Equals(other: Maybe<ScrollRequest>.Some(value: reported))
+                ? this.Clear()
+                : this.Asked.Match(
+                    state: (State: this, reported.Number),
+                    onSome: static (report, asked) =>
+                        asked.Number == report.Number ? report.State.Ask(key: asked.Key) : report.State,
+                    onNone: static report => report.State);
 
         internal Maybe<ScrollRequest> RequestIn<TIdentity, TState>(OrderedKeys<TKey, TIdentity, TState> keys)
             where TIdentity : notnull =>

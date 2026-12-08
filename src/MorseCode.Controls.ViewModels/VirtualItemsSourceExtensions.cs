@@ -174,8 +174,14 @@ public static class VirtualItemsSourceExtensions
     ///         position of that key in the collection. Thus, the view model does not keep positions,
     ///         which move when the collection changes. While a request waits for the control, its
     ///         position follows the key and its number stays. While the collection does not have
-    ///         the key, the request is none. A report of the control clears the request that has the
-    ///         number of the report.
+    ///         the key, the request is none.
+    ///     </para>
+    ///     <para>
+    ///         A report clears the request only if it has the number of the request and the
+    ///         position of the key at the report. A report with that number and a different position
+    ///         is from before an edit: the control scrolled to a position that the key left. The
+    ///         request then stays and gets the next number. Thus, the control scrolls again, to the
+    ///         position of the key.
     ///     </para>
     ///     <para>
     ///         The source reads the keys after the edits of the transaction of the request. Thus, a
@@ -245,8 +251,14 @@ public static class VirtualItemsSourceExtensions
     ///         position of that key in the collection. Thus, the view model does not keep positions,
     ///         which move when the collection changes. While a request waits for the control, its
     ///         position follows the key and its number stays. While the collection does not have
-    ///         the key, the request is none. A report of the control clears the request that has the
-    ///         number of the report.
+    ///         the key, the request is none.
+    ///     </para>
+    ///     <para>
+    ///         A report clears the request only if it has the number of the request and the
+    ///         position of the key at the report. A report with that number and a different position
+    ///         is from before an edit: the control scrolled to a position that the key left. The
+    ///         request then stays and gets the next number. Thus, the control scrolls again, to the
+    ///         position of the key.
     ///     </para>
     ///     <para>
     ///         The source reads the keys after the edits of the transaction of the request. Thus, a
