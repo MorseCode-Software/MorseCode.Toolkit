@@ -899,6 +899,41 @@ void RequireCommitOnMain(string tag)
     }
 }
 
+// Throws when the release notes of a package do not start with the version that a tag releases. The
+// package carries the newest section of the file only, which starts at its first line. See
+// SetPackageReleaseNotesFromFile in src/Directory.Build.props. When the section of the new version is
+// not there, the package gets the notes of the version before it, and nobody can replace them.
+//
+// A prerelease takes the section of its release: the tag 0.3.0-rc.1 needs the first line 0.3.0.
+void RequireReleaseNotesFor(string tag, string packageId, FilePath project, string version)
+{
+    var notes = project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md");
+    var path = Context.Environment.WorkingDirectory.GetRelativePath(MakeAbsolute(notes)).FullPath;
+    var heading = version.Split('-')[0];
+    var prerelease = heading == version
+        ? string.Empty
+        : $" A prerelease takes the section of its release, thus {version} needs the section of {heading}.";
+
+    if (!System.IO.File.Exists(notes.FullPath))
+    {
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId} {version}, but {path} does not exist. Nothing was built or " +
+            $"published. Write the section of {heading}, with the line {heading} as the first line of the " +
+            "file, and tag the commit that has it." + prerelease);
+    }
+
+    var firstLine = System.IO.File.ReadLines(notes.FullPath).FirstOrDefault()?.Trim() ?? string.Empty;
+    if (!string.Equals(firstLine, heading, StringComparison.Ordinal))
+    {
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId} {version}, but the first line of {path} is '{firstLine}'. " +
+            "The package carries the section at the start of that file, so it would carry the notes of a " +
+            $"different version. Nothing was built or published. Write the section of {heading} at the " +
+            $"start of the file, with the line {heading} as its first line, and tag the commit that has " +
+            "it." + prerelease);
+    }
+}
+
 // A tag build packs all packages from the source at its commit. A package that the tagged package
 // references declares the version of its last tag. But the build compiles the tagged package against
 // the source of that package at this commit. If that source changed after its last tag, the release
@@ -912,11 +947,13 @@ void RequireCommitOnMain(string tag)
 // Markdown file in a folder. See ChangedSince.
 //
 // Before that, the target fails for a tag that PackageOfTag refuses, and for a commit that is not on
-// main. See RequireCommitOnMain.
+// main. It also fails for release notes that do not start with the version of the tag. See
+// RequireCommitOnMain and RequireReleaseNotesFor.
 Task("Verify-Release-Order")
     .Description(
         "Fails when the tag names no package or no version that a release can have, when the commit is not " +
-        "on main, or when the tagged package compiles against a package here that changed after its last tag.")
+        "on main, when the release notes do not start with the version, or when the tagged package compiles " +
+        "against a package here that changed after its last tag.")
     .Does(() =>
 {
     // With --tag, the check runs for a tag before the push.
@@ -931,8 +968,9 @@ Task("Verify-Release-Order")
     // also fails for a tag whose version IsReleaseVersion refuses. This failure skips the publish job,
     // which would otherwise release nothing, the wrong package, or a version that the tag does not name.
     var packages = PackagesByPrefix();
-    var (packageId, project, _) = PackageOfTag(tag, packages);
+    var (packageId, project, version) = PackageOfTag(tag, packages);
     RequireCommitOnMain(tag);
+    RequireReleaseNotesFor(tag, packageId, project, version);
     var unreleased = UnreleasedReferences(project, packages);
 
     if (unreleased.Count > 0)
@@ -946,9 +984,12 @@ Task("Verify-Release-Order")
     }
 
     Information(
-        "Tag '{0}' releases {1}, this commit is on main, and each package that it compiles against is released.",
+        "Tag '{0}' releases {1} {2}, this commit is on main, its release notes start with {3}, and each " +
+        "package that it compiles against is released.",
         tag,
-        packageId);
+        packageId,
+        version,
+        version.Split('-')[0]);
 });
 
 // True for the build of a tag in GitHub Actions, which is the one build that publishes.
