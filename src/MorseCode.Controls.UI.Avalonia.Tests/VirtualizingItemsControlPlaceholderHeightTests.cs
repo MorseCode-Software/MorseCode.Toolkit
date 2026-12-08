@@ -2,6 +2,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
 using TUnit.Assertions;
@@ -99,6 +103,88 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
 
                 await Assert.That(model.ScrollReports)
                     .IsEquivalentTo(expected: [6], ordering: CollectionOrdering.Matching);
+            });
+
+    // A similar sequence in a list from left to right. The control reads the left edge of the container
+    // there, and not the top. With these widths, the panel puts position 10 at -12.
+    [Test]
+    public Task ARequestAfterTheCountDropsToTheEndShowsItsRowFromLeftToRight() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                const int rowWidth = 90;
+                VirtualModel model = new(total: 12);
+
+                VirtualizingItemsControl list =
+                    new()
+                    {
+                        ItemTemplate = new FuncDataTemplate<object>(
+                            build: static (_, _) => new TextBlock { Width = rowWidth },
+                            supportsRecycling: true),
+                        ItemsPanel = new FuncTemplate<Panel?>(
+                            func: static () => new VirtualizingStackPanel { Orientation = Orientation.Horizontal }),
+                        Source = model
+                    };
+
+                ScrollViewer.SetHorizontalScrollBarVisibility(control: list, value: ScrollBarVisibility.Auto);
+
+                Window window = new() { Content = list, Width = 200, Height = 100 };
+                window.Show();
+                Settle(window: window);
+
+                model.Hold();
+                model.Resize(total: 1000);
+                model.Request(position: 416);
+                Settle(window: window);
+
+                model.Resize(total: 15);
+                Settle(window: window);
+
+                model.Resize(total: 16);
+                model.Release();
+                Settle(window: window);
+
+                model.Request(position: 6);
+                Settle(window: window);
+
+                Control? container = list.ContainerFromIndex(index: 6);
+                ScrollViewer scroller = list.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+                double left =
+                    container?.TranslatePoint(point: default, relativeTo: scroller)?.X ?? double.NegativeInfinity;
+
+                await Assert.That(container?.DataContext).IsTypeOf<VirtualRow>();
+                await Assert.That(left).IsGreaterThanOrEqualTo(minimum: 0);
+
+                await Assert.That(left + (container?.Bounds.Width ?? 0))
+                    .IsLessThanOrEqualTo(maximum: scroller.Bounds.Width);
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [6], ordering: CollectionOrdering.Matching);
+
+                window.Close();
+            });
+
+    // The check is for the VirtualizingStackPanel of Avalonia only. This panel puts each row 10 before its
+    // place, thus the first row starts before the panel. A new measure does not change that, and the
+    // control must not wait for it.
+    [Test]
+    public Task ARequestIsReportedWithAnotherPanelThatPutsARowBeforeItsStart() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 30);
+                using ShownVirtual shown = new(model: model, buffer: 0, panel: static () => new RowsUpPanel());
+
+                model.Request(position: 0);
+                shown.Settle();
+
+                Control? container = shown.List.ContainerFromIndex(index: 0);
+
+                await Assert.That(container?.Bounds.Top).IsEqualTo(expected: -RowsUpPanel.Shift);
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [0], ordering: CollectionOrdering.Matching);
             });
 
     // The second scroll, after the row came, moves nothing when the heights are equal.
@@ -537,6 +623,35 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
             .Select(selector: static pair => pair.Text)
             .DefaultIfEmpty(defaultValue: "none")
             .First();
+
+    // Runs the work of the dispatcher and the layout until nothing is left, as ShownVirtual does.
+    private static void Settle(Layoutable window)
+    {
+        for (int pass = 0; pass < 8; pass++)
+        {
+            window.Dispatcher.RunJobs();
+            window.UpdateLayout();
+        }
+    }
+
+    // A stack panel that puts each child a short distance before the place that the stack gives it.
+    private sealed class RowsUpPanel : StackPanel
+    {
+        public const double Shift = 10;
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            Size arranged = base.ArrangeOverride(finalSize: finalSize);
+
+            foreach (Control child in this.Children)
+            {
+                Rect slot = LayoutInformation.GetPreviousArrangeBounds(control: child) ?? default;
+                child.Arrange(rect: slot.WithY(y: slot.Y - Shift));
+            }
+
+            return arranged;
+        }
+    }
 
     // Counts the changes of the offset of a scroll viewer from the time that the test makes it.
     private sealed class Moves
