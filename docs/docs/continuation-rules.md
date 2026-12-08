@@ -20,8 +20,10 @@ doesn't need that compiler.
 It examines each function that becomes a `StageContinuation` and whose second parameter is a
 `Constructor<T>` or a `Stage<,,>`. That parameter is the handle. The function can be a lambda, or a
 local function or a method that you pass by name, as in `CreateBase(continuation: Build)`. A named
-method is examined where the project that is being compiled has its body. A stage can hand its
-continuation something that isn't a handle, and no rule applies to that continuation.
+method is examined where the project that is being compiled has its body. When that method is in a
+different file from the code that passes it, your editor shows its reports after a build, or with
+analysis of the whole solution turned on. A stage can hand its continuation something that isn't a
+handle, and no rule applies to that continuation.
 
 | Rule | Severity | Reports |
 | --- | --- | --- |
