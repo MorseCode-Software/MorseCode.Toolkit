@@ -58,10 +58,23 @@ Every cast expression, whatever the conversion is:
   implements more than one `IEnumerable<T>` has no single element type. `Cast` reads it through the
   non-generic `IEnumerable`, so each element converts from `object`: `from byte number in both` is
   reported, and `from object value in both` isn't.
+- From version 0.1.3, a compound assignment that converts its result explicitly, with no cast in
+  the source. On a `byte`, an `sbyte`, a `short`, a `ushort`, or a `char`, an operator such as `+`
+  calculates an `int`, so `count += 100` on a `byte` runs as `count = (byte)(count + 100)`, and a
+  `byte` of 200 ends up as 44 with no error. That holds for every compound operator on those types,
+  `|=` and `<<=` included, and for the nullable form of each type. The message names the operator:
+
+  ```text
+  warning MC0002: Avoid the explicit cast to byte: the += casts its result; keep the value in a type of the right size, or write the assignment in full and convert the result in one place with a name
+  ```
+
+  A compound assignment on an `int` or a larger number, a `string`, an enum, a delegate, or an
+  event isn't reported, and neither is one that uses an operator that you wrote: the result already
+  has the type of the variable, or converts to it implicitly. `++` and `--` aren't reported either.
 
 The warning marks the type in parentheses, such as `(int)`, and not the value after it. A cast on
 a long expression doesn't underline the expression. For a `foreach` or a query, it marks the type
-of the variable.
+of the variable, and for a compound assignment, the operator, such as `+=`.
 
 It doesn't report `as`, `is`, a pattern, an implicit conversion the compiler makes without a cast,
 a parenthesized expression such as `(big) + 1`, or code in a generated file.
@@ -81,6 +94,10 @@ is on by default, so MC0002 leaves it to that rule.
 - **A numeric or enum cast.** Keep the value in a type of the right size from the start. If a
   conversion is really needed, do it in one place, in a method with a name that says what it does,
   and suppress the rule there.
+- **A compound assignment on a small type**, reported from version 0.1.3. Keep the variable in a
+  type that holds the result, such as `int`. If the small type is really needed, write the
+  assignment in full and convert in one place: `count = ToByte(count + 100)`, where `ToByte` is a
+  method of yours that checks the range.
 - **A nullable to its value.** `(int)maybe` throws when `maybe` is null, and the size of the type
   isn't the question. Match the value, as in `maybe is { } number`, or give it a default, as in
   `maybe ?? 0`. From version 0.1.3, the message says so. A cast that also changes the number, such

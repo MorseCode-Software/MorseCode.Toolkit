@@ -82,6 +82,17 @@ the IEnumerable that is not generic, so from byte number in both is reported and
 from object value in both is not. Because the rule now reports more, a build with -warnaserror can
 fail where it passed with 0.1.2.
 
+Changed: MC0002 now also reports a compound assignment that converts its result explicitly, with no
+cast in the source. On a byte, an sbyte, a short, a ushort, or a char, and on the nullable form of
+each, an operator such as + calculates an int, so count += 100 on a byte runs as
+count = (byte)(count + 100), and a byte of 200 becomes 44 with no error. That holds for each
+compound operator, also |= and <<=. The report marks the operator, and the message says to keep the
+value in a type of the right size, or to write the assignment in full and convert the result in one
+place with a name. A compound assignment on an int or a larger number, a string, an enum, a
+delegate, or an event gives no report, and neither does one with an operator that the user wrote,
+nor ++ and --. A build with -warnaserror can now fail on such an assignment where it passed with
+0.1.2: bit operations on bytes and shorts are where to look first.
+
 New: code fixes for MC0001 and MC0003, in a second assembly, MorseCode.Analyzers.CodeFixes, beside
 the analyzer under analyzers/dotnet/cs. An editor loads it, and the compiler does not, because a
 code fix needs the Roslyn workspaces. For MC0001, the fix puts the arguments in the order of the
