@@ -241,6 +241,52 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(model.ScrollReports).IsEmpty();
             });
 
+    // The user moves the thumb to the end. The placeholders at the end become rows, which are higher,
+    // and the list must stay at its end. The user then scrolls back, and the list must stay there.
+    [Test]
+    public Task AScrollToTheEndShowsTheLastRowAndAScrollBackStays() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: 40);
+
+                ScrollViewer scroller = shown.Scroller;
+                scroller.Offset = new Vector(x: 0, y: scroller.Extent.Height);
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: 999);
+
+                await Assert.That(scroller.Offset.Y)
+                    .IsEqualTo(expected: scroller.Extent.Height - scroller.Viewport.Height);
+
+                double back = scroller.Offset.Y - 100;
+                scroller.Offset = new Vector(x: 0, y: back);
+                shown.Settle();
+
+                await Assert.That(scroller.Offset.Y).IsEqualTo(expected: back);
+            });
+
+    // The rule for the end applies only at the end. Here, the placeholders that show do not reach the
+    // end of the list, and the list must stay where the user put it.
+    [Test]
+    public Task AScrollToAPlaceNearTheEndDoesNotGoToTheEnd() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: 40);
+
+                ScrollViewer scroller = shown.Scroller;
+                double place = scroller.Extent.Height - scroller.Viewport.Height - 400;
+                scroller.Offset = new Vector(x: 0, y: place);
+                shown.Settle();
+
+                await Assert.That(scroller.Offset.Y).IsEqualTo(expected: place);
+                await Assert.That(shown.Shown()[index: 0].Text).IsEqualTo(expected: "Row 985");
+                await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
+            });
+
     // The row of the position shows in full, inside the scroll viewer.
     private static async Task TheRowIsOnTheScreen(ShownVirtual shown, int position)
     {

@@ -111,6 +111,10 @@ public class VirtualizingItemsControl : ItemsControl
     // The fewest positions on each side of the positions that show, for which the control wants rows.
     private const int SmallestBuffer = 10;
 
+    // A list that is nearer to the end of its scroll area than this is at the end. The offset and the
+    // length of the area are sums of heights, thus they have small errors.
+    private const double EndTolerance = 1;
+
     private static readonly FuncTemplate<Panel?> DefaultPanel =
         new(func: static () => new VirtualizingStackPanel());
 
@@ -147,6 +151,9 @@ public class VirtualizingItemsControl : ItemsControl
     // The position of the last call of ScrollIntoView that found a placeholder there. The control
     // scrolls to it again when its row comes, as it does for a request, and has nothing to report.
     private Maybe<int> positionToShow = Maybe<int>.None;
+
+    // True from rows that came to the screen while the list was at its end until the next scroll.
+    private bool isEndPinned;
 
     // The source that the control reads and reports to.
     private IVirtualItemsSource? source;
@@ -423,17 +430,34 @@ public class VirtualizingItemsControl : ItemsControl
 
         if (change.Property == RowsProperty)
         {
+            bool isSameCount =
+                change.GetOldValue<VirtualRows>().TotalCount == change.GetNewValue<VirtualRows>().TotalCount;
+
+            bool gotRowOnTheScreen = false;
+
             foreach (ItemChange itemChange in this.items.Update(newRows: this.Rows))
             {
-                this.Show(itemChange: itemChange);
+                bool hasContainer = this.Show(itemChange: itemChange);
+
+                gotRowOnTheScreen |=
+                    hasContainer && itemChange is { Before: RowPlaceholder, After: not RowPlaceholder };
             }
 
-            // The count is the limit of each range that the control reports. Thus, a new count can
-            // change the ranges before a container changes. The row of a new position can then come
-            // before the layout that shows the position.
-            if (change.GetOldValue<VirtualRows>().TotalCount != change.GetNewValue<VirtualRows>().TotalCount)
+            if (!isSameCount)
             {
+                // The count is the limit of each range that the control reports. Thus, a new count can
+                // change the ranges before a container changes. The row of a new position can then come
+                // before the layout that shows the position.
                 this.RequestReport();
+            }
+            else if (gotRowOnTheScreen && this.IsAtTheEnd())
+            {
+                // A row is not always as high as its placeholder. The scroll viewer keeps the first
+                // container in its place, thus higher rows push the end of the list off the screen.
+                // Until the next layout, the scroll viewer has the scroll area from before the rows
+                // came. The changed container brings that layout, and the scroll after it shows the
+                // end again.
+                this.isEndPinned = true;
             }
         }
         else if (change.Property == SourceProperty)
@@ -567,11 +591,11 @@ public class VirtualizingItemsControl : ItemsControl
     // the panel builds the container again. A panel with no container left that shows estimates its
     // position from an average height. After a jump, that estimate is a different part of the list
     // when the rows and the placeholders have different heights.
-    private void Show(ItemChange itemChange)
+    private bool Show(ItemChange itemChange)
     {
         if (this.ContainerFromIndex(index: itemChange.Index) is not { } container)
         {
-            return;
+            return false;
         }
 
         bool isShown =
@@ -596,6 +620,8 @@ public class VirtualizingItemsControl : ItemsControl
         {
             this.items.Replace(change: itemChange);
         }
+
+        return true;
     }
 
     // The control can change only a container that it made for the item from before. A control is its
@@ -689,20 +715,24 @@ public class VirtualizingItemsControl : ItemsControl
         this.isScrollPending = false;
 
         // The control scrolls for one thing at a time: a request of the source, then the position of
-        // ScrollIntoView. With two that wait, each scroll takes the position of the other off the
-        // screen, and the scrolls do not stop.
+        // ScrollIntoView, then the end of the list. With two that wait, each scroll takes the position
+        // of the other off the screen, and the scrolls do not stop.
         this.WaitingRequest()
             .MatchVoid(
                 state: this,
                 onSome: static (control, request) => control.Apply(request: request),
                 onNone: static control =>
-                    control.positionToShow.MatchSome(
+                    control.positionToShow.MatchVoid(
                         state: control,
-                        onSome: static (control, position) => control.ApplyOwnScroll(position: position)));
+                        onSome: static (control, position) => control.ApplyOwnScroll(position: position),
+                        onNone: static control => control.ApplyEndPin()));
     }
 
     private void Apply(ScrollRequest request)
     {
+        // The request moves the list. A scroll to the end before that is of no use.
+        this.isEndPinned = false;
+
         if (request.Position < 0
             || (this.CanScrollTo(position: request.Position) && this.TryShowRow(position: request.Position)))
         {
@@ -712,12 +742,28 @@ public class VirtualizingItemsControl : ItemsControl
 
     private void ApplyOwnScroll(int position)
     {
+        this.isEndPinned = false;
+
         // A list that got shorter does not have the position.
         if (position >= this.items.Count
             || (this.CanScrollTo(position: position) && this.TryShowRow(position: position)))
         {
             this.positionToShow = Maybe<int>.None;
         }
+    }
+
+    // The rule for the end acts one time for the rows that came. Thus, the user can scroll away after it.
+    private void ApplyEndPin()
+    {
+        if (!this.isEndPinned
+            || !this.CanScrollTo(position: this.items.Count - 1)
+            || this.IsContainerLayoutPending())
+        {
+            return;
+        }
+
+        this.isEndPinned = false;
+        base.ScrollIntoView(index: this.items.Count - 1);
     }
 
     // The request that the control has not handled, or none.
@@ -799,7 +845,7 @@ public class VirtualizingItemsControl : ItemsControl
                             state: control,
                             onSome: static (control, position) =>
                                 position >= control.items.Count || control.CanApplyScrollTo(position: position),
-                            onNone: static _ => false));
+                            onNone: static control => control.isEndPinned));
 
         if (canApply)
         {
@@ -810,8 +856,31 @@ public class VirtualizingItemsControl : ItemsControl
     private bool CanApplyScrollTo(int position) =>
         this.CanScrollTo(position: position) && this.CanShowRow(position: position);
 
+    // True when the scroll viewer of the list is at the end of its scroll area. A scroll viewer above
+    // the control does not count, because the end of its area is not always the end of the list.
+    private bool IsAtTheEnd()
+    {
+        if (this.ItemsPanelRoot is not { } panel
+            || panel.FindAncestorOfType<ScrollViewer>() is not { } scroller
+            || !this.IsVisualAncestorOf(target: scroller))
+        {
+            return false;
+        }
+
+        (double offset, double viewport, double extent) =
+            panel is VirtualizingStackPanel { Orientation: Orientation.Horizontal }
+                ? (scroller.Offset.X, scroller.Viewport.Width, scroller.Extent.Width)
+                : (scroller.Offset.Y, scroller.Viewport.Height, scroller.Extent.Height);
+
+        return extent > viewport && offset + viewport > extent - EndTolerance;
+    }
+
     // The scrolls that the control does for itself, and not for a request of the source.
-    private void StopOwnScrolls() => this.positionToShow = Maybe<int>.None;
+    private void StopOwnScrolls()
+    {
+        this.positionToShow = Maybe<int>.None;
+        this.isEndPinned = false;
+    }
 
     private void Handle(ScrollRequest request)
     {
