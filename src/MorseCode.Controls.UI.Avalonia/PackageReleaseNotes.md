@@ -79,7 +79,8 @@ that row, before the start of the list, where no scroll reaches. With no Placeho
 request for position 6 of 14 was reported with that row 7 pixels above the screen for rows of 40,
 and 52 pixels for rows of 90. The control now checks, after it scrolls, whether the panel put the
 row before its start. If it did, the control has the panel lay out again from the first position,
-scrolls again after that layout, and reports the request only then.
+scrolls again after that layout, and reports the request only then. ScrollIntoView of the control
+left the row in the same place, and it now scrolls again after that layout in the same way.
 
 New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
 position arrives, as the control does for a request. It hides the method of ItemsControl, which is
