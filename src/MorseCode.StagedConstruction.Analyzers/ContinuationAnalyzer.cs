@@ -1,9 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace MorseCode.StagedConstruction.Analyzers;
@@ -20,11 +23,14 @@ namespace MorseCode.StagedConstruction.Analyzers;
 ///         These rules find the usual mistakes before the code runs.
 ///     </para>
 ///     <para>
-///         The analyzer examines each lambda that becomes a
+///         The analyzer examines each function that becomes a
 ///         <c>StageContinuation</c> and whose second parameter is a
-///         <c>Constructor</c> or a <c>Stage</c>. Six rules are warnings, and each
-///         reports only what it can prove. The seventh is information: it reports
-///         where the handle goes to code that the other rules cannot follow.
+///         <c>Constructor</c> or a <c>Stage</c>. The function is a lambda, or a
+///         local function or a method that a method group names. The analyzer
+///         reads a method only where the compilation has its body. Six rules are
+///         warnings, and each reports only what it can prove. The seventh is
+///         information: it reports where the handle goes to code that the other
+///         rules cannot follow.
 ///     </para>
 ///     <para>
 ///         The analyzer uses nullable types and not Maybe, because it runs in the
@@ -63,33 +69,271 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
 
                 start.RegisterOperationAction(
                     action: operationContext => Check(context: operationContext, symbols: symbols),
-                    operationKinds: ImmutableArray.Create(item: OperationKind.AnonymousFunction));
+                    operationKinds: ImmutableArray.Create(item: OperationKind.DelegateCreation));
+
+                // A report from the action on a delegate is local to the file only when it is in the delegate.
+                // An editor asks for the local reports of one file, thus it does not show a report in a named
+                // function. Each report from the action on the semantic model of a file is local to that file.
+                // Thus, that action examines a delegate that names a function of its own file.
+                start.RegisterSemanticModelAction(
+                    action: modelContext => CheckNamed(context: modelContext, symbols: symbols));
             });
     }
 
+    // CheckNamed examines a delegate that names a function of its own file. Thus, this action does not.
     private static void Check(OperationAnalysisContext context, KnownSymbols symbols)
     {
-        if (context.Operation is not IAnonymousFunctionOperation lambda
-            || Continuation.From(
-                    lambda: lambda,
-                    symbols: symbols,
-                    graph: context.GetControlFlowGraph,
-                    cancellationToken: context.CancellationToken) is not { } continuation)
+        if (context.Operation is not IDelegateCreationOperation creation
+            || NamesAFunctionOfItsFile(creation: creation))
         {
             return;
         }
 
         IEnumerable<Diagnostic> found =
-            HandleNotUsed(continuation: continuation)
-                .Concat(
-                    second: ReturnedValues(continuation: continuation, cancellationToken: context.CancellationToken))
-                .Concat(second: Calls(continuation: continuation))
-                .Concat(second: HandleLeaves(continuation: continuation));
+            Examine(
+                creation: creation,
+                compilation: context.Compilation,
+                symbols: symbols,
+                graph: context.GetControlFlowGraph,
+                cancellationToken: context.CancellationToken);
 
         foreach (Diagnostic diagnostic in found)
         {
             context.ReportDiagnostic(diagnostic: diagnostic);
         }
+    }
+
+    private static void CheckNamed(SemanticModelAnalysisContext context, KnownSymbols symbols)
+    {
+        IEnumerable<Diagnostic> found =
+            from creation in NamedInTheFile(model: context.SemanticModel, cancellationToken: context.CancellationToken)
+            from diagnostic in Examine(
+                creation: creation,
+                compilation: context.SemanticModel.Compilation,
+                symbols: symbols,
+                graph: GraphOfTheCode(
+                    operation: creation,
+                    model: context.SemanticModel,
+                    cancellationToken: context.CancellationToken),
+                cancellationToken: context.CancellationToken)
+            select diagnostic;
+
+        foreach (Diagnostic diagnostic in found)
+        {
+            context.ReportDiagnostic(diagnostic: diagnostic);
+        }
+    }
+
+    // The reports for the continuation that the delegate holds, if it holds one.
+    private static IEnumerable<Diagnostic> Examine(
+        IDelegateCreationOperation creation,
+        Compilation compilation,
+        KnownSymbols symbols,
+        Func<ControlFlowGraph> graph,
+        CancellationToken cancellationToken)
+    {
+        if (!symbols.IsContinuation(type: creation.Type)
+            || ContinuationOf(
+                creation: creation,
+                compilation: compilation,
+                symbols: symbols,
+                graph: graph,
+                cancellationToken: cancellationToken) is not { } continuation)
+        {
+            return [];
+        }
+
+        return HandleNotUsed(continuation: continuation)
+            .Concat(second: ReturnedValues(continuation: continuation, cancellationToken: cancellationToken))
+            .Concat(second: Calls(continuation: continuation))
+            .Concat(second: HandleLeaves(continuation: continuation));
+    }
+
+    // A local function is always in the file of the delegate. A method is in that file when the part of it
+    // that the analyzer reads is in that file.
+    private static bool NamesAFunctionOfItsFile(IDelegateCreationOperation creation) =>
+        creation.Target is IMethodReferenceOperation reference
+        && (reference.Method.MethodKind == MethodKind.LocalFunction
+            || Declared(method: reference.Method).DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree
+            == creation.Syntax.SyntaxTree);
+
+    // The delegates of the file that name a function of the file. A method group names its function by
+    // the name of the function. Thus, the search asks for an operation only at a name that the file
+    // declares for a method or a local function. It does not ask at each node of the file.
+    private static IEnumerable<IDelegateCreationOperation> NamedInTheFile(
+        SemanticModel model,
+        CancellationToken cancellationToken)
+    {
+        SyntaxNode root = model.SyntaxTree.GetRoot(cancellationToken: cancellationToken);
+
+        HashSet<string> names =
+            new(
+                collection: root.DescendantNodes()
+                    .Select(
+                        selector: static node => node switch
+                        {
+                            MethodDeclarationSyntax method => method.Identifier.ValueText,
+                            LocalFunctionStatementSyntax local => local.Identifier.ValueText,
+                            _ => null
+                        })
+                    .OfType<string>(),
+                comparer: StringComparer.Ordinal);
+
+        return root.DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Where(predicate: name => names.Contains(item: name.Identifier.ValueText))
+            .Select(selector: MethodGroup)
+            .Select(selector: group => DelegateOf(group: group, model: model, cancellationToken: cancellationToken))
+            .OfType<IDelegateCreationOperation>()
+            .Where(predicate: NamesAFunctionOfItsFile);
+    }
+
+    // The expression that can be a method group with the name. The name of a method of an instance or of a
+    // type comes after a dot. Then the method group is all of the member access.
+    private static ExpressionSyntax MethodGroup(SimpleNameSyntax name) =>
+        name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name;
+
+    // The delegate that the method group makes, or null if the expression is not a method group.
+    private static IDelegateCreationOperation? DelegateOf(
+        SyntaxNode group,
+        SemanticModel model,
+        CancellationToken cancellationToken) =>
+        model.GetOperation(node: group, cancellationToken: cancellationToken) switch
+        {
+            IDelegateCreationOperation creation => creation,
+            IMethodReferenceOperation { Parent: IDelegateCreationOperation creation } => creation,
+            _ => null
+        };
+
+    // The graph of the method body or the initializer that holds the operation, as the action on an
+    // operation gives it. The analyzer makes it only at the first use.
+    private static Func<ControlFlowGraph> GraphOfTheCode(
+        IOperation operation,
+        SemanticModel model,
+        CancellationToken cancellationToken)
+    {
+        IOperation root = operation;
+
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        Lazy<ControlFlowGraph> graph =
+            new(
+                valueFactory: () =>
+                    ControlFlowGraph.Create(
+                        node: root.Syntax,
+                        semanticModel: model,
+                        cancellationToken: cancellationToken)
+                    ?? throw new InvalidOperationException(message: "The code that holds a delegate has no graph."));
+
+        return () => graph.Value;
+    }
+
+    // The function that the delegate holds, as a continuation. A lambda is in the delegate. A method group
+    // names a local function, which is in the same body as the delegate, or a method.
+    private static Continuation? ContinuationOf(
+        IDelegateCreationOperation creation,
+        Compilation compilation,
+        KnownSymbols symbols,
+        Func<ControlFlowGraph> graph,
+        CancellationToken cancellationToken) =>
+        creation.Target switch
+        {
+            IAnonymousFunctionOperation lambda => Continuation.From(
+                lambda: lambda,
+                symbols: symbols,
+                graph: graph,
+                cancellationToken: cancellationToken),
+            IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } reference =>
+                LocalFunction(use: reference, local: reference.Method) is { } function
+                    ? Continuation.From(
+                        function: function,
+                        symbol: function.Symbol,
+                        symbols: symbols,
+                        graph: graph,
+                        cancellationToken: cancellationToken)
+                    : null,
+            IMethodReferenceOperation reference => FromMethod(
+                creation: creation,
+                compilation: compilation,
+                method: Declared(method: reference.Method),
+                symbols: symbols,
+                cancellationToken: cancellationToken),
+            _ => null
+        };
+
+    // The local function in the tree that holds a use of it.
+    private static ILocalFunctionOperation? LocalFunction(IOperation use, IMethodSymbol local)
+    {
+        IOperation root = use;
+
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        return root.Descendants()
+            .OfType<ILocalFunctionOperation>()
+            .FirstOrDefault(predicate: function => IsLocal(method: function.Symbol, local: local));
+    }
+
+    // The method as the code declares it, with the parameters that its body reads. A method group of an
+    // extension method names a method without its first parameter. A partial method has its body in its
+    // second part.
+    private static IMethodSymbol Declared(IMethodSymbol method)
+    {
+        IMethodSymbol definition = (method.ReducedFrom ?? method).OriginalDefinition;
+
+        return definition.PartialImplementationPart ?? definition;
+    }
+
+    // A method is a continuation only where this compilation has its body. A method of a different
+    // assembly, an abstract method, and an extern method have none.
+    private static Continuation? FromMethod(
+        IOperation creation,
+        Compilation compilation,
+        IMethodSymbol method,
+        KnownSymbols symbols,
+        CancellationToken cancellationToken)
+    {
+        if (!SymbolEqualityComparer.Default.Equals(x: method.ContainingAssembly, y: compilation.Assembly)
+            || method.DeclaringSyntaxReferences.FirstOrDefault() is not { } declaration)
+        {
+            return null;
+        }
+
+        SyntaxNode syntax = declaration.GetSyntax(cancellationToken: cancellationToken);
+
+        // The model of the delegate reads only its own file. A method in a different file needs the model of
+        // that file.
+#pragma warning disable RS1030 // The compiler keeps one model for each file while analyzers run. This call gets it.
+        SemanticModel? model =
+            syntax.SyntaxTree == creation.Syntax.SyntaxTree
+                ? creation.SemanticModel
+                : compilation.GetSemanticModel(syntaxTree: syntax.SyntaxTree);
+#pragma warning restore RS1030
+
+        if (model?.GetOperation(node: syntax, cancellationToken: cancellationToken) is not IMethodBodyOperation body)
+        {
+            return null;
+        }
+
+        // The graph of the delegate does not hold the method, thus the method gets a graph of its own. Most
+        // continuations read no local variable, thus the analyzer makes the graph only at the first read.
+        Lazy<ControlFlowGraph> graph =
+            new(
+                valueFactory: () => ControlFlowGraph.Create(
+                    methodBody: body,
+                    cancellationToken: cancellationToken));
+
+        return Continuation.From(
+            function: body,
+            symbol: method,
+            symbols: symbols,
+            graph: () => graph.Value,
+            cancellationToken: cancellationToken);
     }
 
     // MC1006. A continuation that only throws returns no value, thus it has no result to get wrong.
@@ -101,7 +345,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                     predicate: reference =>
                         SymbolEqualityComparer.Default.Equals(x: reference.Parameter, y: continuation.Handle));
 
-        if (isUsed || !OperationTree.ReturnsValue(function: continuation.Lambda))
+        if (isUsed || !OperationTree.ReturnsValue(function: continuation.Function))
         {
             return [];
         }
@@ -110,7 +354,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         [
             Diagnostic.Create(
                 descriptor: ContinuationRules.HandleNotUsed,
-                location: continuation.Handle.Locations.FirstOrDefault() ?? continuation.Lambda.Syntax.GetLocation(),
+                location: continuation.Handle.Locations.FirstOrDefault() ?? continuation.Function.Syntax.GetLocation(),
                 messageArgs: [continuation.Handle.Name])
         ];
     }
@@ -142,8 +386,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     // the set either, because the analyzer examines it with its own handle.
     private static HashSet<IOperation> ResultFunctions(Continuation continuation, CancellationToken cancellationToken)
     {
-        HashSet<IOperation> functions = [continuation.Lambda];
-        Stack<IOperation> toRead = new(collection: [continuation.Lambda]);
+        HashSet<IOperation> functions = [continuation.Function];
+        Stack<IOperation> toRead = new(collection: [continuation.Function]);
 
         while (toRead.Count > 0)
         {
@@ -173,10 +417,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     }
 
     // The functions that give a value: the local function that a call names, and the lambdas that a call
-    // gets. Each lambda is an argument that is a lambda, or a local variable that can hold a lambda. Each
-    // returns a Constructed and is not a continuation. For a local variable that holds the value, the
-    // search reads each value that the variable can hold. No such value is a local variable, thus the
-    // search ends.
+    // gets or runs. A call gets a lambda as an argument, and a call of a delegate runs the lambda in the
+    // delegate. Each is a lambda itself, or a local variable that can hold a lambda. Each returns a
+    // Constructed and is not a continuation. For a local variable that holds the value, the search reads
+    // each value that the variable can hold. No such value is a local variable, thus the search ends.
     private static IEnumerable<IOperation> FunctionsOfTheValue(
         Continuation continuation,
         IOperation value,
@@ -202,8 +446,9 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                         predicate: function => SymbolEqualityComparer.Default.Equals(
                             x: function.Symbol,
                             y: call.TargetMethod.OriginalDefinition)),
-                .. from argument in call.Arguments
-                from lambda in Lambdas(continuation: continuation, argument: argument.Value)
+                .. from source in call.Arguments.Select(selector: static argument => argument.Value)
+                    .Concat(second: CalledDelegate(call: call))
+                from lambda in Lambdas(continuation: continuation, value: source)
                 where continuation.Symbols.IsConstructed(type: lambda.Symbol.ReturnType)
                       && !continuation.IsContinuation(function: lambda)
                 select lambda
@@ -212,16 +457,20 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    // The lambdas that an argument gives: the lambda itself, or each lambda that a local variable can hold.
-    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(Continuation continuation, IOperation? argument) =>
-        OperationTree.Unwrap(operation: argument) switch
+    // The delegate that the call runs: make in make() and in make.Invoke().
+    private static IEnumerable<IOperation> CalledDelegate(IInvocationOperation call) =>
+        call is { TargetMethod.MethodKind: MethodKind.DelegateInvoke, Instance: { } called } ? [called] : [];
+
+    // The lambdas that a value gives: the lambda itself, or each lambda that a local variable can hold.
+    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(Continuation continuation, IOperation? value) =>
+        OperationTree.Unwrap(operation: value) switch
         {
             IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } => [lambda],
             IAnonymousFunctionOperation lambda => [lambda],
             ILocalReferenceOperation local =>
                 continuation.ValuesOf(read: local)
                     .SelectMany(
-                        selector: held => Lambdas(continuation: continuation, argument: held)),
+                        selector: held => Lambdas(continuation: continuation, value: held)),
             _ => []
         };
 
@@ -313,49 +562,78 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // MC1001, MC1002, and MC1005, for each call to Construct or Advance on the handle.
+    // MC1001 and MC1002, for each call to Construct or Advance on the handle. MC1005, for each call to
+    // Construct or Select on the handle.
     private static IEnumerable<Diagnostic> Calls(Continuation continuation) =>
         from call in continuation.Operations.OfType<IInvocationOperation>()
-        let isConstruct = continuation.Symbols.IsConstruct(method: call.TargetMethod)
-        where isConstruct || continuation.Symbols.IsAdvance(method: call.TargetMethod)
+        let givesResult =
+            continuation.Symbols.IsConstruct(method: call.TargetMethod)
+            || continuation.Symbols.IsAdvance(method: call.TargetMethod)
+        let getsBaseValues =
+            continuation.Symbols.IsConstruct(method: call.TargetMethod)
+            || continuation.Symbols.IsSelect(method: call.TargetMethod)
+        where givesResult || getsBaseValues
         where continuation.IsHandle(operation: call.Instance)
-        from diagnostic in Call(continuation: continuation, call: call, isConstruct: isConstruct)
+        from diagnostic in
+            (givesResult ? Result(continuation: continuation, call: call) : [])
+            .Concat(second: getsBaseValues ? BaseValues(call: call) : [])
         select diagnostic;
 
-    private static IEnumerable<Diagnostic> Call(Continuation continuation, IInvocationOperation call, bool isConstruct)
-    {
-        switch (OperationTree.User(operation: call))
+    // MC1001 and MC1002, for the Constructed that the call gives.
+    private static IEnumerable<Diagnostic> Result(Continuation continuation, IInvocationOperation call) =>
+        ResultUser(call: call) switch
         {
-            case IPropertyReferenceOperation property
-                when continuation.Symbols.IsConstructedValue(property: property.Property):
-                yield return Diagnostic.Create(
+            IPropertyReferenceOperation property
+                when continuation.Symbols.IsConstructedValue(property: property.Property) =>
+            [
+                Diagnostic.Create(
                     descriptor: ContinuationRules.ValueReadFromCall,
                     location: OperationTree.NameLocation(operation: property),
-                    messageArgs: [call.TargetMethod.Name]);
-
-                break;
+                    messageArgs: [call.TargetMethod.Name])
+            ],
 
             // A statement that is only the call, and an assignment of the call to a discard.
-            case IExpressionStatementOperation or ISimpleAssignmentOperation { Target: IDiscardOperation }:
-                yield return Diagnostic.Create(
+            IExpressionStatementOperation or ISimpleAssignmentOperation { Target: IDiscardOperation } =>
+            [
+                Diagnostic.Create(
                     descriptor: ContinuationRules.ResultNotUsed,
                     location: OperationTree.NameLocation(operation: call),
-                    messageArgs: [call.TargetMethod.Name]);
+                    messageArgs: [call.TargetMethod.Name])
+            ],
+            _ => []
+        };
 
-                break;
+    // The operation that uses the result of the call. A conditional access gives the result to the first
+    // member after it, thus call?.Value reads Value from the call as call.Value does. That member has the
+    // first operand in the second part of the conditional access.
+    private static IOperation? ResultUser(IOperation call) =>
+        OperationTree.User(operation: call) is IConditionalAccessOperation access
+        && OperationTree.Same(first: access.Operation, second: call)
+            ? access.WhenNotNull.DescendantsAndSelf()
+                .OfType<IConditionalAccessInstanceOperation>()
+                .Select(selector: OperationTree.User)
+                .FirstOrDefault()
+            : OperationTree.User(operation: call);
+
+    // MC1005, for the function that the call gives the values of the base.
+    private static IEnumerable<Diagnostic> BaseValues(IInvocationOperation call)
+    {
+        if (UnusedBaseValues(call: call) is not { } parameter)
+        {
+            return [];
         }
 
-        if (isConstruct && UnusedBaseValues(call: call) is { } parameter)
-        {
-            yield return Diagnostic.Create(
+        return
+        [
+            Diagnostic.Create(
                 descriptor: ContinuationRules.BaseValuesNotUsed,
                 location: parameter.Locations.FirstOrDefault() ?? call.Syntax.GetLocation(),
-                messageArgs: [parameter.Name]);
-        }
+                messageArgs: [call.TargetMethod.Name, parameter.Name])
+        ];
     }
 
-    // The parameter of the lambda that Construct gets, if that lambda returns a value and does not read
-    // the parameter. A method group, and a lambda that only throws, give null.
+    // The parameter of the lambda that Construct or Select gets, if that lambda returns a value and does
+    // not read the parameter. A method group, and a lambda that only throws, give null.
     private static IParameterSymbol? UnusedBaseValues(IInvocationOperation call)
     {
         if (call.Arguments.Length != 1
@@ -405,11 +683,16 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             handle = select;
         }
 
-        return OperationTree.User(operation: handle) switch
+        return OperationTree.User(operation: StoredValue(handle: handle)) switch
         {
             // A member of the handle. Construct and Advance are the usual ones, and the other rules examine them.
             IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) => null,
-            IMemberReferenceOperation member when OperationTree.Same(first: member.Instance, second: handle) => null,
+            IMemberReferenceOperation member and not IMethodReferenceOperation
+                when OperationTree.Same(first: member.Instance, second: handle) => null,
+
+            // A method of the handle that is not called makes a delegate that holds the handle.
+            IMethodReferenceOperation group when OperationTree.Same(first: group.Instance, second: handle) =>
+                KeptDelegate(continuation: continuation, group: group, source: $"the method group {group.Method.Name}"),
 
             IArgumentOperation { Parent: IInvocationOperation call } => ArgumentTo(
                 continuation: continuation,
@@ -426,9 +709,15 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                     ? null
                     : $"is stored in {declarator.Symbol.Name}",
 
-            ITupleOperation or IReturnOperation => IsInStageBody(continuation: continuation, operation: handle)
-                ? null
-                : "is returned from a lambda",
+            ITupleOperation or IReturnOperation
+                when IsInStageBody(continuation: continuation, operation: handle) => null,
+            ITupleOperation => "is put in a tuple",
+            IReturnOperation => OperationTree.Owner(operation: handle) switch
+            {
+                IAnonymousFunctionOperation => "is returned from a lambda",
+                ILocalFunctionOperation local => $"is returned from the local function {local.Symbol.Name}",
+                _ => "is returned"
+            },
 
             // A pattern that declares a variable stores the handle in it, as a declaration does. A pattern that
             // declares no variable only tests the handle.
@@ -442,9 +731,49 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                 when continuation.KeepsTheHandle(local: target.Local, write: assignment.Syntax) => null,
             ISimpleAssignmentOperation assignment => $"is stored in {assignment.Target.Syntax}",
 
+            // The target of a ??= is a test for null and then a write. These two do not move the handle. The
+            // value of a ??= goes to the variable, as the value of an assignment does.
+            ICoalesceAssignmentOperation assignment
+                when OperationTree.Same(first: assignment.Target, second: handle) => null,
+            ICoalesceAssignmentOperation { Target: ILocalReferenceOperation target } assignment
+                when continuation.KeepsTheHandle(local: target.Local, write: assignment.Syntax) => null,
+            ICoalesceAssignmentOperation assignment => $"is stored in {assignment.Target.Syntax}",
+
             _ => "is used in an expression"
         };
     }
+
+    // A declaration or an assignment can store a conditional, a null coalescing, or a switch expression in
+    // a local variable. When the handle is one of the values that the expression can give, the result is the
+    // expression. The variable gets one of those values, thus that store is the use of the handle to
+    // examine. In each other case, the result is the handle.
+    private static IOperation StoredValue(IOperation handle)
+    {
+        IOperation value = handle;
+
+        while (Choice(value: value) is { } choice)
+        {
+            value = choice;
+        }
+
+        return OperationTree.User(operation: value)
+            is IVariableInitializerOperation
+            or ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation }
+            ? value
+            : handle;
+    }
+
+    // The expression that can give the value as its result. That is a conditional for a branch, a null
+    // coalescing for an operand, or a switch expression for the value of an arm. The condition of a
+    // conditional and the value that a switch expression tests are not results.
+    private static IOperation? Choice(IOperation value) =>
+        OperationTree.User(operation: value) switch
+        {
+            IConditionalOperation choice when !OperationTree.Same(first: choice.Condition, second: value) => choice,
+            ICoalesceOperation choice => choice,
+            ISwitchExpressionArmOperation arm when OperationTree.Same(first: arm.Value, second: value) => arm.Parent,
+            _ => null
+        };
 
     // The first variable that a pattern of the test declares for the handle and that does not keep the
     // handle, as text for the message. Each arm of a switch tests the same value.
@@ -482,7 +811,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     // the subsequent step. That is how a base with a base of its own makes a stage.
     private static bool IsInStageBody(Continuation continuation, IOperation operation) =>
         OperationTree.Owner(operation: operation) is IAnonymousFunctionOperation function
-        && !ReferenceEquals(objA: function, objB: continuation.Lambda)
+        && !ReferenceEquals(objA: function, objB: continuation.Function)
         && Receiver(function: function) is (var method, _)
         && continuation.Symbols.IsStageFrom(method: method);
 
@@ -494,7 +823,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     private static string? Captor(Continuation continuation, IOperation place, HashSet<IMethodSymbol> examined)
     {
         for (IOperation? function = OperationTree.Owner(operation: place);
-             function is not null && !ReferenceEquals(objA: function, objB: continuation.Lambda);
+             function is not null && !ReferenceEquals(objA: function, objB: continuation.Function);
              function = OperationTree.Owner(operation: function))
         {
             // A local function runs where the code uses it, and not where the code declares it. A call in
@@ -561,17 +890,23 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         Continuation continuation,
         IOperation reference,
         string name,
-        HashSet<IMethodSymbol> examined)
+        HashSet<IMethodSymbol> examined) =>
+        KeptDelegate(continuation: continuation, group: reference, source: $"the local function {name}")
+        ?? Captor(continuation: continuation, place: reference, examined: examined);
+
+    // A delegate from a method group runs where the delegate goes, as a lambda does. This gives the text for
+    // a delegate that can run after the continuation returns. Null if the receiver of the delegate calls it
+    // before the receiver returns.
+    private static string? KeptDelegate(Continuation continuation, IOperation group, string source)
     {
-        if (Receiver(function: reference) is not (var method, var parameter))
+        if (Receiver(function: group) is not (var method, var parameter))
         {
-            return $"is in the local function {name}, which is used as a value that is not an argument";
+            return $"is in {source}, which is used as a value that is not an argument";
         }
 
         return RunsBeforeReturn(continuation: continuation, method: method, parameter: parameter)
-            ? Captor(continuation: continuation, place: reference, examined: examined)
-            : $"is in the local function {name}, which {method.Name} gets and can call after the continuation "
-              + "returns";
+            ? null
+            : $"is in {source}, which {method.Name} gets and can call after the continuation returns";
     }
 
     // A generic local function has a different symbol at each call. Its OriginalDefinition is the symbol that

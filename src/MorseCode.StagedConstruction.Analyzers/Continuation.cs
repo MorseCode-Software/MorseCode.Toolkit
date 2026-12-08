@@ -10,8 +10,9 @@ using Microsoft.CodeAnalysis.Operations;
 namespace MorseCode.StagedConstruction.Analyzers;
 
 /// <summary>
-///     One continuation: a lambda that becomes a <c>StageContinuation</c> and whose
-///     second parameter is a handle.
+///     One continuation: a function that becomes a <c>StageContinuation</c> and
+///     whose second parameter is a handle. The function is a lambda, a local
+///     function, or a method.
 /// </summary>
 internal sealed class Continuation
 {
@@ -22,17 +23,28 @@ internal sealed class Continuation
     // graph and its analysis occur only at the first read.
     private readonly Lazy<LocalValues> values;
 
-    private readonly Dictionary<IOperation, bool> handleReads = [];
+    // The reads of each local variable. A write to a variable does not read it.
+    private readonly Lazy<ILookup<ILocalSymbol, ILocalReferenceOperation>> reads;
+
+    // The reads of local variables that are the handle. The search for them occurs one time, when a rule
+    // first examines a read of a variable of a handle type.
+    private readonly Lazy<HashSet<ILocalReferenceOperation>> handleReads;
+
+    // The result of LostWrites for each variable that a rule examined.
+    private readonly Dictionary<ILocalSymbol, HashSet<SyntaxNode>?> lostWrites =
+        new(comparer: SymbolEqualityComparer.Default);
 
     private Continuation(
-        IAnonymousFunctionOperation lambda,
+        IOperation function,
+        IMethodSymbol symbol,
         IParameterSymbol handle,
         KnownSymbols symbols,
-        ImmutableArray<IOperation> operations,
         Func<ControlFlowGraph> graph,
         CancellationToken cancellationToken)
     {
-        this.Lambda = lambda;
+        ImmutableArray<IOperation> operations = function.Descendants().ToImmutableArray();
+
+        this.Function = function;
         this.Handle = handle;
         this.Symbols = symbols;
         this.Operations = operations;
@@ -40,13 +52,28 @@ internal sealed class Continuation
         this.cancellationToken = cancellationToken;
 
         this.values = new Lazy<LocalValues>(
-            valueFactory: () => new LocalValues(lambda: lambda, operations: operations, rootGraph: graph));
+            valueFactory: () => new LocalValues(
+                continuation: symbol,
+                syntax: function.Syntax,
+                operations: operations,
+                rootGraph: graph));
+
+        this.reads = new Lazy<ILookup<ILocalSymbol, ILocalReferenceOperation>>(
+            valueFactory: () =>
+                operations.OfType<ILocalReferenceOperation>()
+                    .Where(predicate: LocalValues.IsRead)
+                    .ToLookup<ILocalReferenceOperation, ILocalSymbol>(
+                        keySelector: static read => read.Local,
+                        comparer: SymbolEqualityComparer.Default));
+
+        this.handleReads = new Lazy<HashSet<ILocalReferenceOperation>>(valueFactory: this.HandleReads);
     }
 
     /// <summary>
-    ///     Gets the lambda.
+    ///     Gets the function: the lambda, the local function, or the body of the
+    ///     method.
     /// </summary>
-    public IAnonymousFunctionOperation Lambda { get; }
+    public IOperation Function { get; }
 
     /// <summary>
     ///     Gets the parameter that receives the handle.
@@ -59,7 +86,7 @@ internal sealed class Continuation
     public KnownSymbols Symbols { get; }
 
     /// <summary>
-    ///     Gets each operation in the body of the lambda, at each depth.
+    ///     Gets each operation in the body of the function, at each depth.
     /// </summary>
     public ImmutableArray<IOperation> Operations { get; }
 
@@ -94,13 +121,46 @@ internal sealed class Continuation
         }
 
         return new Continuation(
-            lambda: lambda,
+            function: lambda,
+            symbol: lambda.Symbol,
             handle: lambda.Symbol.Parameters[1],
             symbols: symbols,
-            operations: lambda.Body.Descendants().ToImmutableArray(),
             graph: graph,
             cancellationToken: cancellationToken);
     }
+
+    /// <summary>
+    ///     Makes a continuation from a local function or a method that a method
+    ///     group names, if its last parameter is a handle.
+    /// </summary>
+    /// <param name="function">The local function, or the body of the method.</param>
+    /// <param name="symbol">The local function or the method, as the code declares it.</param>
+    /// <param name="symbols">The types of the library.</param>
+    /// <param name="graph">
+    ///     Gives the control flow graph of the method body or the initializer that
+    ///     holds the local function. For a method, gives the graph of its body.
+    /// </param>
+    /// <param name="cancellationToken">Stops the analysis when the compiler cancels it.</param>
+    /// <returns>
+    ///     The continuation, or null if the last parameter is not a handle. An
+    ///     extension method has the handle as its third parameter, thus the test is
+    ///     on the last one.
+    /// </returns>
+    public static Continuation? From(
+        IOperation function,
+        IMethodSymbol symbol,
+        KnownSymbols symbols,
+        Func<ControlFlowGraph> graph,
+        CancellationToken cancellationToken) =>
+        symbol.Parameters.LastOrDefault() is { } handle && symbols.IsHandle(type: handle.Type)
+            ? new Continuation(
+                function: function,
+                symbol: symbol,
+                handle: handle,
+                symbols: symbols,
+                graph: graph,
+                cancellationToken: cancellationToken)
+            : null;
 
     /// <summary>
     ///     Gives true if <paramref name="operation" /> is the handle of this
@@ -109,7 +169,14 @@ internal sealed class Continuation
     /// </summary>
     /// <param name="operation">The operation.</param>
     /// <returns>True for the handle.</returns>
-    public bool IsHandle(IOperation? operation) => this.IsHandle(operation: operation, assumed: []);
+    public bool IsHandle(IOperation? operation) =>
+        this.Origin(operation: operation) switch
+        {
+            IParameterReferenceOperation parameter => this.IsHandleParameter(parameter: parameter),
+            ILocalReferenceOperation read =>
+                this.Symbols.IsHandle(type: read.Local.Type) && this.handleReads.Value.Contains(item: read),
+            _ => false
+        };
 
     /// <summary>
     ///     Gives true if <paramref name="operation" /> reads the parameter of the
@@ -135,14 +202,7 @@ internal sealed class Continuation
     /// <param name="write">The syntax of the declarator or of the assignment.</param>
     /// <returns>True if the handle stays the handle at each read.</returns>
     public bool KeepsTheHandle(ILocalSymbol local, SyntaxNode write) =>
-        this.Operations.OfType<ILocalReferenceOperation>()
-            .Where(
-                predicate: read =>
-                    SymbolEqualityComparer.Default.Equals(x: read.Local, y: local) && LocalValues.IsRead(reference: read))
-            .All(
-                predicate: read =>
-                    this.values.Value.WritesTo(read: read, cancellationToken: this.cancellationToken) is { } writes
-                    && (!writes.Contains(item: write) || this.IsHandle(operation: read)));
+        this.LostWrites(local: local) is { } lost && !lost.Contains(item: write);
 
     /// <summary>
     ///     Gives each value that <paramref name="read" /> can get. See
@@ -166,54 +226,125 @@ internal sealed class Continuation
         From(lambda: function, symbols: this.Symbols, graph: this.graph, cancellationToken: this.cancellationToken)
             is not null;
 
-    private bool IsHandle(IOperation? operation, HashSet<IOperation> assumed) =>
-        OperationTree.Unwrap(operation: operation) switch
-        {
-            IParameterReferenceOperation parameter => SymbolEqualityComparer.Default.Equals(
-                x: parameter.Parameter,
-                y: this.Handle),
-            ILocalReferenceOperation read => this.IsHandleRead(read: read, assumed: assumed),
-            IInvocationOperation invocation =>
-                this.Symbols.IsSelect(method: invocation.TargetMethod)
-                && this.IsHandle(operation: invocation.Instance, assumed: assumed),
-            _ => false
-        };
-
-    // A read is the handle when the analyzer knows each value that can get to it, and each value is the
-    // handle. Only a variable of a handle type can be the handle, thus no graph is made for other types.
-    // A Select in a loop can read the value that it gave before. The search takes such a read as the handle
-    // while it is in that read. Thus, the other values give the result. A result that used that assumption is not kept,
-    // except for the read where the search started.
-    private bool IsHandleRead(ILocalReferenceOperation read, HashSet<IOperation> assumed)
+    // The syntax of each write of the variable that can get to a read that is not the handle. Null if the
+    // analyzer does not follow the variable at one of its reads. The analyzer keeps the result, because
+    // the rules examine the same variable for each write that stores the handle in it. Without the kept
+    // result, each write in a long sequence of writes to one variable finds the writes of each read again.
+    private HashSet<SyntaxNode>? LostWrites(ILocalSymbol local)
     {
-        if (!this.Symbols.IsHandle(type: read.Local.Type))
-        {
-            return false;
-        }
-
-        if (this.handleReads.TryGetValue(key: read, value: out bool known))
+        if (this.lostWrites.TryGetValue(key: local, value: out HashSet<SyntaxNode>? known))
         {
             return known;
         }
 
-        if (!assumed.Add(item: read))
+        HashSet<SyntaxNode>? lost = [];
+
+        foreach (ILocalReferenceOperation read in this.reads.Value[key: local])
         {
-            return true;
+            if (this.values.Value.WritesTo(read: read, cancellationToken: this.cancellationToken) is not { } writes)
+            {
+                lost = null;
+
+                break;
+            }
+
+            if (!this.IsHandle(operation: read))
+            {
+                lost.UnionWith(other: writes);
+            }
         }
 
-        LocalRead found = this.values.Value.Of(read: read, cancellationToken: this.cancellationToken);
+        this.lostWrites.Add(key: local, value: lost);
 
-        bool isHandle =
-            found is { IsComplete: true, Values.Length: > 0 }
-            && found.Values.All(predicate: value => this.IsHandle(operation: value, assumed: assumed));
+        return lost;
+    }
 
-        assumed.Remove(item: read);
+    private bool IsHandleParameter(IParameterReferenceOperation parameter) =>
+        SymbolEqualityComparer.Default.Equals(x: parameter.Parameter, y: this.Handle);
 
-        if (assumed.Count == 0)
+    // The operation that a sequence of Select calls starts at, without conversions. A Select of the handle
+    // is the handle. Thus, the start of the sequence gives the answer for each Select in it.
+    private IOperation? Origin(IOperation? operation)
+    {
+        IOperation? current = OperationTree.Unwrap(operation: operation);
+
+        while (current is IInvocationOperation invocation && this.Symbols.IsSelect(method: invocation.TargetMethod))
         {
-            this.handleReads.Add(key: read, value: isHandle);
+            current = OperationTree.Unwrap(operation: invocation.Instance);
         }
 
-        return isHandle;
+        return current;
+    }
+
+    // A read is the handle when the analyzer knows each value that can get to it, and each value is the
+    // handle. Only a variable of a handle type can be the handle, thus no graph is made for other types.
+    // A value can be a Select of a different read, or of the same read in a loop. Thus, the answers are a
+    // fixed point for all of the reads together. The search starts with each read as the handle. Then it
+    // removes each read that has a value that is not the handle, and each read that gets a value from a
+    // removed read. A read leaves the set one time at most. Thus, the search ends, and its time increases
+    // in proportion to the number of values. It does not call itself, thus a long sequence of writes does
+    // not use the stack.
+    private HashSet<ILocalReferenceOperation> HandleReads()
+    {
+        ILocalReferenceOperation[] reads =
+        [
+            .. this.reads.Value.Where(predicate: variable => this.Symbols.IsHandle(type: variable.Key.Type))
+                .SelectMany(selector: static variable => variable)
+        ];
+
+        HashSet<ILocalReferenceOperation> handle = [.. reads];
+        Dictionary<ILocalReferenceOperation, List<ILocalReferenceOperation>> users = [];
+        Stack<ILocalReferenceOperation> notTheHandle = new();
+
+        foreach (ILocalReferenceOperation read in reads)
+        {
+            LocalRead found = this.values.Value.Of(read: read, cancellationToken: this.cancellationToken);
+
+            if (found is not { IsComplete: true, Values.Length: > 0 })
+            {
+                notTheHandle.Push(item: read);
+
+                continue;
+            }
+
+            foreach (IOperation value in found.Values)
+            {
+                switch (this.Origin(operation: value))
+                {
+                    case IParameterReferenceOperation parameter when this.IsHandleParameter(parameter: parameter):
+                        break;
+                    case ILocalReferenceOperation source when handle.Contains(item: source):
+                        if (!users.TryGetValue(key: source, value: out List<ILocalReferenceOperation>? list))
+                        {
+                            list = [];
+                            users.Add(key: source, value: list);
+                        }
+
+                        list.Add(item: read);
+
+                        break;
+                    default:
+                        notTheHandle.Push(item: read);
+
+                        break;
+                }
+            }
+        }
+
+        while (notTheHandle.Count > 0)
+        {
+            ILocalReferenceOperation read = notTheHandle.Pop();
+
+            if (handle.Remove(item: read)
+                && users.TryGetValue(key: read, value: out List<ILocalReferenceOperation>? list))
+            {
+                foreach (ILocalReferenceOperation user in list)
+                {
+                    notTheHandle.Push(item: user);
+                }
+            }
+        }
+
+        return handle;
     }
 }

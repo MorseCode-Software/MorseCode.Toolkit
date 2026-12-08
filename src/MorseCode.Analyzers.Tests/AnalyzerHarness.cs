@@ -17,6 +17,21 @@ namespace MorseCode.Analyzers.Tests;
 internal static class AnalyzerHarness
 {
     /// <summary>
+    ///     Gets the assemblies of the runtime that runs the tests, which the samples compile against.
+    /// </summary>
+    /// <remarks>
+    ///     Each compilation uses this one set. A reference keeps the metadata that it reads from its file.
+    ///     Thus, a new set for each compilation reads each assembly again. Then each test that runs at the
+    ///     same time keeps a copy of all of them.
+    /// </remarks>
+    public static ImmutableArray<MetadataReference> Platform { get; } =
+    [
+        .. (AppContext.GetData(name: "TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
+        .Split(separator: Path.PathSeparator, options: StringSplitOptions.RemoveEmptyEntries)
+        .Select(selector: static path => MetadataReference.CreateFromFile(path: path))
+    ];
+
+    /// <summary>
     ///     Compiles the source, and gives what the analyzer reports, in the order of the source. A sample
     ///     without <paramref name="errors" /> must compile. A sample with them stands for code that an
     ///     editor analyzes before it compiles, and it must have those errors and no others.
@@ -49,7 +64,7 @@ internal static class AnalyzerHarness
         bool platform = true,
         CancellationToken cancellationToken = default)
     {
-        List<MetadataReference> references = platform ? [.. PlatformReferences()] : [];
+        List<MetadataReference> references = platform ? [.. Platform] : [];
         CSharpCompilation? libraryCompilation = null;
 
         if (library is not null)
@@ -119,10 +134,4 @@ internal static class AnalyzerHarness
                 outputKind: OutputKind.DynamicallyLinkedLibrary,
                 allowUnsafe: true,
                 nullableContextOptions: NullableContextOptions.Enable));
-
-    // The assemblies of the runtime that runs the tests, which the samples compile against.
-    private static IEnumerable<MetadataReference> PlatformReferences() =>
-        (AppContext.GetData(name: "TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
-        .Split(separator: Path.PathSeparator, options: StringSplitOptions.RemoveEmptyEntries)
-        .Select(selector: static path => MetadataReference.CreateFromFile(path: path));
 }
