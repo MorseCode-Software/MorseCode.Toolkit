@@ -245,9 +245,10 @@
 
     <!--
         Release notes come from a PackageReleaseNotes.md beside the project, so a release edits one
-        file rather than a csproj. The pack fails when a project has no notes: no file, an empty
-        file, and no PackageReleaseNotes of its own. A package without notes must not go to
-        nuget.org. The pack is the last step before the release where a person can add them.
+        file rather than a csproj. The pack fails when a project has no notes: no file and no
+        PackageReleaseNotes of its own, or a file whose newest section has no text after its first
+        line. A package without notes must not go to nuget.org. The pack is the last step before
+        the release where a person can add them.
 
         MSBuild runs a target that has BeforeTargets also in a project that it does not pack. Thus,
         the target has a condition on IsPackable, and a test project needs no notes.
@@ -273,7 +274,18 @@
 
             <!-- From the start to the next line that is a version only, or to the end of the file. -->
             <_NewestReleaseNotes>$([System.Text.RegularExpressions.Regex]::Match($(_AllReleaseNotes), `(?sm)\A[^\n]*\n.*?(?=^[0-9]+\.[0-9]+\.[0-9]+[ \t\r]*$|\z)`).Value.TrimEnd())</_NewestReleaseNotes>
+        </PropertyGroup>
 
+        <!--
+            This check comes before the link to the whole file. With the link, the notes have text
+            even when the section has none. The section has no white space at its end. Thus, it
+            has a line end only when text follows its first line. The expression finds no line end
+            in a file with CR line ends only.
+        -->
+        <Error Condition="'$(_ReadsReleaseNotesFile)' == 'true' And !$(_NewestReleaseNotes.Contains(`%0A`))"
+               Text="The newest section of $(_ProjectReleaseNotes) has no text after its first line, thus $(PackageId) would have no release notes. Start the file with a line that holds the newest version and nothing else, write the notes of that version below it, and end each line with LF or CRLF."/>
+
+        <PropertyGroup Condition="'$(_ReadsReleaseNotesFile)' == 'true'">
             <_ReleaseNotesFileUrl>https://github.com/MorseCode-Software/MorseCode.Toolkit/blob/main/$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)..', '$(_ProjectReleaseNotes)').Replace('\', '/'))</_ReleaseNotesFileUrl>
 
             <PackageReleaseNotes>$(_NewestReleaseNotes)</PackageReleaseNotes>
