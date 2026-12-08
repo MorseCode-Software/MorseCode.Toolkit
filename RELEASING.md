@@ -25,6 +25,9 @@ when the top section and the link are over that, counted with two characters for
 Every build packs, so a section that is too long fails the pull request that wrote it, and not the
 release.
 
+Every package needs that file. The pack also fails for a project that packs and has no
+`PackageReleaseNotes.md`, or an empty one, and the error names the file to write.
+
 ## Steps
 
 1. **Find what has to release with the package.** Run the release-order check for the tag you mean
