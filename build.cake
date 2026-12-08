@@ -638,10 +638,19 @@ List<string> PrefixesOf(string tag, IEnumerable<string> prefixes) =>
 bool IsTagOf(string tag, string prefix) =>
     tag.StartsWith(prefix, StringComparison.Ordinal) && tag.Length > prefix.Length && char.IsDigit(tag[prefix.Length]);
 
-// True for a version that a release tag can name: MinVer reads it from the tag, and nuget.org takes
-// a package that has it. MinVer reads 0.3.0-0 and nuget.org refuses it, thus a tag with that version
-// builds a package that the push cannot publish.
-bool IsReleaseVersion(string text) => IsVersionThatMinVerReads(text) && IsVersionThatNuGetOrgAccepts(text);
+// True for a version that a release tag can name. MinVer reads it from the tag, nuget.org takes a
+// package that has it, and its prerelease part has no capital letter. MinVer reads 0.3.0-0 and
+// nuget.org refuses it, thus a tag with that version builds a package that the push cannot publish.
+bool IsReleaseVersion(string text) =>
+    IsVersionThatMinVerReads(text) && IsVersionThatNuGetOrgAccepts(text) && !HasCapitalInPrerelease(text);
+
+// True for a version with a capital letter in its prerelease part. MinVer and nuget.org ignore the
+// case of a prerelease part. Thus, for them, 0.3.0-RC.1 and 0.3.0-rc.1 are one version, and
+// 0.3.0-RC.1 is after 0.3.0-alpha. CompareReleaseVersions uses the ASCII order of SemVer 2.0.0, and
+// puts 0.3.0-RC.1 before 0.3.0-alpha. With no capital letter in a release tag, the orders agree.
+bool HasCapitalInPrerelease(string version) =>
+    version.Contains('-') &&
+    version.Substring(version.IndexOf('-')).Any(character => character >= 'A' && character <= 'Z');
 
 // True for three numbers and an optional prerelease part, as SemVer 2.0.0 writes them. MinVer reads
 // only such a tag. It ignores each other tag, and the package then keeps the version of an earlier
@@ -723,6 +732,17 @@ bool IsVersionThatMinVerReads(string text)
             "tag can release nothing. nuget.org takes a prerelease part only when that part starts with a " +
             $"letter, such as {prefix}1.2.3-rc1, or has a dot, such as {prefix}1.2.3-rc.1. Delete the tag, " +
             "and push one with such a version.");
+    }
+
+    if (HasCapitalInPrerelease(version))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names {id}, but the prerelease part of '{version}' has a capital letter. MinVer and " +
+            "nuget.org ignore the case of a prerelease part, so for them 0.3.0-RC.1 and 0.3.0-rc.1 are one " +
+            "version, and 0.3.0-RC.1 is after 0.3.0-alpha. The release checks sort tags in the order of " +
+            "SemVer, where a capital letter is before each lowercase letter, so they could compare a package " +
+            "with a different tag from the one MinVer takes. Delete the tag, and push one in lowercase, such as " +
+            $"{prefix}1.2.3-rc.1.");
     }
 
     return (id, project, version);
