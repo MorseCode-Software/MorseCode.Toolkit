@@ -206,7 +206,9 @@ internal sealed class Continuation
 
     /// <summary>
     ///     Gives each value that <paramref name="read" /> can get. See
-    ///     <see cref="LocalValues" />.
+    ///     <see cref="LocalValues" />. A <c>??</c> or a <c>??=</c> gives some
+    ///     values only when the handle is null. The handle is never null, thus
+    ///     these values are not in the result.
     /// </summary>
     /// <param name="read">A read of a local variable in the lambda.</param>
     /// <returns>
@@ -214,7 +216,8 @@ internal sealed class Continuation
     ///     analyzer cannot know the value.
     /// </returns>
     public ImmutableArray<IOperation> ValuesOf(ILocalReferenceOperation read) =>
-        this.values.Value.Of(read: read, cancellationToken: this.cancellationToken).Values;
+        this.values.Value.Of(read: read, cancellationToken: this.cancellationToken)
+            .Values.RemoveAll(match: value => IsOnlyForNull(value: value, isHandle: this.IsHandle));
 
     /// <summary>
     ///     Gives true if <paramref name="function" /> is a continuation with a handle
@@ -259,6 +262,26 @@ internal sealed class Continuation
         return lost;
     }
 
+    // True if a ?? or a ??= gives the value only when an operand that is the handle is null. The handle is
+    // never null, thus that value never gets to the result. The search goes up from the value through each
+    // conditional, null coalescing, and switch expression that can give the value as its result.
+    private static bool IsOnlyForNull(IOperation value, Func<IOperation?, bool> isHandle) =>
+        OperationTree.User(operation: value) switch
+        {
+            ICoalesceOperation choice
+                when OperationTree.Same(first: choice.WhenNull, second: value) && isHandle(arg: choice.Value) => true,
+            ICoalesceOperation choice => IsOnlyForNull(value: choice, isHandle: isHandle),
+            ICoalesceAssignmentOperation assignment =>
+                OperationTree.Same(first: assignment.Value, second: value) && isHandle(arg: assignment.Target),
+            IConditionalOperation choice when !OperationTree.Same(first: choice.Condition, second: value) =>
+                IsOnlyForNull(value: choice, isHandle: isHandle),
+            ISwitchExpressionArmOperation { Parent: { } choice } arm
+                when OperationTree.Same(first: arm.Value, second: value) => IsOnlyForNull(
+                    value: choice,
+                    isHandle: isHandle),
+            _ => false
+        };
+
     private bool IsHandleParameter(IParameterReferenceOperation parameter) =>
         SymbolEqualityComparer.Default.Equals(x: parameter.Parameter, y: this.Handle);
 
@@ -277,13 +300,13 @@ internal sealed class Continuation
     }
 
     // A read is the handle when the analyzer knows each value that can get to it, and each value is the
-    // handle. Only a variable of a handle type can be the handle, thus no graph is made for other types.
-    // A value can be a Select of a different read, or of the same read in a loop. Thus, the answers are a
-    // fixed point for all of the reads together. The search starts with each read as the handle. Then it
-    // removes each read that has a value that is not the handle, and each read that gets a value from a
-    // removed read. A read leaves the set one time at most. Thus, the search ends, and its time increases
-    // in proportion to the number of values. It does not call itself, thus a long sequence of writes does
-    // not use the stack.
+    // handle. A value that a ?? or a ??= gives only when the handle is null does not count. Only a variable
+    // of a handle type can be the handle, thus no graph is made for other types. A value can be a Select of
+    // a different read, or of the same read in a loop. The left side of a ?? can also be such a read. Thus,
+    // the answers are a fixed point for all of the reads together. The search starts with each read as the
+    // handle. Then it removes each read that has a value that is not the handle. When it removes a read, it
+    // examines again each read whose answer used the removed read. A read leaves the set one time at most.
+    // Thus, the search ends. It does not call itself, thus a long sequence of writes does not use the stack.
     private HashSet<ILocalReferenceOperation> HandleReads()
     {
         ILocalReferenceOperation[] reads =
@@ -293,58 +316,84 @@ internal sealed class Continuation
         ];
 
         HashSet<ILocalReferenceOperation> handle = [.. reads];
+        Dictionary<ILocalReferenceOperation, ImmutableArray<IOperation>> known = [];
         Dictionary<ILocalReferenceOperation, List<ILocalReferenceOperation>> users = [];
-        Stack<ILocalReferenceOperation> notTheHandle = new();
+        Stack<ILocalReferenceOperation> toExamine = new(collection: reads);
 
+        // The search for values occurs in the order of the code, thus a search can use the kept result of an
+        // earlier read. A read without values that the analyzer knows is not the handle.
         foreach (ILocalReferenceOperation read in reads)
         {
             LocalRead found = this.values.Value.Of(read: read, cancellationToken: this.cancellationToken);
 
-            if (found is not { IsComplete: true, Values.Length: > 0 })
+            if (found is { IsComplete: true, Values.Length: > 0 })
             {
-                notTheHandle.Push(item: read);
-
-                continue;
-            }
-
-            foreach (IOperation value in found.Values)
-            {
-                switch (this.Origin(operation: value))
-                {
-                    case IParameterReferenceOperation parameter when this.IsHandleParameter(parameter: parameter):
-                        break;
-                    case ILocalReferenceOperation source when handle.Contains(item: source):
-                        if (!users.TryGetValue(key: source, value: out List<ILocalReferenceOperation>? list))
-                        {
-                            list = [];
-                            users.Add(key: source, value: list);
-                        }
-
-                        list.Add(item: read);
-
-                        break;
-                    default:
-                        notTheHandle.Push(item: read);
-
-                        break;
-                }
+                known.Add(key: read, value: found.Values);
             }
         }
 
-        while (notTheHandle.Count > 0)
+        while (toExamine.Count > 0)
         {
-            ILocalReferenceOperation read = notTheHandle.Pop();
+            ILocalReferenceOperation read = toExamine.Pop();
 
-            if (handle.Remove(item: read)
-                && users.TryGetValue(key: read, value: out List<ILocalReferenceOperation>? list))
+            if (!handle.Contains(item: read))
+            {
+                continue;
+            }
+
+            bool isHandle =
+                known.TryGetValue(key: read, value: out ImmutableArray<IOperation> values)
+                && values.All(
+                    predicate: value => this.CountsAsHandle(value: value, read: read, handle: handle, users: users));
+
+            if (isHandle)
+            {
+                continue;
+            }
+
+            handle.Remove(item: read);
+
+            if (users.TryGetValue(key: read, value: out List<ILocalReferenceOperation>? list))
             {
                 foreach (ILocalReferenceOperation user in list)
                 {
-                    notTheHandle.Push(item: user);
+                    toExamine.Push(item: user);
                 }
             }
         }
 
         return handle;
+    }
+
+    // True if the value never gets to the read, or if it is the handle with the reads that are now in the
+    // set. Each read in the set that the answer uses gets the read as a user.
+    private bool CountsAsHandle(
+        IOperation value,
+        ILocalReferenceOperation read,
+        ICollection<ILocalReferenceOperation> handle,
+        IDictionary<ILocalReferenceOperation, List<ILocalReferenceOperation>> users)
+    {
+        return IsHandleNow(operation: value) || IsOnlyForNull(value: value, isHandle: IsHandleNow);
+
+        bool IsHandleNow(IOperation? operation)
+        {
+            switch (this.Origin(operation: operation))
+            {
+                case IParameterReferenceOperation parameter:
+                    return this.IsHandleParameter(parameter: parameter);
+                case ILocalReferenceOperation source when handle.Contains(item: source):
+                    if (!users.TryGetValue(key: source, value: out List<ILocalReferenceOperation>? list))
+                    {
+                        list = [];
+                        users.Add(key: source, value: list);
+                    }
+
+                    list.Add(item: read);
+
+                    return true;
+                default:
+                    return false;
+            }
+        }
     }
 }
