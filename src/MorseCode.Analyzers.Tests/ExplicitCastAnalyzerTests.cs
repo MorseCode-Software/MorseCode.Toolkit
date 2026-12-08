@@ -361,6 +361,133 @@ internal sealed class ExplicitCastAnalyzerTests
             .IsEquivalentTo(expected: [DiagnosticSeverity.Warning], ordering: CollectionOrdering.Matching);
     }
 
+    // A conversion that the user wrote between two classes is not a reference conversion. A pattern never matches
+    // there, and OfType gives no element, thus the advice for a reference cast changes what the code does. The
+    // message gives the advice for a method: for a cast, for a foreach, and for a query, where Cast throws.
+    // Before, each of these got the advice for a reference cast.
+    [Test]
+    public async Task AConversionThatTheUserWroteBetweenTwoClassesGetsTheAdviceForAMethod()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ExplicitCastAnalyzer(),
+                    source: """
+                            using System.Collections.Generic;
+                            using System.Linq;
+                            using System.Xml.Linq;
+
+                            public sealed class Fahrenheit;
+
+                            public sealed class Celsius
+                            {
+                                public static explicit operator Celsius(Fahrenheit value) => new();
+                            }
+
+                            public static class Calls
+                            {
+                                public static void Run(
+                                    Fahrenheit hot,
+                                    XElement element,
+                                    IEnumerable<Fahrenheit> readings,
+                                    IEnumerable<XElement> elements)
+                                {
+                                    _ = (Celsius)hot;
+                                    _ = (string)element;
+                                    foreach (Celsius reading in readings) { _ = reading; }
+                                    foreach (string text in elements) { _ = text; }
+                                    _ = from Celsius reading in readings select reading;
+                                }
+                            }
+                            """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        const string value = "call a method that converts the value, with a name that says what it does";
+        const string each = "call a method that converts each element, with a name that says what it does";
+
+        await Assert.That(found.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    $"Avoid the explicit cast to Celsius: {value}",
+                    $"Avoid the explicit cast to string: {value}",
+                    $"Avoid the explicit cast to Celsius: the foreach casts each element; {each}",
+                    $"Avoid the explicit cast to string: the foreach casts each element; {each}",
+                    $"Avoid the explicit cast to Celsius: the query casts each element with Cast; {each}"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A cast from a nullable value to its value throws when the value is null. The size of the type is not the
+    // problem, thus the message says to match the value or to give a default. A foreach over nullable values
+    // gets the same advice for each element. A conversion that also changes the number keeps the advice for a
+    // number. Before, each of these got the advice for a number.
+    [Test]
+    public async Task ACastFromANullableToItsValueGetsAdviceOfItsOwn()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ExplicitCastAnalyzer(),
+                    source: """
+                            using System.Collections.Generic;
+
+                            public static class Calls
+                            {
+                                public static void Run(int? maybe, long? wide, long big, IEnumerable<int?> maybes)
+                                {
+                                    _ = (int)maybe;
+                                    _ = (int)wide;
+                                    _ = (int?)big;
+                                    foreach (int number in maybes) { _ = number; }
+                                }
+                            }
+                            """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        const string size = "keep the value in a type of the right size, or convert it in one place with a name";
+        const string each = "match each element with a pattern, or give it a default with ??";
+
+        await Assert.That(found.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "Avoid the explicit cast to int: match the value with a pattern, or give it a default with ??",
+                    $"Avoid the explicit cast to int: {size}",
+                    $"Avoid the explicit cast to int?: {size}",
+                    $"Avoid the explicit cast to int: the foreach casts each element; {each}"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A discard takes each type, thus a cast into a discard is not needed when its operand has a type. A null has
+    // no type, and the cast gives the discard its type: _ = null does not compile (CS8183). Thus, the message
+    // does not say that the cast is not needed there. Before, it did. A conversion that the user wrote runs
+    // code, thus the cast into a discard is not called not needed for it either.
+    [Test]
+    public async Task ACastOfAValueWithNoTypeIntoADiscardIsNotCalledNotNeeded()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await Analyze(
+                    body: """
+                          _ = (string?)null;
+                          _ = (object)big;
+                          _ = (decimal)new Money();
+                          """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        const string chooses =
+            "an implicit conversion exists: put the value in a variable of that type in place of the cast";
+
+        await Assert.That(found.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    $"Avoid the explicit cast to string: {chooses}",
+                    "Avoid the explicit cast to object: an implicit conversion exists, thus the cast is not needed",
+                    $"Avoid the explicit cast to decimal: {chooses}"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // A foreach with a type makes the conversion that a cast makes, for each element, and the source has no cast.
     // The report marks the type of the loop variable. A loop with var, with the type of the elements, or with a
     // type that the elements convert to implicitly, gives no report.
