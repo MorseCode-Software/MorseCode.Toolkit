@@ -1787,6 +1787,61 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(field[0].GetMessage()).Contains(expected: "is stored in Helpers.Kept");
     }
 
+    // MC1007. A tuple that holds the handle is not a return, thus the message names the tuple. The first
+    // sample makes the tuple for a deconstruction, and the second keeps the tuple in a variable. A
+    // lambda that returns the handle keeps the message of a return.
+    [Test]
+    public async Task AHandleInATupleIsReportedAsInATuple()
+    {
+        IReadOnlyList<Diagnostic> deconstruction =
+            await AnalyzeBody(
+                    statements: $"""
+                                 (Constructor<Values> next, int count) = (construct, 1);
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> tuple =
+            await AnalyzeBody(
+                    statements: $"""
+                                 (Constructor<Values> Handle, int Count) pair = (construct, 1);
+
+                                 return pair.Handle.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> returned =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Func<Constructor<Values>> get = () => construct;
+
+                                 return get().Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: deconstruction))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct is put in a tuple, and the analyzer cannot follow it "
+                    + "there"
+                ],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: tuple))
+            .IsEquivalentTo(expected: Reports(found: deconstruction), ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: returned))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct is returned from a lambda, and the analyzer cannot "
+                    + "follow it there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // MC1007. A lambda holds the handle, and nothing says that its receiver calls it before the
     // receiver returns. The receiver is a method without InstantHandle, a function of a cell, and a
     // variable.

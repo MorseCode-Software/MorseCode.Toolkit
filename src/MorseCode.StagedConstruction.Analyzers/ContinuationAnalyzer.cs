@@ -550,9 +550,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                     ? null
                     : $"is stored in {declarator.Symbol.Name}",
 
-            ITupleOperation or IReturnOperation => IsInStageBody(continuation: continuation, operation: handle)
-                ? null
-                : "is returned from a lambda",
+            ITupleOperation or IReturnOperation
+                when IsInStageBody(continuation: continuation, operation: handle) => null,
+            ITupleOperation => "is put in a tuple",
+            IReturnOperation => "is returned from a lambda",
 
             // A pattern that declares a variable stores the handle in it, as a declaration does. A pattern that
             // declares no variable only tests the handle.
