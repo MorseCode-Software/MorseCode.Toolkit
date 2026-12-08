@@ -461,7 +461,8 @@ that runs from left to right fills the screen by width, so there, make the place
 as a row.
 
 If rows differ in height, use a typical height. Avalonia corrects its estimate as real rows
-arrive.
+arrive. When rows arrive in place of the placeholders on screen, the list stays at those positions,
+however much the heights of the rows differ from each other and from the placeholder.
 
 A placeholder that is lower or higher than a row does not make a scroll miss. A scroll request
 and `ScrollIntoView` scroll again once the row is there. A placeholder as high as a row avoids that

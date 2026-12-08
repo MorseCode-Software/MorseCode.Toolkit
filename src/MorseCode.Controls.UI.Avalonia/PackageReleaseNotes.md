@@ -167,6 +167,19 @@ Changed: the documentation of VirtualRows now says that Items must not change af
 over. The documentation page now says that the control uses the style of ListBox, and what happens
 to a scroll request that is beyond the count when the count grows later.
 
+Fixed: rows of different heights could make the control and the view model exchange ranges and
+rows without end. When rows arrived on screen in place of placeholders of another height, Avalonia
+measured the changed containers before their panel. The VirtualizingStackPanel then dropped the
+place of its first container and estimated the first position from an average height, which, with
+rows of different heights, was a different part of the list each time. The control reported that
+part, the rows went there, and the cycle repeated. With rows 20 to 92 high and no
+PlaceholderTemplate, a scroll request for position 300 of 1,000 and a move of the thumb to the
+middle never settled, and a move of the thumb to 30 percent ended at position 91 where the
+placeholders had shown 137 to 149. A row template that builds a view for each row and one that
+reuses its view were both affected. The control now has the panel measure before the containers
+whose rows changed, so the first container on screen keeps its place, and once more after that
+layout, so the size of the scroll area comes from the new rows.
+
 Fixed: a row that is itself a ContentControl, such as a Button or a UserControl, lost its own
 content. Such an item is its own container, and the control set the row template as the
 ContentTemplate of that container, as it does for a container it makes. The presenter of the row
