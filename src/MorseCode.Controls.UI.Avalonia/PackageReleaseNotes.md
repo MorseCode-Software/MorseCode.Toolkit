@@ -161,10 +161,11 @@ from the same instant. Visible is the positions on screen, where a row that is o
 screen counts, so a view model can now tell what the user sees. Constructed is the positions that
 the control wants rows for. Both stay inside the list. A view model with its own rows builds them
 for Constructed. The Ahead of a ReportedRange is the number of positions past the end of the list
-that the control also wants rows for, and a view model with its own rows also builds rows for those
-of them that its count covers, so that a row added at the end arrives together with the new count.
-Such a view model gets the reports from a StreamSink of ReportedRange that it passes to
-CreateVirtualItemsSource, which the notes of MorseCode.Controls.ViewModels describe.
+that the control also wants rows for, and a view model with its own rows can also build rows for
+those of them that its count covers, as the source of a collection does, so that a row added at the
+end arrives together with the new count. Such a view model gets the reports from a StreamSink of
+ReportedRange that it passes to CreateVirtualItemsSource, which the notes of
+MorseCode.Controls.ViewModels describe.
 
 A row that is added at an end of the list that is on screen no longer shows as a placeholder first.
 A source made from a collection slices past the end of the list by the positions that the control
