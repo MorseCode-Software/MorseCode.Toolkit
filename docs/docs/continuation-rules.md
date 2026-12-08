@@ -54,6 +54,8 @@ This is the shape `CreateBase` refuses at run time: it takes the base out with o
 it to the view model through another. Return the result of the call instead. A base of your own
 adds its values with `Select`, as [Bases with several stages](multi-stage.md) shows.
 
+A conditional access is the same read, so `construct.Construct(...)?.Value` is reported too.
+
 Reading `Value` from a `Constructed` that you keep is fine, and the rule doesn't report it:
 
 ```csharp
@@ -126,9 +128,10 @@ rule follows that variable only if it is assigned once.
 
 MC1003 and MC1004 read the values that the continuation can return. A call that returns the value of
 a lambda it gets, such as `Transaction.Run(() => ...)`, makes that lambda's returns part of the
-result, also when a local variable holds the lambda or the value of the call. A call of a local
-function by its name, such as `return Make();`, makes that function's returns part of the result in
-the same way. A function whose value never becomes the result, such as a lambda kept in a variable
+result, also when a local variable holds the lambda or the value of the call. A call of a lambda
+that a local variable holds, as in `return make();`, and a call of a local function by its name,
+such as `return Make();`, make that function's returns part of the result in the same way. A
+function whose value never becomes the result, such as a lambda kept in a variable
 and not run, or a local function whose value is discarded, is not read. A continuation
 inside another, such as the one that `Advance` gets, is read on its own, against its own handle, so
 each value is reported once and names the right handle.
@@ -183,13 +186,15 @@ The analyzer follows the handle through these uses, and reports none of them:
 - Returning it from the function of `Stage.From`.
 
 It reports the handle anywhere else: passed to another method, passed to the constructor of
-another type, or stored in a field or a property.
+another type, put in a tuple, or stored in a field or a property.
 
 A local variable counts as the handle at a read only when every value that can reach that read is
 the handle, followed the same way MC1004 follows a returned variable. The other rules check a call
 on the variable only there. Assigning a different handle to the variable ends that, so `Construct`
 on a handle from `Constructor.From` isn't reported as if it were the continuation's own. An
-assignment that isn't a declaration can start it. Storing the handle in a variable is reported
+assignment that isn't a declaration can start it. A declaration can choose its value with a
+conditional, as in `Constructor<Values> next = flag ? construct : construct.Select(...);`, and
+`next` is the handle when each branch is. Storing the handle in a variable is reported
 only when some read of the variable that the store reaches isn't the handle, for example when the
 variable gets a different handle on another path. Writing to the variable, or passing it as an
 `out` argument, isn't a use of the handle.
