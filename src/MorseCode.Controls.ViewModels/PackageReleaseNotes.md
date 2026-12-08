@@ -25,11 +25,11 @@ VirtualRows, which carries their count, a StreamSink that receives each report o
 a Stream of scroll positions. A report is a ReportedRange, and its Ahead is the number of positions
 past the end of the list that the control also wants rows for: such a view model also builds rows
 for those of them that its count covers, so that a row added at the end arrives together with the
-new count. Each overload takes an optional Stream of clears that withdraw a scroll
-request. The overload for a collection is a pair, as Map of SodaFlow.Collections 3.0.0 is. One
-takes onEvicted after the function that builds a row, and calls it with each row that the map
-removes, so that the row can release what it holds. It does not accept null. The other has no
-onEvicted, for rows that hold nothing to release.
+new count. Each overload takes an optional Stream of clears that withdraw a scroll request. The
+overload for a collection is a pair, as Map of SodaFlow.Collections 3.0.0 is. One takes onEvicted
+after the function that builds a row, and calls it with each row that the map removes, so that the
+row can release what it holds. It does not accept null. The other has no onEvicted, for rows that
+hold nothing to release.
 
 New: CreateVirtualItemsSourceByKey, which takes a Stream of keys instead of a Stream of positions.
 It finds the position of a key in the collection in the transaction of the request, after the edits

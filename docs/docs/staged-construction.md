@@ -138,9 +138,9 @@ public static Constructed<Pet> MakePet<T>(string output, Constructor<T> animal)
     animal.Construct(values => new Pet(values.Name, output));
 ```
 
-You can pass this method, as a method group, wherever a callback for an animal base is expected.
-A lambda cannot be generic, so a callback that you write as a lambda must name the
-values type. To change the values type of a handle, call `Select`.
+You can pass this method, as a method group, wherever a callback for an animal base is expected. A
+lambda cannot be generic, so a callback that you write as a lambda must name the values type. To
+change the values type of a handle, call `Select`.
 
 ## The types
 
