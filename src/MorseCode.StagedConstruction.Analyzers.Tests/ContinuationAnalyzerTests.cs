@@ -750,6 +750,220 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
     }
 
+    // When the value of an assignment holds control flow, the graph of the compiler puts the target in a
+    // capture before the branches. Then the target of the write is that capture, and not the variable. The
+    // write replaces the earlier value, as an assignment of a simple value does. Thus, the result of the
+    // other handle does not get to the return. Each of the four subsequent tests has a value with a
+    // different type of control flow.
+    [Test]
+    public async Task AnAssignmentOfAConditionalReplacesTheEarlierValue()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing> made = {Samples.Foreign};
+                                 made = Use.Flag
+                                     ? construct.Construct({Samples.Make})
+                                     : construct.Construct({Samples.Make});
+
+                                 return made;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
+    [Test]
+    public async Task AnAssignmentOfANullCoalescingReplacesTheEarlierValue()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing>? cached = null;
+                                 Constructed<Thing> made = {Samples.Foreign};
+                                 made = cached ?? construct.Construct({Samples.Make});
+
+                                 return made;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
+    [Test]
+    public async Task AnAssignmentOfASwitchExpressionReplacesTheEarlierValue()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  Constructed<Thing> made = {{Samples.Foreign}};
+
+                                  made = output.Length switch
+                                  {
+                                      0 => construct.Construct({{Samples.Make}}),
+                                      _ => throw new InvalidOperationException()
+                                  };
+
+                                  return made;
+                                  """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
+    // The conditional access is in the condition of a conditional.
+    [Test]
+    public async Task AnAssignmentWithAConditionalAccessInItsValueReplacesTheEarlierValue()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing> made = {Samples.Foreign};
+                                 made = output?.Length > 0
+                                     ? construct.Construct({Samples.Make})
+                                     : construct.Construct({Samples.Make});
+
+                                 return made;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
+    // The control flow is only in an argument of Select. The variable is then the handle at its read, and no
+    // rule reports the Construct on it.
+    [Test]
+    public async Task AnAssignmentOfASelectWithAConditionalArgumentReplacesTheEarlierValue()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = Constructor.From(values: new Values());
+                                 next = construct.Select<Values>(
+                                     selector: Use.Flag ? static values => values : static values => new Values());
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
+    // The assignment replaces the handle with a handle from Constructor.From on each path. Thus, the variable
+    // is not the handle at its read, and MC1005 does not examine the function of Construct. The result of
+    // that Construct is the result of a different handle.
+    [Test]
+    public async Task AVariableThatGetsAConditionalOfOtherHandlesIsNotTheHandle()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: """
+                                Constructor<Values> next = construct;
+                                next = Use.Flag
+                                    ? Constructor.From(values: new Values())
+                                    : Constructor.From(values: new Values());
+
+                                return next.Construct(constructor: static _ => new Thing(values: new Values()));
+                                """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The assignment is the only write of the variable. Each value of its conditional gets to the return, as
+    // for a declaration with the same value.
+    [Test]
+    public async Task AnAssignmentOfAConditionalGivesEachOfItsValuesToTheVariable()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing> made;
+                                 made = Use.Flag ? {Samples.Foreign} : construct.Construct({Samples.Make});
+
+                                 return made;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: found))
+            .IsEquivalentTo(expected: ["made"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The graph makes a ??= into a test for null and an assignment to a capture of the variable. Thus, the
+    // variable can hold the handle from Constructor.From at the call to Construct. The continuation does not
+    // use its handle, which is MC1006.
+    [Test]
+    public async Task ACoalescingAssignmentGivesItsValueToTheVariable()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: """
+                                Constructor<Thing>? other = null;
+                                other ??= Constructor.From(values: new Thing(values: new Values()));
+
+                                return other.Construct(constructor: static thing => thing);
+                                """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The graph also puts the target of a different write in a capture when a subsequent operand holds
+    // control flow. In the samples, the target is an out argument, a variable of a deconstruction, and the
+    // target of a compound assignment. Each is a write with a value that the analyzer cannot know. Thus, the
+    // result of the other handle gives no report. In the last sample, each added lambda holds the handle and
+    // is not an argument, which is MC1007.
+    [Test]
+    public async Task AWriteToACaptureWithoutAKnownValueMakesTheValueUnknown()
+    {
+        IReadOnlyList<Diagnostic> outArgument =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing> made = {Samples.Foreign};
+                                 Replace(value: out made, number: Use.Flag ? 1 : 2);
+
+                                 return made;
+
+                                 void Replace(out Constructed<Thing> value, int number) =>
+                                     value = construct.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> deconstruction =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing> made = {Samples.Foreign};
+                                 int number;
+                                 (made, number) = (construct.Construct({Samples.Make}), Use.Flag ? 1 : 2);
+
+                                 return made;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> compoundAssignment =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Func<Constructed<Thing>> run = () => {Samples.Foreign};
+                                 run += Use.Flag
+                                     ? () => construct.Construct({Samples.Make})
+                                     : () => construct.Construct({Samples.Make});
+
+                                 return Transaction.Run(f: run);
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(outArgument).IsEmpty();
+        await Assert.That(deconstruction).IsEmpty();
+
+        await Assert.That(Ids(found: compoundAssignment))
+            .IsEquivalentTo(expected: ["MC1007", "MC1007"], ordering: CollectionOrdering.Matching);
+    }
+
     // Two variables that read each other in a loop end the search at a read that it found before. A write in a
     // try block can get to a catch block with a filter and to the code after the try statement. Thus, each
     // return can give the result of a different handle. A catch after a filter runs only when the filter gives

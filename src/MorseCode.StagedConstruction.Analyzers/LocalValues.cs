@@ -432,6 +432,14 @@ internal sealed class LocalValues
         {
             this.graph = graph;
 
+            // A write can have a capture as its target. Thus, the constructor records each capture before it
+            // records the writes. A capture is always a statement of a block, and not an operand.
+            foreach (IFlowCaptureOperation capture in graph.Blocks.SelectMany(
+                         selector: static block => block.Operations.OfType<IFlowCaptureOperation>()))
+            {
+                Add(key: capture.Id, item: capture, to: this.captures);
+            }
+
             foreach (BasicBlock block in graph.Blocks)
             {
                 int position = 0;
@@ -560,23 +568,18 @@ internal sealed class LocalValues
 
         // Each write whose value the analyzer cannot know. A deconstruction writes each variable in its
         // target. The graph makes a ??= into a test for null and a simple assignment.
-        private static IEnumerable<ILocalSymbol> UnknownWrites(IOperation operation) =>
+        private IEnumerable<ILocalSymbol> UnknownWrites(IOperation operation) =>
             operation switch
             {
-                ICompoundAssignmentOperation { Target: ILocalReferenceOperation target } => [target.Local],
-                IIncrementOrDecrementOperation { Target: ILocalReferenceOperation target } => [target.Local],
+                ICompoundAssignmentOperation assignment => this.Written(target: assignment.Target),
+                IIncrementOrDecrementOperation increment => this.Written(target: increment.Target),
                 IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument =>
-                    argument.Value switch
-                    {
-                        ILocalReferenceOperation target => [target.Local],
-                        IDeclarationExpressionOperation { Expression: ILocalReferenceOperation target } =>
-                            [target.Local],
-                        _ => []
-                    },
+                    this.Written(
+                        target: argument.Value is IDeclarationExpressionOperation declaration
+                            ? declaration.Expression
+                            : argument.Value),
                 IDeconstructionAssignmentOperation deconstruction =>
-                    deconstruction.Target.DescendantsAndSelf()
-                        .OfType<ILocalReferenceOperation>()
-                        .Select(selector: static target => target.Local),
+                    deconstruction.Target.DescendantsAndSelf().SelectMany(selector: this.Written),
                 IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol local } pattern
                     when !HoldsTheTestedValue(pattern: pattern) => [local],
                 IRecursivePatternOperation { DeclaredSymbol: ILocalSymbol local } pattern
@@ -603,23 +606,39 @@ internal sealed class LocalValues
             return parent is IIsPatternOperation test && ReferenceEquals(objA: test.Pattern, objB: child);
         }
 
+        // The local variable that is the target of a write. When a subsequent operand of the write holds
+        // control flow, the graph puts the target in a capture before the branches. Then the target is a
+        // reference to that capture. A capture holds two variables only for a ref conditional, and the
+        // analyzer does not follow those variables.
+        private IEnumerable<ILocalSymbol> Written(IOperation target) =>
+            target switch
+            {
+                ILocalReferenceOperation local => [local.Local],
+                IFlowCaptureReferenceOperation reference =>
+                    this.Captures(id: reference.Id)
+                        .Select(selector: static capture => capture.Value)
+                        .OfType<ILocalReferenceOperation>()
+                        .Select(selector: static local => local.Local),
+                _ => []
+            };
+
         private void Record(IOperation operation, BasicBlock block, int position)
         {
             switch (operation)
             {
-                case IFlowCaptureOperation capture:
-                    Add(key: capture.Id, item: capture, to: this.captures);
-                    break;
                 case ILocalReferenceOperation read:
                     Add(key: read.Syntax, item: read, to: this.reads);
                     break;
-                case ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation target } assignment:
-                    this.Define(
-                        local: target.Local,
-                        block: block,
-                        position: position,
-                        value: assignment.Value,
-                        syntax: operation.Syntax);
+                case ISimpleAssignmentOperation { IsRef: false } assignment:
+                    foreach (ILocalSymbol local in this.Written(target: assignment.Target))
+                    {
+                        this.Define(
+                            local: local,
+                            block: block,
+                            position: position,
+                            value: assignment.Value,
+                            syntax: operation.Syntax);
+                    }
 
                     break;
                 case IIsPatternOperation test:
@@ -636,7 +655,7 @@ internal sealed class LocalValues
 
                     break;
                 default:
-                    foreach (ILocalSymbol local in UnknownWrites(operation: operation))
+                    foreach (ILocalSymbol local in this.UnknownWrites(operation: operation))
                     {
                         this.Define(
                             local: local,
