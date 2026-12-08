@@ -13,6 +13,13 @@ nuget.org accepts a prerelease part only when it starts with a letter or has a d
 and `0.3.0-rc.1` are fine, and `0.3.0-0` and `0.3.0-1` are not. The build refuses such a tag too,
 and the pack fails when a package, or the range of one of its dependencies, has such a version.
 
+A stable version can't depend on a prerelease. While `MorseCode.StagedConstruction` has only
+`0.3.0-rc.1`, the build of `morsecode-mvvm-0.3.0` fails in the pack, and nothing is published.
+Release the stable version of the dependency first, or give the package a prerelease version too.
+Only the package that the tag releases is checked. Every build packs every package, and the others
+keep the stable version of their last tag even when they depend on a release candidate. They aren't
+released, so they don't fail the build.
+
 A version on nuget.org can't be replaced or deleted. So the order of the tags matters, and so does
 the way they're pushed.
 
