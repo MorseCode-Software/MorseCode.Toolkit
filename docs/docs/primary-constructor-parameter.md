@@ -120,6 +120,12 @@ From version 0.1.3, an editor that offers the code fixes of Roslyn analyzers, su
 offers **Make the parameter in**. It writes `in` before the type. On a parameter of a ref struct it
 offers **Make the parameter scoped in** instead, and writes `scoped in`.
 
+Where code in another assembly can call the constructor, the title goes on: **Make the parameter in,
+which changes the public signature of the constructor**. That's the case when the constructor and
+every type around it are public or protected; the constructor of an abstract class is protected. The
+longer title is a reminder of [what `in` changes for callers](#what-in-changes-for-callers), which
+the fix can't check.
+
 It's offered only where `in` compiles. The fix first compiles each part of the type with the change,
 including a part in another file, and isn't offered when that adds an error: where a member captures
 the parameter (CS9109), where a lambda or a local function uses it (CS1628), or where code writes
@@ -132,7 +138,9 @@ the fix's check doesn't look. The warning on such a parameter says `write scoped
 reason.
 
 It doesn't change a `ref`, `out`, or `ref readonly` parameter, which means something else. A fix of
-all reports, in a document, a project, or a solution, writes `in` wherever it compiles.
+all reports, in a document, a project, or a solution, takes the reports of the title you chose, and
+writes `in` wherever it compiles. With the short title it never changes a constructor that another
+assembly can call, and with the longer title it changes only those.
 
 ## Changing its severity
 

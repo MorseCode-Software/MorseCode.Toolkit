@@ -96,8 +96,11 @@ order can put the read first, and the code then does not compile when the variab
 before the call. For MC0003, the fix writes in before the type, or scoped in on a parameter of a ref struct. It first
 compiles each part of the type with the change, and is offered only when that adds no error, so it
 is not offered for a parameter that a member captures, that a lambda uses, or that code writes. It
-does not change a ref, out, or ref readonly parameter. Each fix has a fix of all reports for a
-document, a project, and a solution.
+does not change a ref, out, or ref readonly parameter. Where code in a different assembly can call
+the constructor, because it and each type around it are public or protected, the title says that the
+fix changes the public signature of the constructor, and the fix has a different equivalence key. A
+fix of all reports with the first key never changes such a constructor, and one with the second key
+changes only those. Each fix has a fix of all reports for a document, a project, and a solution.
 
 The MC0003 page now says what in changes for callers, which neither the rule nor its fix can check.
 In changes the signature of the constructor, so a caller in a different assembly that is not built
