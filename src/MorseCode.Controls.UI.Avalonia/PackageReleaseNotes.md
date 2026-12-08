@@ -125,7 +125,21 @@ affected. The focus stays in its container, at the position, where before it lef
 ContainerPrepared is raised when Avalonia makes a container for a position, and no longer when
 the row of a position changes. An item that is a Control, and a container that is not a
 ContentPresenter or a ContentControl, are replaced through the panel as before. A change of more
-than 512 rows is no longer a reset. Only a change of the count by more than 512 positions is.
+than 512 rows is no longer a reset, as it was in 0.2.1. Only a change of the count by more than 512
+positions is one, as the next entry says.
+
+Changed: a change of the count by more than 512 positions now raises one reset of the list, where
+0.2.1 raised an add or remove event that held one item for each position. In 0.2.1, a change of 0
+to 500,000 positions took about 9 ms and allocated about 8 MB. A change of 512 positions or fewer
+raises the same add or remove event as in 0.2.1.
+
+Changed: the control no longer forces a layout pass each time it reports, as 0.2.1 did each time it
+reported VisibleRange. The reported ranges do not change because of that. Neither this change nor
+the reset changes a type or a member.
+
+Changed: the documentation of VirtualRows now says that Items must not change after it is handed
+over. The documentation page now says that the control uses the style of ListBox, and what happens
+to a scroll request that is beyond the count when the count grows later.
 
 Fixed: a row that is itself a ContentControl, such as a Button or a UserControl, lost its own
 content. Such an item is its own container, and the control set the row template as the
@@ -218,19 +232,6 @@ still leaves the tree and joins it again, and that is the larger part of what re
 New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
 debugger can step into the source with no symbol server, and a stack trace on .NET shows line
 numbers. The package has a readme, and its metadata gives the URL of the repository.
-
-0.2.2
-
-Changed: a large change of TotalCount now raises one reset of the list, where it raised an
-add or remove event that held one item for each position. A change of 0 to 500,000 positions
-took about 9 ms and allocated about 8 MB before. A change of 512 positions or fewer raises the
-same events as before. VirtualizingItemsControl also no longer forces a layout pass each time
-it reports VisibleRange. The reported ranges do not change.
-
-The documentation of VirtualRows now says that Items must not change after it is handed over.
-The documentation page says that the control uses the style of ListBox, and what happens to a
-scroll request that is beyond TotalCount when the count grows later. No type or member changed,
-and the package has no new dependency.
 
 0.2.1
 
