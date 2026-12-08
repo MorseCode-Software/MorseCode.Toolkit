@@ -24,6 +24,7 @@
 #addin nuget:?package=Cake.Issues&version=6.0.0
 #addin nuget:?package=Cake.Issues.Sarif&version=6.0.0
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
@@ -647,14 +648,26 @@ bool IsReleaseVersion(string text) => IsVersionThatMinVerReads(text) && IsVersio
 // tag, or gets 0.0.0-alpha.0 when it has none. Measured with MinVer 8.0.0 on 2026-12-08: it reads
 // 0.3.0, 0.3.0-rc.1, and 0.3.0-0, and it ignores 0.3, 0.3.0.0, 0.03.0, 0.3.0-01, and 0.3.0-rc_1.
 //
+// MinVer keeps each of the three numbers in an int, thus it ignores 2147483648.0.0. A label of the
+// prerelease part is text, thus it reads 0.3.0-rc.2147483648.
+//
 // MinVer also reads build metadata, as in 0.3.0+build. A release tag must not have it. nuget.org
 // compares versions without it, thus two such tags can name one version.
-bool IsVersionThatMinVerReads(string text) =>
-    Regex.IsMatch(
+bool IsVersionThatMinVerReads(string text)
+{
+    var match = Regex.Match(
         text,
         @"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)" +
         @"(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?\z",
         RegexOptions.CultureInvariant);
+
+    return match.Success &&
+           Enumerable.Range(1, 3).All(number => int.TryParse(
+               match.Groups[number].Value,
+               NumberStyles.None,
+               CultureInfo.InvariantCulture,
+               out _));
+}
 
 // The one package that a tag releases, with the version that the tag names. Thrown rather than skipped,
 // for a tag that names no package as for one that names more than one: a tag build that quietly
@@ -698,9 +711,9 @@ bool IsVersionThatMinVerReads(string text) =>
             $"Tag '{tag}' names {id}, but '{version}' is not a version that a release tag can have. After " +
             $"the prefix {prefix}, a release tag has three numbers, such as {prefix}1.2.3, and can have a " +
             $"prerelease part, such as {prefix}1.2.3-rc.1. It has no fourth number, no zero before a number, " +
-            $"and no build metadata. A tag of a different form publishes {id} at a version that the tag " +
-            "does not name, such as the version of an earlier tag. Delete the tag, and push one with such " +
-            "a version.");
+            $"no number above {int.MaxValue}, and no build metadata. A tag of a different form publishes {id} " +
+            "at a version that the tag does not name, such as the version of an earlier tag. Delete the tag, " +
+            "and push one with such a version.");
     }
 
     if (!IsVersionThatNuGetOrgAccepts(version))
