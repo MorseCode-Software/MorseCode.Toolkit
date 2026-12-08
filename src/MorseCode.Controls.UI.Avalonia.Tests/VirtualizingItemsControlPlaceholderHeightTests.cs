@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
 using TUnit.Assertions;
@@ -63,6 +66,54 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
 
                 await TheRowIsOnTheScreen(shown: shown, position: position);
                 await Assert.That(model.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+            });
+
+    // The same requests, with rows of different heights.
+    [Test]
+    [Arguments(300)]
+    [Arguments(700)]
+    public Task ARequestShowsItsRowWhenTheRowsHaveDifferentHeights(int position) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = WithRowsOfDifferentHeights(model: model);
+
+                model.ScrollTo.Execute(parameter: position);
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: position);
+                await Assert.That(model.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+            });
+
+    // The user moves the thumb far down a list whose rows have different heights. The first layout shows
+    // placeholders. The rows that come replace them, and the list must stay at those positions. The
+    // offset can move by some rows, because Avalonia keeps a row that shows in its place on the screen.
+    [Test]
+    [Arguments(0.3)]
+    [Arguments(0.5)]
+    public Task AJumpOfTheUserShowsRowsAndStaysWhenTheRowsHaveDifferentHeights(double partOfTheExtent) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = WithRowsOfDifferentHeights(model: model);
+
+                ScrollViewer scroller = shown.Scroller;
+                scroller.Offset = new Vector(x: 0, y: Math.Floor(d: scroller.Extent.Height * partOfTheExtent));
+                shown.List.UpdateLayout();
+
+                int[] placeholders = [.. shown.Shown().Select(selector: static pair => pair.Position)];
+
+                shown.Settle();
+
+                IReadOnlyList<(int Position, string Text)> rows = shown.Shown();
+
+                await Assert.That(placeholders).IsNotEmpty();
+                await Assert.That(rows).IsNotEmpty();
+                await Assert.That(rows[index: 0].Position).IsGreaterThanOrEqualTo(minimum: placeholders[0]);
+                await Assert.That(rows[index: 0].Position).IsLessThanOrEqualTo(maximum: placeholders[^1]);
+                await Assert.That(rows.All(predicate: static pair => pair.Text == $"Row {pair.Position}")).IsTrue();
             });
 
     // The second scroll, after the row came, moves nothing when the heights are equal.
@@ -445,6 +496,22 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(scroller.Offset.Y).IsGreaterThan(minimum: place - 40);
                 await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
             });
+
+    // Each row is 20 to 92 high, from its position, and each placeholder is an empty line of text. The
+    // row template builds a view for each row.
+    private static ShownVirtual WithRowsOfDifferentHeights(IVirtualItemsSource model)
+    {
+        ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: 20);
+
+        shown.List.ItemTemplate =
+            new FuncDataTemplate<VirtualRow>(
+                build: static (row, _) => new TextBlock { Text = row.Text, Height = 20 + row.Position % 7 * 12 },
+                supportsRecycling: false);
+
+        shown.Settle();
+
+        return shown;
+    }
 
     // The row of the position shows in full, inside the scroll viewer.
     private static async Task TheRowIsOnTheScreen(ShownVirtual shown, int position)
