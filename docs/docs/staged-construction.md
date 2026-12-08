@@ -4,6 +4,9 @@ title: Staged construction
 
 # Staged construction
 
+> [!NOTE]
+> This page describes version 0.3.0, which is not yet on nuget.org.
+
 Staged construction builds an immutable object in ordered stages, and gives no code a way to
 read the object before it is complete. `MorseCode.StagedConstruction` holds the types for it.
 

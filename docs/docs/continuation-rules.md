@@ -4,6 +4,9 @@ title: Continuation rules (MC1001 to MC1007)
 
 # Continuation rules (MC1001 to MC1007)
 
+> [!NOTE]
+> This page describes version 0.3.0, which is not yet on nuget.org.
+
 A base gives its continuation a handle, and the continuation has to return the
 `Constructed<TResult>` that `Construct` or `Advance` gives on that handle. The compiler checks only
 the type of what comes back. `ViewModelBase.CreateBase` also checks the value when it runs. These

@@ -79,7 +79,14 @@ The samples reference published packages at a pinned version. Moving them to the
 change of its own, made in a pull request with the lock files that the restore rewrites.
 
 The site is built from `main`, so a page can describe a version before nuget.org lists it. Such a
-page says so in a note under its title. `docs/docs/packages.md` and
-`docs/docs/virtualizing-items-control.md` carry that note for 0.3.0. Remove both notes, in a pull
-request, once nuget.org lists `MorseCode.Controls.UI.Avalonia` 0.3.0. It depends on the other
-libraries at 0.3.0, so they are listed by then.
+page says so in a note under its title. Remove each note, in a pull request, once nuget.org lists
+the version of the package that the page needs:
+
+- `MorseCode.StagedConstruction` 0.3.0: `docs/docs/staged-construction.md` and
+  `docs/docs/multi-stage.md`.
+- `MorseCode.Mvvm` 0.3.0: `docs/docs/view-models.md`, and `docs/docs/continuation-rules.md`, whose
+  examples build on `ViewModelBase`.
+- `MorseCode.Controls.UI.Avalonia` 0.3.0: `docs/docs/packages.md`,
+  `docs/docs/virtualizing-items-control.md`, `docs/docs/combo-box.md`, and
+  `docs/docs/maybe-converter.md`. This package depends on the other libraries at 0.3.0, so they are
+  listed by then, and `packages.md` describes all of them.
