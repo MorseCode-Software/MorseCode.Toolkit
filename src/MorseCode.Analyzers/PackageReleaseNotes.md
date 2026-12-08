@@ -59,6 +59,18 @@ cast. A cast from dynamic no longer says it is not needed at all: the cast runs 
 conversion when the code runs and the code without it an implicit one, so a long in a dynamic
 converts to int with the cast and throws without it. The rule still reports every cast.
 
+Fixed: MC0002 gave the advice for a reference cast to a conversion that the user wrote between two
+classes, such as (string)element for an XElement, or a cast to a class with an explicit operator. It
+said to match the type with a pattern, and in a foreach or a query to filter with OfType. A pattern
+never matches there, and OfType gives no element, so the advice changed what the code does. Such a
+conversion now gets the advice to call a method that converts the value, as a conversion to or from
+a struct already did. A cast from a nullable value to its value, such as (int)maybe for an int?, got
+the advice to keep the value in a type of the right size. It now says to match the value with a
+pattern, or to give it a default with ??, and a foreach over nullable values says the same for each
+element. The message also said that a cast into a discard is not needed when the value has no type,
+as in _ = (string?)null, where _ = null does not compile. It now says to put the value in a variable
+of that type. The rule reports the same casts, and only these message texts changed.
+
 Changed: MC0002 now also reports a foreach, and a range variable of a query, with a type that each
 element converts to explicitly: foreach (string text in objects) over an IEnumerable<object>,
 foreach (int number in longs) over an IEnumerable<long>, and from string text in objects, which

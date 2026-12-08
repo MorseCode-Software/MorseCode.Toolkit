@@ -38,7 +38,10 @@ Every cast expression, whatever the conversion is:
   a destination of that type, as in `object boxed = (object)big;`, the message says the cast isn't
   needed. Elsewhere the cast can still choose something: `(double)sum / count` divides doubles, and
   `(object)a == (object)b` compares references. There the message says to put the value in a
-  variable of that type in place of the cast.
+  variable of that type in place of the cast. A discard takes any type, so `_ = (object)big;` counts
+  as a destination of that type, unless the cast runs a conversion that you wrote. From version
+  0.1.3, it doesn't count either when the value has no type of its own, as in `_ = (string?)null;`,
+  because `_ = null;` doesn't compile.
 - A cast to a tuple type, `((int, int))boxed`, a pointer, `(byte*)pointer`, or from `dynamic`.
   The compiler treats a conversion from `dynamic` as implicit, but the cast still matters: it runs
   an explicit conversion when the code runs, and the code without it runs an implicit one, so a
@@ -48,7 +51,9 @@ Every cast expression, whatever the conversion is:
   the source: `foreach (string text in objects)` over an `IEnumerable<object>`,
   `foreach (int number in longs)` over an `IEnumerable<long>`, and `from string text in objects`,
   which calls `Cast<string>()`. The message says to use a sequence of that type or filter it with
-  `OfType`, or, for a number, to keep the elements in a type of the right size. A loop with `var`,
+  `OfType`, or, for a number, to keep the elements in a type of the right size. For nullable values
+  that convert to their values, it says to match each element or give it a default, and for a
+  conversion that you wrote, to call a method that converts each element. A loop with `var`,
   or with a type that the elements convert to implicitly, isn't reported. A query over a type that
   implements more than one `IEnumerable<T>` has no single element type. `Cast` reads it through the
   non-generic `IEnumerable`, so each element converts from `object`: `from byte number in both` is
@@ -76,8 +81,15 @@ is on by default, so MC0002 leaves it to that rule.
 - **A numeric or enum cast.** Keep the value in a type of the right size from the start. If a
   conversion is really needed, do it in one place, in a method with a name that says what it does,
   and suppress the rule there.
+- **A nullable to its value.** `(int)maybe` throws when `maybe` is null, and the size of the type
+  isn't the question. Match the value, as in `maybe is { } number`, or give it a default, as in
+  `maybe ?? 0`. From version 0.1.3, the message says so. A cast that also changes the number, such
+  as `(int)maybeLong`, keeps the advice for a numeric cast.
 - **A conversion you wrote.** Call a method with a name, such as `Money.FromDecimal(1.5m)`, so a
-  reader sees the conversion without hunting for the operator.
+  reader sees the conversion without hunting for the operator. From version 0.1.3, the message
+  gives this advice for a conversion between two classes too, such as `(string)element` for an
+  `XElement`, in a cast, a `foreach`, and a query. A pattern never matches there, and `OfType`
+  yields nothing, so the advice for a reference cast would change what the code does.
 
 ## When a cast is needed
 
