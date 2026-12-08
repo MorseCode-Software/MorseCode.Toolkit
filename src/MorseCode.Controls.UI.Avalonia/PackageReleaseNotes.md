@@ -7,8 +7,8 @@ can sit beside this one. To move from 0.2.x: reference this package in place of 
 change each using of MorseCode.Avalonia.Controls in a view to MorseCode.Controls.UI.Avalonia, and
 change the XAML namespace to
 clr-namespace:MorseCode.Controls.UI.Avalonia;assembly=MorseCode.Controls.UI.Avalonia. The old
-package id stays on nuget.org at 0.2.1. The notes below this entry are those of the old package,
-and they name it as it was.
+package id stays on nuget.org at 0.2.1. The notes of the versions before 0.3.0 are those of the
+old package, and they name it as it was.
 
 Breaking: what a view model uses is now in a second package, MorseCode.Controls.ViewModels, which
 has no dependency on a UI framework. That is IVirtualItemsSource, VirtualRows, ReportedRange,

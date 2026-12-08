@@ -141,7 +141,8 @@ on. Without the ceiling, that pairing would restore without a word and could fai
 From 1.0.0 the next breaking version is the next major, so 1.4.2 gets `[1.4.2, 2.0.0)`. Below 1.0.0
 it is the next minor, because a 0.x package takes its breaking changes in the minor version.
 `MorseCode.Mvvm` 0.2.4, for example, depends on `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The
-one exception is `MorseCode.Mvvm` 0.1.0, which was released with `[0.1.0, 1.0.0)` before this rule.
+one exception is `MorseCode.Mvvm` 0.1.0, which depends on `MorseCode.StagedConstruction`
+`[0.1.0, 1.0.0)`.
 
 The dependency on Avalonia is a floor only, the version the package was built against. Because a
 dependency on a SodaFlow package has a ceiling, a SodaFlow major needs a new release of each package
