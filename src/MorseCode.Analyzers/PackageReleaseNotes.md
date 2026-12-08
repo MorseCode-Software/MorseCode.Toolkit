@@ -96,6 +96,10 @@ static method, from this, or from a value does not count, also as a method group
 New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. The
 package has a readme, and its metadata gives the URL of the repository.
 
+Changed: the release notes in the package are the notes of this version only, and they end with a
+link to the file that has the notes of each earlier version. Before, the package carried the notes
+of every version.
+
 0.1.2
 
 New rule: MC0003 reports a primary constructor parameter of a class or a struct that is not

@@ -156,4 +156,5 @@ the dependencies on SodaFlow were a floor only too: `MorseCode.Mvvm` 0.2.4, for 
 release of each package here that depends on it, even when nothing here changes.
 
 Until 1.0.0, the API of each package can change in a minor version. Read the release notes of a
-package before you update it.
+package before you update it. A package carries the notes of its own version, and a link to the
+notes of any earlier version.

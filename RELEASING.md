@@ -12,6 +12,19 @@ earlier tag, so the build refuses it before it builds anything.
 A version on nuget.org can't be replaced or deleted. So the order of the tags matters, and so does
 the way they're pushed.
 
+## Release notes
+
+A package carries the release notes of its own version only. The pack takes the top section of the
+`PackageReleaseNotes.md` beside the project, from the first line to the next line that holds a
+version and nothing else, and adds a link to the file for the earlier versions. The build doesn't
+compare the heading of that section with the tag, so check before you tag that the top section is
+the one for the version you release.
+
+nuget.org refuses a package whose release notes are longer than 35,000 characters. The pack fails
+when the top section and the link are over that, counted with two characters for each line end.
+Every build packs, so a section that is too long fails the pull request that wrote it, and not the
+release.
+
 ## Steps
 
 1. **Find what has to release with the package.** Run the release-order check for the tag you mean
