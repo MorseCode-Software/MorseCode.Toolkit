@@ -2441,7 +2441,7 @@ internal sealed class ContinuationAnalyzerTests
 
         string[] kept =
         [
-            $"first ?? construct",
+            "first ?? construct",
             $"first ?? (Use.Flag ? construct : {select})",
             $"output.Length switch {{ 0 => construct, 1 => {select}, _ => first ?? construct }}"
         ];

@@ -535,7 +535,7 @@ internal sealed class LocalValues
             }
         }
 
-        public IEnumerable<IFlowCaptureOperation> Captures(CaptureId id) =>
+        private IEnumerable<IFlowCaptureOperation> Captures(CaptureId id) =>
             this.captures.TryGetValue(key: id, value: out List<IFlowCaptureOperation>? found) ? found : [];
 
         // The writes of a capture that can run. For an arm of a switch expression that throws, the graph
