@@ -113,11 +113,10 @@ public class VirtualizingItemsControl : ItemsControl
     private static readonly FuncTemplate<Panel?> DefaultPanel =
         new(func: static () => new VirtualizingStackPanel());
 
-    // The placeholder when the app gives no template: an empty line of text. A placeholder must have a
-    // height, else the panel makes a container for each position. A line of text has the height of the
-    // font of the theme. Without this template, Avalonia shows the name of the placeholder type.
+    // The placeholder when the app gives no template. Without this template, Avalonia shows the name of
+    // the placeholder type.
     private static readonly FuncDataTemplate<RowPlaceholder> DefaultPlaceholderTemplate =
-        new(build: static (_, _) => new TextBlock(), supportsRecycling: true);
+        new(build: static (_, _) => BuildDefaultPlaceholder(), supportsRecycling: true);
 
     private readonly VirtualItemList items = new();
 
@@ -263,8 +262,9 @@ public class VirtualizingItemsControl : ItemsControl
     ///         has no data. Give the template the height of a row.
     ///     </para>
     ///     <para>
-    ///         With no template, a placeholder is an empty line of text. A change of
-    ///         this property gives the new template to each placeholder on the screen.
+    ///         With no template, a placeholder is an empty line of text. Its width is
+    ///         the size of its font. A change of this property gives the new template
+    ///         to each placeholder on the screen.
     ///     </para>
     /// </remarks>
     public IDataTemplate? PlaceholderTemplate
@@ -293,6 +293,17 @@ public class VirtualizingItemsControl : ItemsControl
     internal IReadOnlyCollection<Control> KeptRowViews => this.rowViews;
 
     private IDataTemplate EffectivePlaceholderTemplate => this.PlaceholderTemplate ?? DefaultPlaceholderTemplate;
+
+    // An empty line of text. The panel makes containers until they fill its length. Thus, a placeholder
+    // with no size in the direction of the panel gets a container for each position. A line of text has
+    // the height of the font of the theme, and no width. The font size gives it a width.
+    private static TextBlock BuildDefaultPlaceholder()
+    {
+        TextBlock line = new();
+        line.Bind(property: MinWidthProperty, source: line.GetObservable(property: TextBlock.FontSizeProperty));
+
+        return line;
+    }
 
     // The template for a row in the presenter. It is the row template, or the template of the control
     // for the presenter, which gives the row template a view to use again. Only a row template that
