@@ -72,8 +72,8 @@ dotnet add package MorseCode.Controls.UI.Avalonia
 ```
 
 Avalonia controls for views that bind to view models on SodaFlow. Reference it from the project
-that holds your views. Up to 0.2.1 this package was `MorseCode.Avalonia.Controls`. Its id, its
-assembly, and its namespace changed in 0.3.0. It holds:
+that holds your views. The versions before 0.3.0 have the package id, the assembly name, and the
+namespace `MorseCode.Avalonia.Controls`. It holds:
 
 - `ComboBox`, a drop-in replacement for Avalonia's, which applies a new list and a new selected
   item together. Use it in its place. See [ComboBox](combo-box.md).
@@ -140,10 +140,9 @@ it is the next minor, because a 0.x package takes its breaking changes in the mi
 `MorseCode.Mvvm` 0.2.4, for example, depends on `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The
 one exception is `MorseCode.Mvvm` 0.1.0, which was released with `[0.1.0, 1.0.0)` before this rule.
 
-The dependency on Avalonia is a floor only, the version the package was built against. Before 0.3.0
-the dependencies on SodaFlow were a floor only too: `MorseCode.Mvvm` 0.2.4, for example, depends on
-`SodaFlow.Bindable.ObjectModel` 4.0.0 and later. With the ceiling, a SodaFlow major needs a new
-release of each package here that depends on it, even when nothing here changes.
+The dependency on Avalonia is a floor only, the version the package was built against. Because a
+dependency on a SodaFlow package has a ceiling, a SodaFlow major needs a new release of each package
+here that depends on it, even when nothing here changes.
 
 Until 1.0.0, the API of each package can change in a minor version. Read the release notes of a
 package before you update it.
