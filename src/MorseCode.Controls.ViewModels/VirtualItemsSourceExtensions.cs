@@ -20,6 +20,77 @@ public static class VirtualItemsSourceExtensions
 {
     /// <summary>
     ///     Makes the source of a collection. A <c>Slice</c> of the collection follows the range that the
+    ///     control wants rows for, and a <c>Map</c> after it builds a row for each key in the slice. This
+    ///     overload releases nothing when the map removes a row. For rows that hold resources, such as
+    ///     bindables, use the overload that takes <c>onEvicted</c>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The count of the control is the number of keys in the collection. The count, the rows,
+    ///         and their offset come from one cell, so that they always agree.
+    ///     </para>
+    ///     <para>
+    ///         <see cref="IVirtualItemsSource.ScrollRequest" /> is none at first. Each position on
+    ///         <paramref name="scrollRequests" /> makes it a request for that position, with the next
+    ///         number. A report of the control clears the request only if it is the request that is
+    ///         there now. Each value on <paramref name="clears" /> sets the request to none.
+    ///     </para>
+    ///     <para>
+    ///         The <c>Map</c> keeps a row for a key that left the slice until more than
+    ///         <paramref name="retainedBeyondTheView" /> keys have left. Then it removes the row of the
+    ///         oldest. When you dispose of the view model, the output disposes of the map.
+    ///     </para>
+    /// </remarks>
+    /// <typeparam name="TKey">The type of the keys of the collection.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <typeparam name="TRow">
+    ///     The type of the row for a key. It is a class so that the rows fit <see cref="VirtualRows" />
+    ///     without a copy.
+    /// </typeparam>
+    /// <param name="output">The output of the view model. The source uses its factory, and the output disposes of the map.</param>
+    /// <param name="collection">The collection to show.</param>
+    /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
+    /// <param name="scrollRequests">The positions to scroll to.</param>
+    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
+    /// <returns>
+    ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
+    ///     <c>VirtualizingItemsControl.Source</c> to it. The view model reads its rows from it.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="output" />, <paramref name="collection" />, <paramref name="project" />,
+    ///     or <paramref name="scrollRequests" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="retainedBeyondTheView" /> is negative.
+    /// </exception>
+    public static IVirtualItemsSource<TRow> CreateVirtualItemsSource<TKey, TIdentity, TState, TRow>(
+        this ViewModelBase.IOutput output,
+        ReactiveCollection<TKey, TIdentity, TState> collection,
+        Func<TKey, TRow> project,
+        Stream<int> scrollRequests,
+        Stream<Unit>? clears = null,
+        int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
+        where TKey : notnull
+        where TIdentity : notnull
+        where TRow : class
+    {
+        Argument.ThrowIfNull(argument: output, paramName: nameof(output));
+        Argument.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        Argument.ThrowIfNull(argument: project, paramName: nameof(project));
+        Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
+
+        return Create(
+            output: output,
+            collection: collection,
+            scrollRequests: scrollRequests,
+            clears: clears,
+            map: slice => slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView));
+    }
+
+    /// <summary>
+    ///     Makes the source of a collection. A <c>Slice</c> of the collection follows the range that the
     ///     control wants rows for, and a <c>Map</c> after it builds a row for each key in the slice.
     /// </summary>
     /// <remarks>
@@ -50,10 +121,81 @@ public static class VirtualItemsSourceExtensions
     /// <param name="output">The output of the view model. The source uses its factory, and the output releases the rows.</param>
     /// <param name="collection">The collection to show.</param>
     /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
+    /// <param name="onEvicted">Receives a row that the map removed. Release its resources here.</param>
     /// <param name="scrollRequests">The positions to scroll to.</param>
     /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
-    /// <param name="onEvicted">Receives a row that the map removed. Release its resources here.</param>
+    /// <returns>
+    ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
+    ///     <c>VirtualizingItemsControl.Source</c> to it. The view model reads its rows from it.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="output" />, <paramref name="collection" />, <paramref name="project" />,
+    ///     <paramref name="onEvicted" />, or <paramref name="scrollRequests" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="retainedBeyondTheView" /> is negative.
+    /// </exception>
+    public static IVirtualItemsSource<TRow> CreateVirtualItemsSource<TKey, TIdentity, TState, TRow>(
+        this ViewModelBase.IOutput output,
+        ReactiveCollection<TKey, TIdentity, TState> collection,
+        Func<TKey, TRow> project,
+        Action<TRow> onEvicted,
+        Stream<int> scrollRequests,
+        Stream<Unit>? clears = null,
+        int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
+        where TKey : notnull
+        where TIdentity : notnull
+        where TRow : class
+    {
+        Argument.ThrowIfNull(argument: output, paramName: nameof(output));
+        Argument.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        Argument.ThrowIfNull(argument: project, paramName: nameof(project));
+        Argument.ThrowIfNull(argument: onEvicted, paramName: nameof(onEvicted));
+        Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
+
+        return Create(
+            output: output,
+            collection: collection,
+            scrollRequests: scrollRequests,
+            clears: clears,
+            map: slice =>
+                slice.Map(project: project, onEvicted: onEvicted, retainedBeyondTheView: retainedBeyondTheView));
+    }
+
+    /// <summary>
+    ///     Makes the source of a collection, as
+    ///     <see cref="CreateVirtualItemsSource{TKey,TIdentity,TState,TRow}(ViewModelBase.IOutput,ReactiveCollection{TKey,TIdentity,TState},Func{TKey,TRow},Stream{int},Stream{Unit},int)" />
+    ///     does, with scroll requests by key and not by position. This overload releases nothing when the
+    ///     map removes a row. For rows that hold resources, such as bindables, use the overload that takes
+    ///     <c>onEvicted</c>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The source finds the position of a key in the collection in the transaction of the
+    ///         request, after the edits of that transaction. Thus, the view model does not keep
+    ///         positions, which move when the collection changes. A request can name a key that the
+    ///         same transaction adds. A key that the collection does not have after the transaction
+    ///         makes no request.
+    ///     </para>
+    ///     <para>
+    ///         This method has its own name. A collection with keys of type <c>int</c> would make an
+    ///         overload by position and an overload by key the same method.
+    ///     </para>
+    /// </remarks>
+    /// <typeparam name="TKey">The type of the keys of the collection.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <typeparam name="TRow">
+    ///     The type of the row for a key. It is a class so that the rows fit <see cref="VirtualRows" />
+    ///     without a copy.
+    /// </typeparam>
+    /// <param name="output">The output of the view model. The source uses its factory, and the output disposes of the map.</param>
+    /// <param name="collection">The collection to show.</param>
+    /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
+    /// <param name="scrollRequests">The keys to scroll to.</param>
+    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
     /// <returns>
     ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
     ///     <c>VirtualizingItemsControl.Source</c> to it. The view model reads its rows from it.
@@ -65,14 +207,13 @@ public static class VirtualItemsSourceExtensions
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="retainedBeyondTheView" /> is negative.
     /// </exception>
-    public static IVirtualItemsSource<TRow> CreateVirtualItemsSource<TKey, TIdentity, TState, TRow>(
+    public static IVirtualItemsSource<TRow> CreateVirtualItemsSourceByKey<TKey, TIdentity, TState, TRow>(
         this ViewModelBase.IOutput output,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TRow> project,
-        Stream<int> scrollRequests,
+        Stream<TKey> scrollRequests,
         Stream<Unit>? clears = null,
-        int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView,
-        Action<TRow>? onEvicted = null)
+        int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
         where TKey : notnull
         where TIdentity : notnull
         where TRow : class
@@ -82,71 +223,19 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: project, paramName: nameof(project));
         Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
 
-        // One transaction, so that the count, the slice, and the rows start from one instant.
         return Transaction.Run(
             f: () =>
-            {
-                StreamSink<ReportedRange> reports = Stream.CreateSink<ReportedRange>();
-                Cell<ReportedRange> range = reports.Hold(initialValue: ReportedRange.Empty);
-
-                // The offset and the limit are two views of the one cell. Thus, the slice always reads
-                // both values of the same report. The limit also has the positions that the control
-                // wants after the end of the list. Thus, a key that the collection gets at its end is in
-                // the slice already, and its row comes with the new count. A report that changes only
-                // the positions that show does not change the slice.
-                Cell<int> offset = range.Map(f: static reported => reported.Constructed.First).Calm();
-
-                Cell<int> limit =
-                    range.Map(f: static reported => reported.Constructed.Count + reported.Ahead).Calm();
-
-                ReactiveCollection<TKey, TIdentity, TState> slice =
-                    collection.Slice(offsetCell: offset, limitCell: limit);
-
-                // The output releases the rows with the view model. A caller cannot forget it. The map
-                // that takes onEvicted does not accept null. Thus, without onEvicted, use the map that
-                // has no such parameter.
-                MappedItems<TRow> mapped =
-                    output.AddDisposable(
-                        disposable: onEvicted is null
-                            ? slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView)
-                            : slice.Map(
-                                project: project,
-                                onEvicted: onEvicted,
-                                retainedBeyondTheView: retainedBeyondTheView));
-
-                // The count, the offset, and the rows are one value. Thus, they always agree, and the
-                // control applies them in one update.
-                Cell<VirtualRows> rows =
-                    offset.Lift(
-                        cell2: mapped.Items,
-                        cell3: collection.KeysCell,
-                        f: static (first, items, keys) =>
-                            new VirtualRows(TotalCount: keys.Count, Offset: first, Items: items));
-
-                // The place of the rows that show in the rows of the slice.
-                Cell<ItemRange> shown =
-                    range.Map(
-                        f: static reported =>
-                            reported.Visible with { First = reported.Visible.First - reported.Constructed.First });
-
-                return new VirtualItemsSource<TRow>(
-                    values: Build(
-                        bindableFactory: output.BindableFactory,
-                        rows: rows,
-                        reportedRanges: reports,
-                        scrollRequests: scrollRequests,
-                        clears: clears),
-                    constructedRows: mapped.Items,
-                    visibleRows: RowsAt(items: mapped.Items, place: shown),
-                    firstVisibilityAmount: range.Map(f: static reported => reported.FirstVisibilityAmount).Calm(),
-                    lastVisibilityAmount: range.Map(f: static reported => reported.LastVisibilityAmount).Calm(),
-                    reported: range);
-            });
+                Create(
+                    output: output,
+                    collection: collection,
+                    scrollRequests: PositionsOf(keys: scrollRequests, collection: collection),
+                    clears: clears,
+                    map: slice => slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView)));
     }
 
     /// <summary>
     ///     Makes the source of a collection, as
-    ///     <see cref="CreateVirtualItemsSource{TKey,TIdentity,TState,TRow}(ViewModelBase.IOutput,ReactiveCollection{TKey,TIdentity,TState},Func{TKey,TRow},Stream{int},Stream{Unit},int,Action{TRow})" />
+    ///     <see cref="CreateVirtualItemsSource{TKey,TIdentity,TState,TRow}(ViewModelBase.IOutput,ReactiveCollection{TKey,TIdentity,TState},Func{TKey,TRow},Action{TRow},Stream{int},Stream{Unit},int)" />
     ///     does, with scroll requests by key and not by position.
     /// </summary>
     /// <remarks>
@@ -172,17 +261,17 @@ public static class VirtualItemsSourceExtensions
     /// <param name="output">The output of the view model. The source uses its factory, and the output releases the rows.</param>
     /// <param name="collection">The collection to show.</param>
     /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
+    /// <param name="onEvicted">Receives a row that the map removed. Release its resources here.</param>
     /// <param name="scrollRequests">The keys to scroll to.</param>
     /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
-    /// <param name="onEvicted">Receives a row that the map removed. Release its resources here.</param>
     /// <returns>
     ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
     ///     <c>VirtualizingItemsControl.Source</c> to it. The view model reads its rows from it.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="output" />, <paramref name="collection" />, <paramref name="project" />,
-    ///     or <paramref name="scrollRequests" /> is null.
+    ///     <paramref name="onEvicted" />, or <paramref name="scrollRequests" /> is null.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="retainedBeyondTheView" /> is negative.
@@ -191,10 +280,10 @@ public static class VirtualItemsSourceExtensions
         this ViewModelBase.IOutput output,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TRow> project,
+        Action<TRow> onEvicted,
         Stream<TKey> scrollRequests,
         Stream<Unit>? clears = null,
-        int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView,
-        Action<TRow>? onEvicted = null)
+        int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
         where TKey : notnull
         where TIdentity : notnull
         where TRow : class
@@ -202,31 +291,21 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: output, paramName: nameof(output));
         Argument.ThrowIfNull(argument: collection, paramName: nameof(collection));
         Argument.ThrowIfNull(argument: project, paramName: nameof(project));
+        Argument.ThrowIfNull(argument: onEvicted, paramName: nameof(onEvicted));
         Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
 
         return Transaction.Run(
             f: () =>
-            {
-                // The position of the key in the keys after the edits of the transaction of the request.
-                // The source makes the rows from the same keys, thus the position and the rows agree.
-                // Snapshot gives the keys from before the edits. With those keys, a key that the
-                // transaction adds makes no request. Also, a removal before the key moves the request
-                // one position too far. The requests do not change the keys, thus SnapshotLatest closes
-                // no loop. A key that is not in the collection gives none, and the filter drops it.
-                Stream<int> positions =
-                    scrollRequests.SnapshotLatest(
-                            cell: collection.KeysCell,
-                            f: static (key, keys) => keys.IndexOf(key: key))
-                        .FilterSome();
-
-                return output.CreateVirtualItemsSource(
+                Create(
+                    output: output,
                     collection: collection,
-                    project: project,
-                    scrollRequests: positions,
+                    scrollRequests: PositionsOf(keys: scrollRequests, collection: collection),
                     clears: clears,
-                    retainedBeyondTheView: retainedBeyondTheView,
-                    onEvicted: onEvicted);
-            });
+                    map: slice =>
+                        slice.Map(
+                            project: project,
+                            onEvicted: onEvicted,
+                            retainedBeyondTheView: retainedBeyondTheView)));
     }
 
     /// <summary>
@@ -348,6 +427,81 @@ public static class VirtualItemsSourceExtensions
                     reported: range);
             });
     }
+
+    // The source of a collection. The overloads are different only in the map. SodaFlow.Collections has a
+    // map without onEvicted and a map that requires it, and each overload here calls one of the two.
+    private static VirtualItemsSource<TRow> Create<TKey, TIdentity, TState, TRow>(
+        ViewModelBase.IOutput output,
+        ReactiveCollection<TKey, TIdentity, TState> collection,
+        Stream<int> scrollRequests,
+        Stream<Unit>? clears,
+        Func<ReactiveCollection<TKey, TIdentity, TState>, MappedItems<TRow>> map)
+        where TKey : notnull
+        where TIdentity : notnull
+        where TRow : class =>
+        // One transaction, so that the count, the slice, and the rows start from one instant.
+        Transaction.Run(
+            f: () =>
+            {
+                StreamSink<ReportedRange> reports = Stream.CreateSink<ReportedRange>();
+                Cell<ReportedRange> range = reports.Hold(initialValue: ReportedRange.Empty);
+
+                // The offset and the limit are two views of the one cell. Thus, the slice always reads
+                // both values of the same report. The limit also has the positions that the control
+                // wants after the end of the list. Thus, a key that the collection gets at its end is in
+                // the slice already, and its row comes with the new count. A report that changes only
+                // the positions that show does not change the slice.
+                Cell<int> offset = range.Map(f: static reported => reported.Constructed.First).Calm();
+
+                Cell<int> limit =
+                    range.Map(f: static reported => reported.Constructed.Count + reported.Ahead).Calm();
+
+                ReactiveCollection<TKey, TIdentity, TState> slice =
+                    collection.Slice(offsetCell: offset, limitCell: limit);
+
+                // The output disposes of the map with the view model. A caller cannot forget it.
+                MappedItems<TRow> mapped = output.AddDisposable(disposable: map(arg: slice));
+
+                // The count, the offset, and the rows are one value. Thus, they always agree, and the
+                // control applies them in one update.
+                Cell<VirtualRows> rows =
+                    offset.Lift(
+                        cell2: mapped.Items,
+                        cell3: collection.KeysCell,
+                        f: static (first, items, keys) =>
+                            new VirtualRows(TotalCount: keys.Count, Offset: first, Items: items));
+
+                // The place of the rows that show in the rows of the slice.
+                Cell<ItemRange> shown =
+                    range.Map(
+                        f: static reported =>
+                            reported.Visible with { First = reported.Visible.First - reported.Constructed.First });
+
+                return new VirtualItemsSource<TRow>(
+                    values: Build(
+                        bindableFactory: output.BindableFactory,
+                        rows: rows,
+                        reportedRanges: reports,
+                        scrollRequests: scrollRequests,
+                        clears: clears),
+                    constructedRows: mapped.Items,
+                    visibleRows: RowsAt(items: mapped.Items, place: shown),
+                    firstVisibilityAmount: range.Map(f: static reported => reported.FirstVisibilityAmount).Calm(),
+                    lastVisibilityAmount: range.Map(f: static reported => reported.LastVisibilityAmount).Calm(),
+                    reported: range);
+            });
+
+    // The position of each key in the keys after the edits of the transaction of the request. The source
+    // makes the rows from the same keys, thus the position and the rows agree. Snapshot gives the keys from
+    // before the edits. With those keys, a key that the transaction adds makes no request. Also, a removal
+    // before the key moves the request one position too far. The requests do not change the keys, thus
+    // SnapshotLatest closes no loop. A key that is not in the collection gives none, and the filter drops it.
+    private static Stream<int> PositionsOf<TKey, TIdentity, TState>(
+        Stream<TKey> keys,
+        ReactiveCollection<TKey, TIdentity, TState> collection)
+        where TKey : notnull
+        where TIdentity : notnull =>
+        keys.SnapshotLatest(cell: collection.KeysCell, f: static (key, all) => all.IndexOf(key: key)).FilterSome();
 
     // The rows of a place in a list, where the two change. The control reports at each step of a scroll,
     // and most steps do not move the place. The first calm stops those steps. The list can change while

@@ -582,8 +582,8 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSource(
                         collection: Collection(total: 100),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: Stream.CreateSink<int>(),
-                        onEvicted: row => evicted.Add(item: row.Position)));
+                        onEvicted: row => evicted.Add(item: row.Position),
+                        scrollRequests: Stream.CreateSink<int>()));
 
         source.RangeReported.Execute(parameter: Reported(first: 10, count: 3));
 
@@ -593,6 +593,78 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         await Assert.That(evicted.OrderBy(keySelector: static position => position))
             .IsEquivalentTo(expected: [10, 11, 12], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task DisposingOfTheViewModelReleasesTheRowsThatTheSourceByKeyHolds()
+    {
+        List<int> evicted = [];
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSourceByKey(
+                        collection: Collection(total: 100),
+                        project: static key => new VirtualRow(Position: key),
+                        onEvicted: row => evicted.Add(item: row.Position),
+                        scrollRequests: Stream.CreateSink<int>()));
+
+        source.RangeReported.Execute(parameter: Reported(first: 10, count: 3));
+
+        await Assert.That(evicted).IsEmpty();
+
+        viewModel.Dispose();
+
+        await Assert.That(evicted.OrderBy(keySelector: static position => position))
+            .IsEquivalentTo(expected: [10, 11, 12], ordering: CollectionOrdering.Matching);
+    }
+
+    // The overloads without onEvicted give the map the retained count. The slice moves from the first
+    // three keys to three other keys and back. With three keys retained, the map keeps the first rows.
+    // With none, it removes them, and builds them again.
+    [Test]
+    [Arguments(false, 3, 1)]
+    [Arguments(false, 0, 2)]
+    [Arguments(true, 3, 1)]
+    [Arguments(true, 0, 2)]
+    public async Task AnOverloadWithoutOnEvictedGivesTheMapTheRetainedCount(
+        bool byKey,
+        int retainedBeyondTheView,
+        int buildsOfTheFirstKey)
+    {
+        List<int> built = [];
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    byKey
+                        ? output.CreateVirtualItemsSourceByKey(
+                            collection: Collection(total: 100),
+                            project: Project,
+                            scrollRequests: Stream.CreateSink<int>(),
+                            retainedBeyondTheView: retainedBeyondTheView)
+                        : output.CreateVirtualItemsSource(
+                            collection: Collection(total: 100),
+                            project: Project,
+                            scrollRequests: Stream.CreateSink<int>(),
+                            retainedBeyondTheView: retainedBeyondTheView));
+
+        source.RangeReported.Execute(parameter: Reported(first: 0, count: 3));
+        source.RangeReported.Execute(parameter: Reported(first: 10, count: 3));
+        source.RangeReported.Execute(parameter: Reported(first: 0, count: 3));
+
+        await Assert.That(built.Count(predicate: static key => key == 0)).IsEqualTo(expected: buildsOfTheFirstKey);
+
+        viewModel.Dispose();
+
+        return;
+
+        VirtualRow Project(int key)
+        {
+            built.Add(item: key);
+
+            return new VirtualRow(Position: key);
+        }
     }
 
     // The control wants rows for positions after the end of the list. The slice has those positions,
@@ -876,6 +948,87 @@ public sealed class VirtualItemsSourceExtensionsTests
                 expected:
                 [
                     "output", "collection", "project", "scrollRequests", "rows", "reportedRanges", "output", "rows"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ANullArgumentOfAnOverloadWithOnEvictedIsRefusedAndNamed()
+    {
+        StreamSink<int> requests = Stream.CreateSink<int>();
+        ReactiveCollection<int, int, int> collection = Collection(total: 1);
+
+        // ReSharper disable NullableWarningSuppressionIsUsed - The null is the input under test.
+        Func<int, VirtualRow> noProject = null!;
+        Action<VirtualRow> noOnEvicted = null!;
+        ReactiveCollection<int, int, int> noCollection = null!;
+        Stream<int> noRequests = null!;
+        ViewModelBase.IOutput noOutput = null!;
+
+        // ReSharper restore NullableWarningSuppressionIsUsed
+
+        Exception[] refused =
+        [
+            Catch(
+                action: () => noOutput.CreateVirtualItemsSource(
+                    collection: collection,
+                    project: static key => new VirtualRow(Position: key),
+                    onEvicted: static _ => { },
+                    scrollRequests: requests)),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
+                collection: noCollection,
+                project: static key => new VirtualRow(Position: key),
+                onEvicted: static _ => { },
+                scrollRequests: requests))),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
+                collection: collection,
+                project: noProject,
+                onEvicted: static _ => { },
+                scrollRequests: requests))),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
+                collection: collection,
+                project: static key => new VirtualRow(Position: key),
+                onEvicted: noOnEvicted,
+                scrollRequests: requests))),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
+                collection: collection,
+                project: static key => new VirtualRow(Position: key),
+                onEvicted: static _ => { },
+                scrollRequests: noRequests))),
+            Catch(
+                action: () => noOutput.CreateVirtualItemsSourceByKey(
+                    collection: collection,
+                    project: static key => new VirtualRow(Position: key),
+                    onEvicted: static _ => { },
+                    scrollRequests: requests)),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
+                collection: noCollection,
+                project: static key => new VirtualRow(Position: key),
+                onEvicted: static _ => { },
+                scrollRequests: requests))),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
+                collection: collection,
+                project: noProject,
+                onEvicted: static _ => { },
+                scrollRequests: requests))),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
+                collection: collection,
+                project: static key => new VirtualRow(Position: key),
+                onEvicted: noOnEvicted,
+                scrollRequests: requests))),
+            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
+                collection: collection,
+                project: static key => new VirtualRow(Position: key),
+                onEvicted: static _ => { },
+                scrollRequests: noRequests)))
+        ];
+
+        await Assert.That(refused.Select(selector: static exception => (exception as ArgumentNullException)?.ParamName ?? string.Empty))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "output", "collection", "project", "onEvicted", "scrollRequests",
+                    "output", "collection", "project", "onEvicted", "scrollRequests"
                 ],
                 ordering: CollectionOrdering.Matching);
     }

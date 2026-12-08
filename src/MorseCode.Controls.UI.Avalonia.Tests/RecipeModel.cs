@@ -73,9 +73,9 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
 
                                 return new VirtualRow(Position: key);
                             },
+                            onEvicted: row => this.Evicted.Add(item: row.Position),
                             scrollRequests: requests,
-                            retainedBeyondTheView: retainedBeyondTheView,
-                            onEvicted: row => this.Evicted.Add(item: row.Position));
+                            retainedBeyondTheView: retainedBeyondTheView);
 
                     IBindableAction<int> scrollTo =
                         output.BindableFactory.CreateBindableAction(firingsStreamSink: requests);
