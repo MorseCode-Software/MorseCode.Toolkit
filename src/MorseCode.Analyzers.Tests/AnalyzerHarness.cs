@@ -21,7 +21,7 @@ internal static class AnalyzerHarness
     /// </summary>
     /// <remarks>
     ///     Each compilation uses this one set. A reference keeps the metadata that it reads from its file.
-    ///     Thus, a new set for each compilation reads each assembly again, and each test that runs at the
+    ///     Thus, a new set for each compilation reads each assembly again. Then each test that runs at the
     ///     same time keeps a copy of all of them.
     /// </remarks>
     public static ImmutableArray<MetadataReference> Platform { get; } =
