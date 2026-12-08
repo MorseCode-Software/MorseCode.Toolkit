@@ -10,8 +10,9 @@ using Microsoft.CodeAnalysis.Operations;
 namespace MorseCode.StagedConstruction.Analyzers;
 
 /// <summary>
-///     One continuation: a lambda that becomes a <c>StageContinuation</c> and whose
-///     second parameter is a handle.
+///     One continuation: a function that becomes a <c>StageContinuation</c> and
+///     whose second parameter is a handle. The function is a lambda, a local
+///     function, or a method.
 /// </summary>
 internal sealed class Continuation
 {
@@ -25,14 +26,16 @@ internal sealed class Continuation
     private readonly Dictionary<IOperation, bool> handleReads = [];
 
     private Continuation(
-        IAnonymousFunctionOperation lambda,
+        IOperation function,
+        IMethodSymbol symbol,
         IParameterSymbol handle,
         KnownSymbols symbols,
-        ImmutableArray<IOperation> operations,
         Func<ControlFlowGraph> graph,
         CancellationToken cancellationToken)
     {
-        this.Lambda = lambda;
+        ImmutableArray<IOperation> operations = function.Descendants().ToImmutableArray();
+
+        this.Function = function;
         this.Handle = handle;
         this.Symbols = symbols;
         this.Operations = operations;
@@ -40,13 +43,18 @@ internal sealed class Continuation
         this.cancellationToken = cancellationToken;
 
         this.values = new Lazy<LocalValues>(
-            valueFactory: () => new LocalValues(lambda: lambda, operations: operations, rootGraph: graph));
+            valueFactory: () => new LocalValues(
+                continuation: symbol,
+                syntax: function.Syntax,
+                operations: operations,
+                rootGraph: graph));
     }
 
     /// <summary>
-    ///     Gets the lambda.
+    ///     Gets the function: the lambda, the local function, or the body of the
+    ///     method.
     /// </summary>
-    public IAnonymousFunctionOperation Lambda { get; }
+    public IOperation Function { get; }
 
     /// <summary>
     ///     Gets the parameter that receives the handle.
@@ -59,7 +67,7 @@ internal sealed class Continuation
     public KnownSymbols Symbols { get; }
 
     /// <summary>
-    ///     Gets each operation in the body of the lambda, at each depth.
+    ///     Gets each operation in the body of the function, at each depth.
     /// </summary>
     public ImmutableArray<IOperation> Operations { get; }
 
@@ -94,10 +102,10 @@ internal sealed class Continuation
         }
 
         return new Continuation(
-            lambda: lambda,
+            function: lambda,
+            symbol: lambda.Symbol,
             handle: lambda.Symbol.Parameters[1],
             symbols: symbols,
-            operations: lambda.Body.Descendants().ToImmutableArray(),
             graph: graph,
             cancellationToken: cancellationToken);
     }

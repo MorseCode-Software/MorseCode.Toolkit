@@ -62,7 +62,7 @@ internal static class OperationTree
         Unwrap(operation: first) is { } operation && ReferenceEquals(objA: operation, objB: Unwrap(operation: second));
 
     /// <summary>
-    ///     Gives the lambda or the local function that holds
+    ///     Gives the lambda, the local function, or the body of a method that holds
     ///     <paramref name="operation" />.
     /// </summary>
     /// <param name="operation">The operation.</param>
@@ -71,7 +71,10 @@ internal static class OperationTree
     {
         IOperation? parent = operation.Parent;
 
-        while (parent is not null and not IAnonymousFunctionOperation and not ILocalFunctionOperation)
+        while (parent is not null
+               and not IAnonymousFunctionOperation
+               and not ILocalFunctionOperation
+               and not IMethodBodyOperation)
         {
             parent = parent.Parent;
         }
@@ -126,10 +129,10 @@ internal static class OperationTree
     ///     Gives true if the function returns a value on at least one path. A
     ///     function that only throws returns none.
     /// </summary>
-    /// <param name="function">The lambda.</param>
+    /// <param name="function">The lambda, the local function, or the body of a method.</param>
     /// <returns>True if a return has a value that is not a throw.</returns>
-    public static bool ReturnsValue(IAnonymousFunctionOperation function) =>
-        function.Body.Descendants()
+    public static bool ReturnsValue(IOperation function) =>
+        function.Descendants()
             .OfType<IReturnOperation>()
             .Where(predicate: result => ReferenceEquals(objA: Owner(operation: result), objB: function))
             .SelectMany(selector: static result => Leaves(value: result.ReturnedValue))

@@ -101,7 +101,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                     predicate: reference =>
                         SymbolEqualityComparer.Default.Equals(x: reference.Parameter, y: continuation.Handle));
 
-        if (isUsed || !OperationTree.ReturnsValue(function: continuation.Lambda))
+        if (isUsed || !OperationTree.ReturnsValue(function: continuation.Function))
         {
             return [];
         }
@@ -110,7 +110,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         [
             Diagnostic.Create(
                 descriptor: ContinuationRules.HandleNotUsed,
-                location: continuation.Handle.Locations.FirstOrDefault() ?? continuation.Lambda.Syntax.GetLocation(),
+                location: continuation.Handle.Locations.FirstOrDefault() ?? continuation.Function.Syntax.GetLocation(),
                 messageArgs: [continuation.Handle.Name])
         ];
     }
@@ -142,8 +142,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     // the set either, because the analyzer examines it with its own handle.
     private static HashSet<IOperation> ResultFunctions(Continuation continuation, CancellationToken cancellationToken)
     {
-        HashSet<IOperation> functions = [continuation.Lambda];
-        Stack<IOperation> toRead = new(collection: [continuation.Lambda]);
+        HashSet<IOperation> functions = [continuation.Function];
+        Stack<IOperation> toRead = new(collection: [continuation.Function]);
 
         while (toRead.Count > 0)
         {
@@ -504,7 +504,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     // the subsequent step. That is how a base with a base of its own makes a stage.
     private static bool IsInStageBody(Continuation continuation, IOperation operation) =>
         OperationTree.Owner(operation: operation) is IAnonymousFunctionOperation function
-        && !ReferenceEquals(objA: function, objB: continuation.Lambda)
+        && !ReferenceEquals(objA: function, objB: continuation.Function)
         && Receiver(function: function) is (var method, _)
         && continuation.Symbols.IsStageFrom(method: method);
 
@@ -516,7 +516,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     private static string? Captor(Continuation continuation, IOperation place, HashSet<IMethodSymbol> examined)
     {
         for (IOperation? function = OperationTree.Owner(operation: place);
-             function is not null && !ReferenceEquals(objA: function, objB: continuation.Lambda);
+             function is not null && !ReferenceEquals(objA: function, objB: continuation.Function);
              function = OperationTree.Owner(operation: function))
         {
             // A local function runs where the code uses it, and not where the code declares it. A call in
