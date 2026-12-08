@@ -39,6 +39,13 @@ and without it.
 Moved: the helper CreateScrollRequest of MorseCode.Mvvm 0.2.4 is now inside this package and is
 not public. CreateVirtualItemsSource uses it to make the request and the report.
 
+A control that reads an IVirtualItemsSource runs ScrollHandled when the row of the requested
+position is on screen, one time for each request. A position with no row shows a placeholder, and
+the rows that arrive can have another size, so the control scrolls again after the row is there.
+The remarks of IVirtualItemsSource.ScrollRequest say this. A view model sees its request stay until
+then. A scroll by the user ends the wait, and the control then does not report the request, which
+stays until the view model clears it or makes a new one.
+
 New: the overloads of CreateVirtualItemsSource for a collection return an IVirtualItemsSource of
 the row type. It is an IVirtualItemsSource, so the view binds to it as before, and it gives the view
 model these cells. VisibleRows is the rows on screen, and it changes only when a different row

@@ -32,6 +32,14 @@ namespace MorseCode.Analyzers.CodeFixes;
 ///         <c>ref</c>, <c>out</c>, or <c>ref readonly</c> parameter has a different
 ///         meaning, and the fix does not change it.
 ///     </para>
+///     <para>
+///         <c>in</c> changes the signature of the constructor. A caller in a
+///         different assembly that is not built again then does not find the
+///         constructor when the code runs. Where a different assembly can call the
+///         constructor, the title of the fix says that it changes the public
+///         signature. The fix then has a different equivalence key. Thus, a fix of
+///         all reports with the first key never changes such a signature.
+///     </para>
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(PrimaryConstructorParameterCodeFixProvider))]
 [Shared]
@@ -43,6 +51,8 @@ public sealed class PrimaryConstructorParameterCodeFixProvider : CodeFixProvider
     private const string RuleId = "MC0003";
 
     private const string EquivalenceKey = "MC0003";
+
+    private const string ChangesPublicSignatureKey = "MC0003.ChangesPublicSignature";
 
     // The name of the property of a report that holds the modifiers to write: in, or scoped in on a parameter
     // of a ref struct. MorseCode.Analyzers writes it by this name.
@@ -61,7 +71,11 @@ public sealed class PrimaryConstructorParameterCodeFixProvider : CodeFixProvider
             await context.Document.GetSyntaxRootAsync(cancellationToken: context.CancellationToken)
                 .ConfigureAwait(continueOnCapturedContext: false);
 
-        if (root is null)
+        SemanticModel? model =
+            await context.Document.GetSemanticModelAsync(cancellationToken: context.CancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        if (root is null || model is null)
         {
             return;
         }
@@ -92,21 +106,28 @@ public sealed class PrimaryConstructorParameterCodeFixProvider : CodeFixProvider
 
             Document document = context.Document;
 
+            bool changesPublicSignature =
+                IsVisibleOutside(model: model, parameter: parameter, cancellationToken: context.CancellationToken);
+
             context.RegisterCodeFix(
                 action: CodeAction.Create(
-                    title: $"Make the parameter {modifiers}",
+                    title: changesPublicSignature
+                        ? $"Make the parameter {modifiers}, which changes the public signature of the constructor"
+                        : $"Make the parameter {modifiers}",
                     createChangedDocument: _ =>
                         Task.FromResult(
                             result: document.WithSyntaxRoot(
                                 root: root.ReplaceNode(oldNode: parameter, newNode: withIn))),
-                    equivalenceKey: EquivalenceKey),
+                    equivalenceKey: changesPublicSignature ? ChangesPublicSignatureKey : EquivalenceKey),
                 diagnostic: diagnostic);
         }
     }
 
-    // A fix of all reports in a document. The fix checks each parameter alone against the source as it is, and
-    // each parameter that compiles gets in. The in of one parameter does not change if a different one can have
-    // it.
+    // A fix of all reports in a document. The key of the fix that the person chose sets the reports that it
+    // takes. The key for a public signature takes only the constructors that a different assembly can call, and
+    // the other key takes only the other constructors. The fix checks each parameter alone against the source as
+    // it is, and each parameter that compiles gets in. The in of one parameter does not change if a different
+    // one can have it.
     private static async Task<Document?> FixAllAsync(
         FixAllContext context,
         Document document,
@@ -116,17 +137,25 @@ public sealed class PrimaryConstructorParameterCodeFixProvider : CodeFixProvider
             await document.GetSyntaxRootAsync(cancellationToken: context.CancellationToken)
                 .ConfigureAwait(continueOnCapturedContext: false);
 
-        if (root is null)
+        SemanticModel? model =
+            await document.GetSemanticModelAsync(cancellationToken: context.CancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        if (root is null || model is null)
         {
             return null;
         }
+
+        bool onlyPublicSignatures = context.CodeActionEquivalenceKey == ChangesPublicSignatureKey;
 
         Dictionary<ParameterSyntax, ParameterSyntax> changes = [];
 
         foreach (Diagnostic diagnostic in diagnostics)
         {
             if (Find(root: root, diagnostic: diagnostic) is not { Type: { } type } parameter
-                || !diagnostic.Properties.TryGetValue(key: InProperty, value: out string? modifiers))
+                || !diagnostic.Properties.TryGetValue(key: InProperty, value: out string? modifiers)
+                || IsVisibleOutside(model: model, parameter: parameter, cancellationToken: context.CancellationToken)
+                != onlyPublicSignatures)
             {
                 continue;
             }
@@ -155,6 +184,31 @@ public sealed class PrimaryConstructorParameterCodeFixProvider : CodeFixProvider
     // The report is on the identifier of the parameter.
     private static ParameterSyntax? Find(SyntaxNode root, Diagnostic diagnostic) =>
         root.FindToken(position: diagnostic.Location.SourceSpan.Start).Parent as ParameterSyntax;
+
+    // True when code in a different assembly can call the constructor of the parameter. Then the constructor and
+    // each type that contains it are public or protected. In changes the signature of the constructor, thus a
+    // caller there that is not built again fails when the code runs. A constructor that has no symbol counts
+    // too. Thus, the fix with the first key does not change a signature that this check cannot read.
+    private static bool IsVisibleOutside(
+        SemanticModel model,
+        ParameterSyntax parameter,
+        CancellationToken cancellationToken)
+    {
+        for (ISymbol? symbol =
+                 model.GetDeclaredSymbol(declarationSyntax: parameter, cancellationToken: cancellationToken)
+                     ?.ContainingSymbol;
+             symbol is IMethodSymbol or INamedTypeSymbol;
+             symbol = symbol.ContainingSymbol)
+        {
+            if (symbol.DeclaredAccessibility
+                is not (Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // The parameter with the modifiers of the report: in, or scoped in on a parameter of a ref struct. The rule
     // reports only a parameter with no modifier, and it gives only these two values. Thus, the fix has no branch

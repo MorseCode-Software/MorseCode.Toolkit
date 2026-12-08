@@ -171,9 +171,9 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         return isPermutation ? new Target(list: node, order: order) : null;
     }
 
-    // Null when the fix cannot move the arguments. That occurs when a different argument names a variable that
-    // one argument declares, because a new order can put the use before the declaration. Otherwise, true when the
-    // new order keeps the evaluation of the arguments.
+    // Null when the fix cannot move the arguments. That occurs when one argument declares or writes a variable
+    // that a different argument names. A new order can then put the use before the declaration or the write.
+    // Otherwise, true when the new order keeps the evaluation of the arguments.
     private static bool? CanMove(SemanticModel model, SyntaxNode list)
     {
         // The constructor arguments of an attribute are constants, typeof, and arrays of them, thus their
@@ -184,7 +184,8 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         }
 
         if (arguments.Arguments.Any(
-                predicate: argument => DeclaresANameOfAnother(argument: argument, arguments: arguments.Arguments)))
+                predicate: argument =>
+                    SetsANameOfAnother(model: model, argument: argument, arguments: arguments.Arguments)))
         {
             return null;
         }
@@ -202,22 +203,81 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                || (effects == 1 && evaluations.All(predicate: static evaluation => evaluation != Evaluation.Read));
     }
 
-    // True when the argument declares a variable, and a different argument of the list has its name.
-    private static bool DeclaresANameOfAnother(SyntaxNode argument, SeparatedSyntaxList<ArgumentSyntax> arguments)
+    // True when the argument declares or writes a variable, and a different argument of the list has its name.
+    private static bool SetsANameOfAnother(
+        SemanticModel model,
+        SyntaxNode argument,
+        SeparatedSyntaxList<ArgumentSyntax> arguments)
     {
-        HashSet<string> declared =
+        HashSet<string> set =
         [
-            .. argument.DescendantNodes()
-                .OfType<SingleVariableDesignationSyntax>()
-                .Select(selector: static designation => designation.Identifier.ValueText)
+            .. argument.DescendantNodesAndSelf()
+                .SelectMany(selector: node => NamesThatItSets(model: model, node: node))
         ];
 
-        return declared.Count > 0
+        return set.Count > 0
                && arguments
                    .Where(predicate: other => other != argument)
                    .SelectMany(selector: static other => other.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                   .Any(predicate: name => declared.Contains(item: name.Identifier.ValueText));
+                   .Any(predicate: name => set.Contains(item: name.Identifier.ValueText));
     }
+
+    // The names of the variables that a node declares or writes. A write is an assignment, a compound
+    // assignment, an increment, a decrement, or an argument with out or ref. The check compares only names.
+    // Thus, each name alone counts, also the name of a field. A member of an object does not count.
+    private static IEnumerable<string> NamesThatItSets(SemanticModel model, SyntaxNode node) =>
+        node switch
+        {
+            SingleVariableDesignationSyntax designation => [designation.Identifier.ValueText],
+            AssignmentExpressionSyntax assignment => NamesIn(model: model, target: assignment.Left),
+            PrefixUnaryExpressionSyntax prefix
+                when prefix.IsKind(kind: SyntaxKind.PreIncrementExpression)
+                     || prefix.IsKind(kind: SyntaxKind.PreDecrementExpression) =>
+                NamesIn(model: model, target: prefix.Operand),
+            PostfixUnaryExpressionSyntax postfix
+                when postfix.IsKind(kind: SyntaxKind.PostIncrementExpression)
+                     || postfix.IsKind(kind: SyntaxKind.PostDecrementExpression) =>
+                NamesIn(model: model, target: postfix.Operand),
+            ArgumentSyntax passed
+                when passed.RefKindKeyword.IsKind(kind: SyntaxKind.OutKeyword)
+                     || passed.RefKindKeyword.IsKind(kind: SyntaxKind.RefKeyword) =>
+                NamesIn(model: model, target: passed.Expression),
+            _ => []
+        };
+
+    // The names in the target of a write: a name alone, also in parentheses, and each such name of a tuple. A
+    // field of a struct local or a struct parameter gives the name of that variable.
+    private static IEnumerable<string> NamesIn(SemanticModel model, ExpressionSyntax target) =>
+        target switch
+        {
+            IdentifierNameSyntax name => [name.Identifier.ValueText],
+            ParenthesizedExpressionSyntax parenthesized => NamesIn(model: model, target: parenthesized.Expression),
+            TupleExpressionSyntax tuple =>
+                tuple.Arguments.SelectMany(selector: element => NamesIn(model: model, target: element.Expression)),
+            MemberAccessExpressionSyntax access when access.IsKind(kind: SyntaxKind.SimpleMemberAccessExpression) =>
+                VariableOfFields(model: model, receiver: access.Expression),
+            _ => []
+        };
+
+    // The compiler tracks the value of each field of a struct variable, also through a field of a struct in it.
+    // Thus, a write to such a field can be the first write to the variable. The new order can then put a read of
+    // the variable before it (CS0170). A field of an object is not part of the variable, thus the walk stops at
+    // a reference type.
+    private static IEnumerable<string> VariableOfFields(SemanticModel model, ExpressionSyntax receiver) =>
+        receiver switch
+        {
+            ParenthesizedExpressionSyntax parenthesized =>
+                VariableOfFields(model: model, receiver: parenthesized.Expression),
+            IdentifierNameSyntax name
+                when model.GetSymbolInfo(expression: name).Symbol
+                    is ILocalSymbol { Type.IsValueType: true } or IParameterSymbol { Type.IsValueType: true } =>
+                [name.Identifier.ValueText],
+            MemberAccessExpressionSyntax access
+                when access.IsKind(kind: SyntaxKind.SimpleMemberAccessExpression)
+                     && model.GetSymbolInfo(expression: access).Symbol is IFieldSymbol { Type.IsValueType: true } =>
+                VariableOfFields(model: model, receiver: access.Expression),
+            _ => []
+        };
 
     private static Evaluation EvaluationOf(SemanticModel model, ArgumentSyntax argument)
     {
@@ -332,6 +392,8 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     // lines above it, the comments after it, and the comment after its comma. Each position keeps its
     // whitespace and its line breaks. An order shorter than the list covers the constructor arguments of an
     // attribute, which come before the assignments of its properties. Those assignments stay where they are.
+    // The new position of an argument can have a comma. There, a comment to the end of a line directly after
+    // the argument contains the comma. Thus, that comment goes after the comma.
     // KeepsComments is false when a comment to the end of a line has no line break after it at its new position.
     private static (SeparatedSyntaxList<TArgument> Arguments, bool KeepsComments) Rearrange<TArgument>(
         SeparatedSyntaxList<TArgument> arguments,
@@ -378,10 +440,20 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
 
             if (position < commas.Length)
             {
-                trailing = movedAfter.AddRange(trivia: hereLineBreak);
+                // Two comments to the end of a line become one comment on the same line. Thus, the comment
+                // stays when the comma of the argument has such a comment after it.
+                SyntaxTriviaList lineComment =
+                    hereLineBreak.Count == 0 && EndsEachLineComment(trivia: movedCommaComment)
+                        ? LineCommentAtEnd(trivia: movedAfter)
+                        : SyntaxFactory.TriviaList();
+
+                trailing =
+                    SyntaxFactory.TriviaList(trivias: movedAfter.Take(count: movedAfter.Count - lineComment.Count))
+                        .AddRange(trivia: hereLineBreak);
 
                 SyntaxTriviaList commaTrailing =
-                    movedCommaComment.AddRange(trivia: LayoutAfterComma(trivia: commas[position].TrailingTrivia));
+                    movedCommaComment.AddRange(trivia: lineComment)
+                        .AddRange(trivia: LayoutAfterComma(trivia: commas[position].TrailingTrivia));
 
                 separators.Add(item: commas[position].WithTrailingTrivia(trivia: commaTrailing));
                 keepsComments &= EndsEachLineComment(trivia: commaTrailing);
@@ -416,6 +488,17 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     private static SyntaxTriviaList FromLineBreak(SyntaxTriviaList trivia) =>
         SyntaxFactory.TriviaList(
             trivias: trivia.SkipWhile(predicate: static item => !item.IsKind(kind: SyntaxKind.EndOfLineTrivia)));
+
+    // The comment to the end of the line that ends the trivia, with the whitespace before it, or nothing.
+    private static SyntaxTriviaList LineCommentAtEnd(SyntaxTriviaList trivia) =>
+        trivia.Count > 0 && trivia[index: trivia.Count - 1].IsKind(kind: SyntaxKind.SingleLineCommentTrivia)
+            ? SyntaxFactory.TriviaList(
+                trivias: trivia.Reverse()
+                    .Skip(count: 1)
+                    .TakeWhile(predicate: static item => item.IsKind(kind: SyntaxKind.WhitespaceTrivia))
+                    .Reverse()
+                    .Append(element: trivia[index: trivia.Count - 1]))
+            : SyntaxFactory.TriviaList();
 
     // The comment on the line of a comma, after the comma, without the whitespace after it.
     private static SyntaxTriviaList CommentAfterComma(SyntaxTriviaList trivia)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -27,7 +28,7 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     <para>
 ///         Set <see cref="Source" /> to the one object that the view model gives. The control has a
 ///         position for each item that the source counts. Thus, the scroll bar, the size of the
-///         scroll area, and <see cref="ItemsControl.ScrollIntoView(int)" /> work as on any items
+///         scroll area, and <see cref="ScrollIntoView(int)" /> work as on any items
 ///         control. Avalonia makes containers for the positions that show. The control reports
 ///         those positions to the source, and with them a larger range that it wants rows for. A
 ///         position that the rows of the source do not cover shows
@@ -46,8 +47,10 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     </para>
 ///     <para>
 ///         To scroll, the view model makes a request in the source. The control scrolls there when
-///         it can, and then reports the request back. Thus, a request made before the control is
-///         bound or laid out is not lost.
+///         it can. It reports the request back when the row of the position is on the screen. Thus,
+///         a request made before the control is bound or laid out is not lost. A scroll of the user,
+///         or a call of <see cref="ScrollIntoView(int)" />, ends the wait of a request. The control
+///         does not report that request.
 ///     </para>
 ///     <para>
 ///         Do not set <see cref="ItemsControl.ItemsSource" />. The control sets it. A
@@ -110,14 +113,17 @@ public class VirtualizingItemsControl : ItemsControl
     // The fewest positions on each side of the positions that show, for which the control wants rows.
     private const int SmallestBuffer = 10;
 
+    // A list that is nearer to the end of its scroll area than this is at the end. The offset and the
+    // length of the area are sums of heights, thus they have small errors.
+    private const double EndTolerance = 1;
+
     private static readonly FuncTemplate<Panel?> DefaultPanel =
         new(func: static () => new VirtualizingStackPanel());
 
-    // The placeholder when the app gives no template: an empty line of text. A placeholder must have a
-    // height, else the panel makes a container for each position. A line of text has the height of the
-    // font of the theme. Without this template, Avalonia shows the name of the placeholder type.
+    // The placeholder when the app gives no template. Without this template, Avalonia shows the name of
+    // the placeholder type.
     private static readonly FuncDataTemplate<RowPlaceholder> DefaultPlaceholderTemplate =
-        new(build: static (_, _) => new TextBlock(), supportsRecycling: true);
+        new(build: static (_, _) => BuildDefaultPlaceholder(), supportsRecycling: true);
 
     private readonly VirtualItemList items = new();
 
@@ -139,10 +145,35 @@ public class VirtualizingItemsControl : ItemsControl
     // True from a request to scroll until the dispatcher runs it.
     private bool isScrollPending;
 
-    // True from the moment that the control handled the request that it holds until the request or the
-    // source changes. The view model clears the request after it receives the report, and that can take a
-    // moment.
-    private bool isRequestHandled;
+    // True from the moment that the control is done with the request that it holds until the request or
+    // the source changes. The control is done when it handled the request, and when a newer scroll ended
+    // the wait of the request. The view model clears the request after it receives the report, and that
+    // can take a moment.
+    private bool isRequestDone;
+
+    // The position of the last call of ScrollIntoView that found a placeholder there. The control
+    // scrolls to it again when its row comes, as it does for a request, and has nothing to report.
+    private Maybe<int> positionToShow = Maybe<int>.None;
+
+    // True from rows that came to the screen while the list was at its end until the next scroll.
+    private bool isEndPinned;
+
+    // True when the last scroll of the user put the list at its end. Avalonia also moves the offset, for
+    // example to the end of a scroll area that becomes shorter. Such a move does not count.
+    private bool isLeftAtTheEnd;
+
+    // The scroll viewer that the control watches for a scroll of the user.
+    private ScrollViewer? scroller;
+
+    // The extent and the viewport of that scroll viewer at the last layout.
+    private Size extentAtLayout;
+    private Size viewportAtLayout;
+
+    // True from a change of a container until the next layout. That layout can move the offset.
+    private bool areContainersChanging;
+
+    // True while the control scrolls.
+    private bool isOwnScroll;
 
     // The source that the control reads and reports to.
     private IVirtualItemsSource? source;
@@ -181,13 +212,14 @@ public class VirtualizingItemsControl : ItemsControl
     {
         this.bufferFor = bufferFor;
         this.ItemsSource = this.items;
-        this.ContainerPrepared += (_, _) => this.RequestReport();
-        this.ContainerClearing += (_, _) => this.RequestReport();
+        this.ContainerPrepared += (_, _) => this.OnContainerChange();
+        this.ContainerClearing += (_, _) => this.OnContainerChange();
 
         // The amount of a row that shows changes with each scroll and with each change of a size, and no
         // container changes then. A layout is the one event that each of those has.
         this.LayoutUpdated += (_, _) =>
         {
+            this.WatchScroller();
             this.RequestReport();
             this.RequestWaitingScroll();
         };
@@ -203,6 +235,10 @@ public class VirtualizingItemsControl : ItemsControl
     ///         reports the range that shows and the request that it scrolled for. Make the source with
     ///         <c>CreateVirtualItemsSource</c>. A change of this property detaches the control from the
     ///         old source and attaches it to the new one.
+    ///     </para>
+    ///     <para>
+    ///         A source serves one control at a time. Thus, give each control a source of its own,
+    ///         also when two controls show the same list.
     ///     </para>
     ///     <para>
     ///         The control follows the source only while it is in a visual tree. A control that left the
@@ -263,8 +299,9 @@ public class VirtualizingItemsControl : ItemsControl
     ///         has no data. Give the template the height of a row.
     ///     </para>
     ///     <para>
-    ///         With no template, a placeholder is an empty line of text. A change of
-    ///         this property gives the new template to each placeholder on the screen.
+    ///         With no template, a placeholder is an empty line of text. Its width is
+    ///         the size of its font. A change of this property gives the new template
+    ///         to each placeholder on the screen.
     ///     </para>
     /// </remarks>
     public IDataTemplate? PlaceholderTemplate
@@ -273,8 +310,42 @@ public class VirtualizingItemsControl : ItemsControl
         set => this.SetValue(property: PlaceholderTemplateProperty, value: value);
     }
 
-    // The request of the view model to show a position. The control scrolls to the position and then
-    // reports the request to the source. It scrolls once for each value of this property. A request
+    /// <summary>
+    ///     Scrolls the list so that the position shows, and scrolls again when the row of
+    ///     the position comes.
+    /// </summary>
+    /// <param name="index">The position.</param>
+    /// <remarks>
+    ///     <para>
+    ///         This method hides <see cref="ItemsControl.ScrollIntoView(int)" />, which
+    ///         Avalonia does not let a control override. That method scrolls one time. If
+    ///         the position has a placeholder then, the rows that come can be higher, and
+    ///         they push the position off the screen. Thus, call this method on a
+    ///         variable of the type <see cref="VirtualizingItemsControl" />.
+    ///     </para>
+    ///     <para>
+    ///         The next call, the next request of the source, and a scroll of the user
+    ///         replace the position. A call while a request of the source waits ends the
+    ///         wait of that request. The control does not report it.
+    ///     </para>
+    /// </remarks>
+    public new void ScrollIntoView(int index)
+    {
+        // The call is a newer wish of the app than the scrolls that wait.
+        this.EndWaits();
+        this.ScrollTo(position: index);
+
+        bool waitsForItsRow =
+            index >= 0
+            && index < this.items.Count
+            && this.items[index: index] is RowPlaceholder;
+
+        this.positionToShow = waitsForItsRow ? Maybe<int>.Some(value: index) : Maybe<int>.None;
+    }
+
+    // The request of the view model to show a position. The control scrolls until the row of the
+    // position is on the screen, and then reports the request to the source one time. A scroll of the
+    // user ends the wait, and the control does not report the request then. A request
     // has a number, thus a second request for a position is a new value. If the view model has not
     // cleared the request yet, a change of the count does not scroll again. A request beyond the count
     // stays until the count grows. A negative position can never apply, so the control reports it at once
@@ -293,6 +364,17 @@ public class VirtualizingItemsControl : ItemsControl
     internal IReadOnlyCollection<Control> KeptRowViews => this.rowViews;
 
     private IDataTemplate EffectivePlaceholderTemplate => this.PlaceholderTemplate ?? DefaultPlaceholderTemplate;
+
+    // An empty line of text. The panel makes containers until they fill its length. Thus, a placeholder
+    // with no size in the direction of the panel gets a container for each position. A line of text has
+    // the height of the font of the theme, and no width. The font size gives it a width.
+    private static TextBlock BuildDefaultPlaceholder()
+    {
+        TextBlock line = new();
+        line.Bind(property: MinWidthProperty, source: line.GetObservable(property: TextBlock.FontSizeProperty));
+
+        return line;
+    }
 
     // The template for a row in the presenter. It is the row template, or the template of the control
     // for the presenter, which gives the row template a view to use again. Only a row template that
@@ -372,17 +454,36 @@ public class VirtualizingItemsControl : ItemsControl
 
         if (change.Property == RowsProperty)
         {
+            bool isSameCount =
+                change.GetOldValue<VirtualRows>().TotalCount == change.GetNewValue<VirtualRows>().TotalCount;
+
+            bool gotRowOnTheScreen = false;
+
             foreach (ItemChange itemChange in this.items.Update(newRows: this.Rows))
             {
-                this.Show(itemChange: itemChange);
+                bool hasContainer = this.Show(itemChange: itemChange);
+
+                this.areContainersChanging |= hasContainer;
+
+                gotRowOnTheScreen |=
+                    hasContainer && itemChange is { Before: RowPlaceholder, After: not RowPlaceholder };
             }
 
-            // The count is the limit of each range that the control reports. Thus, a new count can
-            // change the ranges before a container changes. The row of a new position can then come
-            // before the layout that shows the position.
-            if (change.GetOldValue<VirtualRows>().TotalCount != change.GetNewValue<VirtualRows>().TotalCount)
+            if (!isSameCount)
             {
+                // The count is the limit of each range that the control reports. Thus, a new count can
+                // change the ranges before a container changes. The row of a new position can then come
+                // before the layout that shows the position.
                 this.RequestReport();
+            }
+            else if (gotRowOnTheScreen && this.isLeftAtTheEnd && this.IsAtTheEnd())
+            {
+                // A row is not always as high as its placeholder. The scroll viewer keeps the first
+                // container in its place, thus higher rows push the end of the list off the screen.
+                // Until the next layout, the scroll viewer has the scroll area from before the rows
+                // came. The changed container brings that layout, and the scroll after it shows the
+                // end again.
+                this.isEndPinned = true;
             }
         }
         else if (change.Property == SourceProperty)
@@ -392,22 +493,26 @@ public class VirtualizingItemsControl : ItemsControl
         else if (change.Property == RecyclesRowViewsProperty || change.Property == PlaceholderTemplateProperty)
         {
             // Each container gets its template again, as it does for a new row template.
+            this.areContainersChanging = true;
             this.RefreshContainers();
         }
 
-        // A new request value is a request that the control has not handled.
+        // A new request value is a request that the control has not handled. A request comes after
+        // the last call of ScrollIntoView, thus it replaces the position of that call.
         if (change.Property == ScrollRequestProperty)
         {
-            this.isRequestHandled = false;
+            this.isRequestDone = false;
+
+            if (this.ScrollRequest.HasValue())
+            {
+                this.positionToShow = Maybe<int>.None;
+            }
         }
 
-        // A request can wait for the count, and the count can arrive after the request. New rows with the
-        // same count cannot make a request possible.
-        if (change.Property == ScrollRequestProperty
-            || (change.Property == RowsProperty
-                && change.GetOldValue<VirtualRows>().TotalCount != change.GetNewValue<VirtualRows>().TotalCount))
+        // A request can wait for the count or for its row, and each of them can arrive after the request.
+        if (change.Property == ScrollRequestProperty || change.Property == RowsProperty)
         {
-            this.RequestScroll();
+            this.RequestWaitingScroll();
         }
     }
 
@@ -440,6 +545,7 @@ public class VirtualizingItemsControl : ItemsControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         this.StopFollowing();
+        this.StopOwnScrolls();
 
         base.OnDetachedFromVisualTree(e: e);
     }
@@ -512,11 +618,11 @@ public class VirtualizingItemsControl : ItemsControl
     // the panel builds the container again. A panel with no container left that shows estimates its
     // position from an average height. After a jump, that estimate is a different part of the list
     // when the rows and the placeholders have different heights.
-    private void Show(ItemChange itemChange)
+    private bool Show(ItemChange itemChange)
     {
         if (this.ContainerFromIndex(index: itemChange.Index) is not { } container)
         {
-            return;
+            return false;
         }
 
         bool isShown =
@@ -541,6 +647,8 @@ public class VirtualizingItemsControl : ItemsControl
         {
             this.items.Replace(change: itemChange);
         }
+
+        return true;
     }
 
     // The control can change only a container that it made for the item from before. A control is its
@@ -628,56 +736,270 @@ public class VirtualizingItemsControl : ItemsControl
     }
 
     // The request is a value of the view model, thus it stays until the control can use it. The control
-    // runs ScrollHandled to say that it used it.
+    // runs ScrollHandled to say that the row of the position is on the screen.
     private void ApplyScroll()
     {
         this.isScrollPending = false;
 
-        if (this.isRequestHandled)
+        // The control scrolls for one thing at a time: a request of the source, then the position of
+        // ScrollIntoView, then the end of the list. With two that wait, each scroll takes the position
+        // of the other off the screen, and the scrolls do not stop.
+        this.WaitingRequest()
+            .MatchVoid(
+                state: this,
+                onSome: static (control, request) => control.Apply(request: request),
+                onNone: static control =>
+                    control.positionToShow.MatchVoid(
+                        state: control,
+                        onSome: static (control, position) => control.ApplyOwnScroll(position: position),
+                        onNone: static control => control.ApplyEndPin()));
+    }
+
+    private void Apply(ScrollRequest request)
+    {
+        // The request moves the list. A scroll to the end before that is of no use.
+        this.isEndPinned = false;
+        this.isLeftAtTheEnd = false;
+
+        if (request.Position < 0
+            || (this.CanScrollTo(position: request.Position) && this.TryShowRow(position: request.Position)))
+        {
+            this.Handle(request: request);
+        }
+    }
+
+    private void ApplyOwnScroll(int position)
+    {
+        this.isEndPinned = false;
+        this.isLeftAtTheEnd = false;
+
+        // A list that got shorter does not have the position.
+        if (position >= this.items.Count
+            || (this.CanScrollTo(position: position) && this.TryShowRow(position: position)))
+        {
+            this.positionToShow = Maybe<int>.None;
+        }
+    }
+
+    // The rule for the end acts one time for the rows that came. Thus, the user can scroll away after it.
+    private void ApplyEndPin()
+    {
+        if (!this.isEndPinned
+            || !this.CanScrollTo(position: this.items.Count - 1)
+            || this.IsContainerLayoutPending())
         {
             return;
         }
 
-        this.ScrollRequest.MatchSome(
-            onSome: request =>
-            {
-                if (request.Position < 0)
-                {
-                    this.Handle(request: request);
-                }
-                else if (this.CanScrollTo(request: request))
-                {
-                    this.ScrollIntoView(index: request.Position);
-                    this.Handle(request: request);
-                }
-            });
+        this.isEndPinned = false;
+        this.ScrollTo(position: this.items.Count - 1);
     }
+
+    // The request that the control is not done with, or none.
+    private Maybe<ScrollRequest> WaitingRequest() =>
+        this.isRequestDone ? Maybe<ScrollRequest>.None : this.ScrollRequest;
+
+    // Scrolls to the position if a scroll can help now. Returns true when the control can do no more
+    // for the position, which is when its row is on the screen.
+    //
+    // A scroll to a position with no row shows the placeholder of the position. The rows that come can
+    // be higher than the placeholders, and the scroll viewer keeps the first container in its place.
+    // Thus, the rows push the position off the screen, and only a scroll after the row came shows it.
+    private bool TryShowRow(int position)
+    {
+        if (this.items[index: position] is not RowPlaceholder)
+        {
+            // A container that waits for its layout does not have its new size and its new place. The
+            // layout brings the next try.
+            if (this.IsContainerLayoutPending())
+            {
+                return false;
+            }
+
+            this.ScrollTo(position: position);
+
+            return true;
+        }
+
+        // The placeholder of the position is on the screen. Thus, the control reported the position,
+        // and it waits for the row. It does not scroll while it waits.
+        if (this.ContainerFromIndex(index: position) is not null)
+        {
+            return false;
+        }
+
+        this.ScrollTo(position: position);
+
+        // A panel that makes no container for the position cannot show it. Without this result, the
+        // control scrolls for the position again at each layout.
+        return this.ContainerFromIndex(index: position) is null;
+    }
+
+    // True when a scroll for the position can help now: its row is there, or its placeholder is not on
+    // the screen.
+    private bool CanShowRow(int position) =>
+        this.items[index: position] is not RowPlaceholder || this.ContainerFromIndex(index: position) is null;
+
+    // True from a change of a container, or of the panel, until the layout that follows the change.
+    private bool IsContainerLayoutPending() =>
+        this.ItemsPanelRoot is { IsMeasureValid: false } or { IsArrangeValid: false }
+        || this.GetRealizedContainers()
+            .Any(
+                predicate: static container =>
+                    container is { IsVisible: true } and not { IsMeasureValid: true, IsArrangeValid: true });
 
     // The panel does not scroll while it is not visible, and ScrollIntoView then does nothing and says
     // nothing. Thus, the control keeps the request until the list and each parent are visible.
-    private bool CanScrollTo(ScrollRequest request) =>
+    private bool CanScrollTo(int position) =>
         this.IsLoaded
         && this.IsEffectivelyVisible
         && this.ItemsPanelRoot is not null
-        && request.Position < this.items.Count;
+        && position >= 0
+        && position < this.items.Count;
 
     // Avalonia has no public event for a change of IsEffectivelyVisible. Also, a list that the view hides
     // from the start gets its panel only in its first visible layout. A layout follows each of those changes.
-    // Thus, a layout asks again for a request that waits and can apply now.
+    // A layout also follows the rows that a scroll waits for. Thus, a layout asks again for a scroll that
+    // waits and can apply now. A scroll that waits for its row asks for nothing, and no layout follows it.
     private void RequestWaitingScroll()
     {
-        if (!this.isRequestHandled
-            && this.ScrollRequest.Match(onSome: this.CanScrollTo, onNone: static () => false))
+        bool canApply =
+            this.WaitingRequest()
+                .Match(
+                    state: this,
+                    onSome: static (control, request) =>
+                        request.Position < 0 || control.CanApplyScrollTo(position: request.Position),
+                    onNone: static control =>
+                        control.positionToShow.Match(
+                            state: control,
+                            onSome: static (control, position) =>
+                                position >= control.items.Count || control.CanApplyScrollTo(position: position),
+                            onNone: static control => control.isEndPinned));
+
+        if (canApply)
         {
             this.RequestScroll();
         }
+    }
+
+    private bool CanApplyScrollTo(int position) =>
+        this.CanScrollTo(position: position) && this.CanShowRow(position: position);
+
+    // True when the scroll viewer of the list is at the end of its scroll area.
+    private bool IsAtTheEnd()
+    {
+        if (this.ItemsPanelRoot is not { } panel || this.ScrollerOfTheList() is not { } scroller)
+        {
+            return false;
+        }
+
+        (double offset, double viewport, double extent) =
+            panel is VirtualizingStackPanel { Orientation: Orientation.Horizontal }
+                ? (scroller.Offset.X, scroller.Viewport.Width, scroller.Extent.Width)
+                : (scroller.Offset.Y, scroller.Viewport.Height, scroller.Extent.Height);
+
+        return extent > viewport && offset + viewport > extent - EndTolerance;
+    }
+
+    // The scroll viewer inside the control that scrolls the panel. A scroll viewer above the control does
+    // not count, because the end of its area is not always the end of the list.
+    private ScrollViewer? ScrollerOfTheList() =>
+        this.ItemsPanelRoot?.FindAncestorOfType<ScrollViewer>() is { } scroller
+        && this.IsVisualAncestorOf(target: scroller)
+            ? scroller
+            : null;
+
+    // Keeps the extent and the viewport of the layout. A change of the offset with the same extent and
+    // viewport, and with no container that changed, is a scroll of the user.
+    private void WatchScroller()
+    {
+        this.areContainersChanging = false;
+
+        ScrollViewer? current = this.ScrollerOfTheList();
+
+        if (!ReferenceEquals(objA: current, objB: this.scroller))
+        {
+            if (this.scroller is not null)
+            {
+                this.scroller.PropertyChanged -= this.OnScrollerChange;
+            }
+
+            this.scroller = current;
+
+            if (current is not null)
+            {
+                current.PropertyChanged += this.OnScrollerChange;
+            }
+        }
+
+        if (current is not null)
+        {
+            this.extentAtLayout = current.Extent;
+            this.viewportAtLayout = current.Viewport;
+        }
+    }
+
+    // Avalonia moves the offset in a layout when the extent or the viewport changes, and when a container
+    // changes its size. The control moves it when it scrolls. Each other move is a scroll of the user.
+    private void OnScrollerChange(object? sender, AvaloniaPropertyChangedEventArgs change)
+    {
+        if (change.Property != ScrollViewer.OffsetProperty
+            || sender is not ScrollViewer changed
+            || this.isOwnScroll
+            || this.areContainersChanging
+            || changed.Extent != this.extentAtLayout
+            || changed.Viewport != this.viewportAtLayout)
+        {
+            return;
+        }
+
+        // The scroll of the user is newer than the scrolls that wait. A scroll back undoes it.
+        this.EndWaits();
+        this.isLeftAtTheEnd = this.IsAtTheEnd();
+    }
+
+    // Stops the wait of the request and the scrolls that the control does for itself. The row of the
+    // request did not show, thus the control does not report the request. The source keeps it, and only
+    // a new request value scrolls again.
+    private void EndWaits()
+    {
+        this.isRequestDone = true;
+        this.StopOwnScrolls();
+    }
+
+    private void OnContainerChange()
+    {
+        this.areContainersChanging = true;
+        this.RequestReport();
+    }
+
+    private void ScrollTo(int position)
+    {
+        this.isOwnScroll = true;
+
+        try
+        {
+            base.ScrollIntoView(index: position);
+        }
+        finally
+        {
+            this.isOwnScroll = false;
+        }
+    }
+
+    // The scrolls that the control does for itself, and not for a request of the source.
+    private void StopOwnScrolls()
+    {
+        this.positionToShow = Maybe<int>.None;
+        this.isEndPinned = false;
+        this.isLeftAtTheEnd = false;
     }
 
     private void Handle(ScrollRequest request)
     {
         // The flag comes first. The report can make the view model clear or replace the request at once,
         // and that change of the request resets the flag.
-        this.isRequestHandled = true;
+        this.isRequestDone = true;
 
         this.source?.ScrollHandled.Execute(parameter: request);
     }
@@ -690,7 +1012,8 @@ public class VirtualizingItemsControl : ItemsControl
 
         // The control handled no request of the new source. The clear of the previous source can come after
         // this change, and the control does not follow that source now. Thus, the mark must not wait for it.
-        this.isRequestHandled = false;
+        this.isRequestDone = false;
+        this.StopOwnScrolls();
 
         if (newSource is null)
         {

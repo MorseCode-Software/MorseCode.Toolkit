@@ -36,33 +36,46 @@ namespace MorseCode.StagedConstruction.Analyzers;
 /// </remarks>
 internal sealed class LocalValues
 {
+    private readonly IMethodSymbol continuation;
     private readonly Func<ControlFlowGraph> rootGraph;
     private readonly Dictionary<IMethodSymbol, SyntaxNode> functions;
     private readonly Dictionary<(SyntaxNode Syntax, OperationKind Kind), IOperation> tree;
     private readonly HashSet<ILocalSymbol> excluded;
     private readonly Dictionary<IMethodSymbol, FunctionGraph?> graphs;
 
+    // The result of each search that came to no capture and to no read two times. Such a search has no loop
+    // of variables in it. Thus, a subsequent search that comes to its read gets the same values in the same
+    // order from the kept result. Without the kept results, each read in a long sequence of copies follows
+    // the sequence to its start. Then the time increases with the square of the length.
+    private readonly Dictionary<ILocalReferenceOperation, LocalRead> known;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="LocalValues" /> class.
     /// </summary>
-    /// <param name="lambda">The continuation.</param>
+    /// <param name="continuation">
+    ///     The continuation: a lambda, a local function, or a method.
+    /// </param>
+    /// <param name="syntax">The syntax of the continuation.</param>
     /// <param name="operations">Each operation in the body of the continuation.</param>
     /// <param name="rootGraph">
     ///     Gives the graph of the method body or the initializer that holds the
-    ///     continuation.
+    ///     continuation. For a method, that is the graph of the continuation.
     /// </param>
     public LocalValues(
-        IAnonymousFunctionOperation lambda,
+        IMethodSymbol continuation,
+        SyntaxNode syntax,
         ImmutableArray<IOperation> operations,
         Func<ControlFlowGraph> rootGraph)
     {
+        this.continuation = continuation;
         this.rootGraph = rootGraph;
         this.functions = new Dictionary<IMethodSymbol, SyntaxNode>(comparer: SymbolEqualityComparer.Default);
         this.tree = new Dictionary<(SyntaxNode Syntax, OperationKind Kind), IOperation>();
         this.excluded = new HashSet<ILocalSymbol>(comparer: SymbolEqualityComparer.Default);
         this.graphs = new Dictionary<IMethodSymbol, FunctionGraph?>(comparer: SymbolEqualityComparer.Default);
+        this.known = new Dictionary<ILocalReferenceOperation, LocalRead>();
 
-        this.functions[key: lambda.Symbol] = lambda.Syntax;
+        this.functions[key: continuation] = syntax;
 
         foreach (IOperation operation in operations)
         {
@@ -74,7 +87,7 @@ internal sealed class LocalValues
                 case ILocalFunctionOperation function:
                     this.functions[key: function.Symbol] = function.Syntax;
                     break;
-                case ILocalReferenceOperation reference when IsChangedOutOfOrder(reference: reference):
+                case ILocalReferenceOperation reference when this.IsChangedOutOfOrder(reference: reference):
                     this.excluded.Add(item: reference.Local);
                     break;
             }
@@ -106,10 +119,22 @@ internal sealed class LocalValues
             return new LocalRead(values: ImmutableArray<IOperation>.Empty, isComplete: false);
         }
 
+        if (this.known.TryGetValue(key: start, value: out LocalRead? kept))
+        {
+            return kept;
+        }
+
         Search search = new(cancellationToken: cancellationToken);
         this.Follow(graph: graph, value: start, search: search);
 
-        return new LocalRead(values: search.Found.ToImmutableArray(), isComplete: search.IsComplete);
+        LocalRead found = new(values: search.Found.ToImmutableArray(), isComplete: search.IsComplete);
+
+        if (!search.HasRepeat)
+        {
+            this.known.Add(key: start, value: found);
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -155,7 +180,7 @@ internal sealed class LocalValues
 
     // A write in a different function can occur at any time. A reference to the variable can write it at
     // any time. In the two cases, the order of the graph does not give the value.
-    private static bool IsChangedOutOfOrder(ILocalReferenceOperation reference)
+    private bool IsChangedOutOfOrder(ILocalReferenceOperation reference)
     {
         IOperation child = reference;
         IOperation? parent = reference.Parent;
@@ -196,17 +221,9 @@ internal sealed class LocalValues
                || reference.Local.RefKind != RefKind.None
                || (isWrite
                    && !SymbolEqualityComparer.Default.Equals(
-                       x: OwnerOf(operation: reference),
+                       x: this.OwnerOf(operation: reference),
                        y: reference.Local.ContainingSymbol));
     }
-
-    private static IMethodSymbol? Symbol(IOperation function) =>
-        function switch
-        {
-            IAnonymousFunctionOperation lambda => lambda.Symbol,
-            ILocalFunctionOperation local => local.Symbol,
-            _ => null
-        };
 
     // The graph of the function in the root graph. The search goes only into a function whose syntax holds
     // the syntax of the function to find.
@@ -255,14 +272,22 @@ internal sealed class LocalValues
     private static IEnumerable<IOperation> Roots(BasicBlock block) =>
         block.BranchValue is { } value ? block.Operations.Append(element: value) : block.Operations;
 
-    private static IMethodSymbol? OwnerOf(IOperation operation) =>
-        OperationTree.Owner(operation: operation) is { } owner ? Symbol(function: owner) : null;
+    // An operation of the continuation has the body of a method as its owner only when that method is
+    // the continuation.
+    private IMethodSymbol? OwnerOf(IOperation operation) =>
+        OperationTree.Owner(operation: operation) switch
+        {
+            IAnonymousFunctionOperation lambda => lambda.Symbol,
+            ILocalFunctionOperation local => local.Symbol,
+            IMethodBodyOperation => this.continuation,
+            _ => null
+        };
 
     // The graph of the function that holds the read, and the read in that graph.
     private (FunctionGraph Graph, ILocalReferenceOperation Read)? Start(
         ILocalReferenceOperation read,
         CancellationToken cancellationToken) =>
-        OwnerOf(operation: read) is { } owner
+        this.OwnerOf(operation: read) is { } owner
         && this.Graph(function: owner, cancellationToken: cancellationToken) is { } graph
         && graph.Read(syntax: read.Syntax, local: read.Local) is { } start
             ? (graph, start)
@@ -277,11 +302,8 @@ internal sealed class LocalValues
 
         FunctionGraph? graph =
             this.functions.TryGetValue(key: function, value: out SyntaxNode? syntax)
-            && Find(
-                    graph: this.rootGraph(),
-                    function: function,
-                    span: syntax.Span,
-                    cancellationToken: cancellationToken) is { } found
+            && this.FindFromRoot(function: function, syntax: syntax, cancellationToken: cancellationToken) is
+                { } found
                 ? new FunctionGraph(graph: found)
                 : null;
 
@@ -290,66 +312,112 @@ internal sealed class LocalValues
         return graph;
     }
 
+    // A continuation that is a method has the root graph. Each other function is in the root graph.
+    private ControlFlowGraph? FindFromRoot(
+        ISymbol function,
+        SyntaxNode syntax,
+        CancellationToken cancellationToken)
+    {
+        ControlFlowGraph root = this.rootGraph();
+
+        return ReferenceEquals(objA: root.OriginalOperation.Syntax, objB: syntax)
+            ? root
+            : Find(graph: root, function: function, span: syntax.Span, cancellationToken: cancellationToken);
+    }
+
+    // The search keeps the values that it must follow in a stack of its own, and does not call itself.
+    // Thus, a long sequence of variables that each get the variable before does not use all of the stack of
+    // the thread. The values of one capture or of one read go on the stack in the opposite order. Thus, the
+    // search follows them, and finds the values, in the order of the code.
     private void Follow(FunctionGraph graph, IOperation value, Search search)
     {
-        search.CancellationToken.ThrowIfCancellationRequested();
+        Stack<(FunctionGraph Graph, IOperation Value)> pending = new();
+        pending.Push(item: (graph, value));
 
-        switch (OperationTree.Unwrap(operation: value))
+        while (pending.Count > 0)
         {
-            // A conditional, a null coalescing, and a switch expression put each of their values in one
-            // capture.
-            case IFlowCaptureReferenceOperation capture:
-                if (search.Captures.Add(item: (graph, capture.Id)))
-                {
-                    foreach (IFlowCaptureOperation write in graph.Captures(id: capture.Id))
+            search.CancellationToken.ThrowIfCancellationRequested();
+
+            (FunctionGraph current, IOperation next) = pending.Pop();
+
+            switch (OperationTree.Unwrap(operation: next))
+            {
+                // A conditional, a null coalescing, and a switch expression put each of their values in one
+                // capture.
+                case IFlowCaptureReferenceOperation capture:
+                    if (!search.Captures.Add(item: (current, capture.Id)))
                     {
-                        this.Follow(graph: graph, value: write.Value, search: search);
+                        search.HasRepeat = true;
+
+                        break;
                     }
-                }
 
-                return;
-            case ILocalReferenceOperation read:
-                if (!search.Reads.Add(item: read))
-                {
-                    return;
-                }
+                    foreach (IFlowCaptureOperation write in current.Values(id: capture.Id).Reverse())
+                    {
+                        pending.Push(item: (current, write.Value));
+                    }
 
-                // No write at all, or a write with a value that the analyzer cannot know, leaves a value out.
-                if (this.Reaching(graph: graph, read: read, cancellationToken: search.CancellationToken) is not
-                    { Definitions.Count: > 0 } reaching)
-                {
-                    search.IsComplete = false;
+                    break;
+                case ILocalReferenceOperation read:
+                    if (!search.Reads.Add(item: read))
+                    {
+                        search.HasRepeat = true;
 
-                    return;
-                }
+                        break;
+                    }
 
-                foreach (Definition definition in reaching.Definitions)
-                {
-                    if (definition.Value is null)
+                    if (this.known.TryGetValue(key: read, value: out LocalRead? kept))
+                    {
+                        search.IsComplete &= kept.IsComplete;
+
+                        foreach (IOperation held in kept.Values)
+                        {
+                            search.Add(value: held);
+                        }
+
+                        break;
+                    }
+
+                    // No write at all, or a write with a value that the analyzer cannot know, leaves a value
+                    // out.
+                    if (this.Reaching(graph: current, read: read, cancellationToken: search.CancellationToken)
+                        is not { Definitions.Count: > 0 } reaching)
+                    {
+                        search.IsComplete = false;
+
+                        break;
+                    }
+
+                    foreach (Definition definition in reaching.Definitions.Reverse())
+                    {
+                        if (definition.Value is null)
+                        {
+                            search.IsComplete = false;
+                        }
+                        else
+                        {
+                            pending.Push(item: (reaching.Graph, definition.Value));
+                        }
+                    }
+
+                    break;
+                case { } leaf:
+                    OperationKind kind =
+                        leaf.Kind == OperationKind.FlowAnonymousFunction
+                            ? OperationKind.AnonymousFunction
+                            : leaf.Kind;
+
+                    if (!this.tree.TryGetValue(key: (leaf.Syntax, kind), value: out IOperation? operation))
                     {
                         search.IsComplete = false;
                     }
                     else
                     {
-                        this.Follow(graph: reaching.Graph, value: definition.Value, search: search);
+                        search.Add(value: operation);
                     }
-                }
 
-                return;
-            case { } leaf:
-                OperationKind kind =
-                    leaf.Kind == OperationKind.FlowAnonymousFunction ? OperationKind.AnonymousFunction : leaf.Kind;
-
-                if (!this.tree.TryGetValue(key: (leaf.Syntax, kind), value: out IOperation? operation))
-                {
-                    search.IsComplete = false;
-                }
-                else if (search.Seen.Add(item: operation))
-                {
-                    search.Found.Add(item: operation);
-                }
-
-                return;
+                    break;
+            }
         }
     }
 
@@ -385,18 +453,31 @@ internal sealed class LocalValues
     // ends.
     private sealed class Search(in CancellationToken cancellationToken)
     {
+        private readonly HashSet<IOperation> seen = [];
+
         public CancellationToken CancellationToken { get; } = cancellationToken;
 
         public HashSet<(FunctionGraph Graph, CaptureId Id)> Captures { get; } = [];
 
         public HashSet<IOperation> Reads { get; } = [];
 
-        public HashSet<IOperation> Seen { get; } = [];
-
         public List<IOperation> Found { get; } = [];
 
         // False when a write with a value that the analyzer cannot know gets to a read.
         public bool IsComplete { get; set; } = true;
+
+        // True when the search came to a capture or to a read that it found before. Only then can the values
+        // that it follows make a loop.
+        public bool HasRepeat { get; set; }
+
+        // Adds a value of the code, if the search did not find it before.
+        public void Add(IOperation value)
+        {
+            if (this.seen.Add(item: value))
+            {
+                this.Found.Add(item: value);
+            }
+        }
     }
 
     // One write of a local variable. A null value is a write whose value the analyzer cannot know.
@@ -432,6 +513,14 @@ internal sealed class LocalValues
         {
             this.graph = graph;
 
+            // A write can have a capture as its target. Thus, the constructor records each capture before it
+            // records the writes. A capture is always a statement of a block, and not an operand.
+            foreach (IFlowCaptureOperation capture in graph.Blocks.SelectMany(
+                         selector: static block => block.Operations.OfType<IFlowCaptureOperation>()))
+            {
+                Add(key: capture.Id, item: capture, to: this.captures);
+            }
+
             foreach (BasicBlock block in graph.Blocks)
             {
                 int position = 0;
@@ -446,8 +535,14 @@ internal sealed class LocalValues
             }
         }
 
-        public IEnumerable<IFlowCaptureOperation> Captures(CaptureId id) =>
+        private IEnumerable<IFlowCaptureOperation> Captures(CaptureId id) =>
             this.captures.TryGetValue(key: id, value: out List<IFlowCaptureOperation>? found) ? found : [];
+
+        // The writes of a capture that can run. For an arm of a switch expression that throws, the graph
+        // keeps a write in a block that cannot run. That write has no value of the code.
+        public IEnumerable<IFlowCaptureOperation> Values(CaptureId id) =>
+            this.Captures(id: id)
+                .Where(predicate: capture => this.graph.Blocks[index: this.places[key: capture].Block].IsReachable);
 
         public ILocalReferenceOperation? Read(SyntaxNode syntax, ISymbol local) =>
             this.reads.TryGetValue(key: syntax, value: out List<ILocalReferenceOperation>? found)
@@ -560,23 +655,18 @@ internal sealed class LocalValues
 
         // Each write whose value the analyzer cannot know. A deconstruction writes each variable in its
         // target. The graph makes a ??= into a test for null and a simple assignment.
-        private static IEnumerable<ILocalSymbol> UnknownWrites(IOperation operation) =>
+        private IEnumerable<ILocalSymbol> UnknownWrites(IOperation operation) =>
             operation switch
             {
-                ICompoundAssignmentOperation { Target: ILocalReferenceOperation target } => [target.Local],
-                IIncrementOrDecrementOperation { Target: ILocalReferenceOperation target } => [target.Local],
+                ICompoundAssignmentOperation assignment => this.Written(target: assignment.Target),
+                IIncrementOrDecrementOperation increment => this.Written(target: increment.Target),
                 IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument =>
-                    argument.Value switch
-                    {
-                        ILocalReferenceOperation target => [target.Local],
-                        IDeclarationExpressionOperation { Expression: ILocalReferenceOperation target } =>
-                            [target.Local],
-                        _ => []
-                    },
+                    this.Written(
+                        target: argument.Value is IDeclarationExpressionOperation declaration
+                            ? declaration.Expression
+                            : argument.Value),
                 IDeconstructionAssignmentOperation deconstruction =>
-                    deconstruction.Target.DescendantsAndSelf()
-                        .OfType<ILocalReferenceOperation>()
-                        .Select(selector: static target => target.Local),
+                    deconstruction.Target.DescendantsAndSelf().SelectMany(selector: this.Written),
                 IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol local } pattern
                     when !HoldsTheTestedValue(pattern: pattern) => [local],
                 IRecursivePatternOperation { DeclaredSymbol: ILocalSymbol local } pattern
@@ -603,23 +693,39 @@ internal sealed class LocalValues
             return parent is IIsPatternOperation test && ReferenceEquals(objA: test.Pattern, objB: child);
         }
 
+        // The local variable that is the target of a write. When a subsequent operand of the write holds
+        // control flow, the graph puts the target in a capture before the branches. Then the target is a
+        // reference to that capture. A capture holds two variables only for a ref conditional, and the
+        // analyzer does not follow those variables.
+        private IEnumerable<ILocalSymbol> Written(IOperation target) =>
+            target switch
+            {
+                ILocalReferenceOperation local => [local.Local],
+                IFlowCaptureReferenceOperation reference =>
+                    this.Captures(id: reference.Id)
+                        .Select(selector: static capture => capture.Value)
+                        .OfType<ILocalReferenceOperation>()
+                        .Select(selector: static local => local.Local),
+                _ => []
+            };
+
         private void Record(IOperation operation, BasicBlock block, int position)
         {
             switch (operation)
             {
-                case IFlowCaptureOperation capture:
-                    Add(key: capture.Id, item: capture, to: this.captures);
-                    break;
                 case ILocalReferenceOperation read:
                     Add(key: read.Syntax, item: read, to: this.reads);
                     break;
-                case ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation target } assignment:
-                    this.Define(
-                        local: target.Local,
-                        block: block,
-                        position: position,
-                        value: assignment.Value,
-                        syntax: operation.Syntax);
+                case ISimpleAssignmentOperation { IsRef: false } assignment:
+                    foreach (ILocalSymbol local in this.Written(target: assignment.Target))
+                    {
+                        this.Define(
+                            local: local,
+                            block: block,
+                            position: position,
+                            value: assignment.Value,
+                            syntax: operation.Syntax);
+                    }
 
                     break;
                 case IIsPatternOperation test:
@@ -636,7 +742,7 @@ internal sealed class LocalValues
 
                     break;
                 default:
-                    foreach (ILocalSymbol local in UnknownWrites(operation: operation))
+                    foreach (ILocalSymbol local in this.UnknownWrites(operation: operation))
                     {
                         this.Define(
                             local: local,
