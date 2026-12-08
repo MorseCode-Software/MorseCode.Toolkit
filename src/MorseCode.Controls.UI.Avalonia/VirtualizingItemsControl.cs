@@ -175,6 +175,9 @@ public class VirtualizingItemsControl : ItemsControl
     // True while the control scrolls.
     private bool isOwnScroll;
 
+    // True from a change of the item in a container until the panel measures again after its layout.
+    private bool isPanelEstimateOld;
+
     // The source that the control reads and reports to.
     private IVirtualItemsSource? source;
 
@@ -222,6 +225,7 @@ public class VirtualizingItemsControl : ItemsControl
             this.WatchScroller();
             this.RequestReport();
             this.RequestWaitingScroll();
+            this.MeasurePanelAgain();
         };
     }
 
@@ -643,12 +647,37 @@ public class VirtualizingItemsControl : ItemsControl
                 _ => false
             };
 
-        if (!isShown)
+        if (isShown)
+        {
+            // The new item can have a different size. Avalonia measures a changed container before its
+            // panel, and the VirtualizingStackPanel then does not use the place of its first container.
+            // It estimates the first position from an average size, which is a different part of the
+            // list when the rows have different heights. The control reports that part, the rows go
+            // there, and the cycle repeats without end. A panel that measures first keeps its first
+            // container in its place. That measure estimates the scroll area from the sizes before the
+            // change. Thus, the panel measures again after its layout.
+            this.ItemsPanelRoot?.InvalidateMeasure();
+            this.isPanelEstimateOld = true;
+        }
+        else
         {
             this.items.Replace(change: itemChange);
         }
 
         return true;
+    }
+
+    // The second measure after a change of an item in place. The first measure of the panel measured the
+    // changed containers. Thus, the estimate of a size now comes from the new sizes.
+    private void MeasurePanelAgain()
+    {
+        if (!this.isPanelEstimateOld || this.ItemsPanelRoot is not { IsMeasureValid: true } panel)
+        {
+            return;
+        }
+
+        this.isPanelEstimateOld = false;
+        panel.InvalidateMeasure();
     }
 
     // The control can change only a container that it made for the item from before. A control is its
