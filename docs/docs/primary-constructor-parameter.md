@@ -48,6 +48,32 @@ public sealed class Greeter(in string name)
 A lambda can't read an `in` parameter either (CS1628); the same field serves it. On a struct
 parameter, call only `readonly` members, or the compiler makes a defensive copy.
 
+## What `in` changes for callers
+
+Source that calls the constructor keeps compiling: `new Holder(1)` and `new Holder(count)` pass
+their argument to an `in` parameter as they are. But `in` changes the signature of the constructor
+from `Holder(int)` to `Holder(in int)`, which takes a reference, and some callers only find that out
+when the code runs:
+
+- **A caller that isn't rebuilt.** An assembly that was built against `Holder(int)` looks for that
+  constructor, and throws `MissingMethodException` until it's built again. For a public constructor
+  in a published package, `in` is a binary breaking change, and it belongs in a version that is
+  allowed to break its callers.
+- **A `dynamic` argument.** `new Holder(value)` with a `dynamic` value is bound when the code runs,
+  and that binding doesn't pass a value to an `in` parameter. It throws `RuntimeBinderException`,
+  rebuilt or not.
+- **A serializer or a container that matches the parameter types of a constructor.**
+  `System.Text.Json` throws `InvalidOperationException` when it deserializes a type through a
+  constructor with an `in` parameter, because the type of that parameter is now a reference. A
+  dependency injection container that reads the parameter types of a constructor can refuse it in
+  the same way, so try yours before you change a type that it creates.
+
+An expression tree, such as `value => new Holder(value)`, and
+`Activator.CreateInstance(typeof(Holder), 4)` keep working.
+
+Where a type can't take that change, keep its parameter as it is and suppress the rule there, with
+the reason next to it.
+
 ## What it checks
 
 - The primary constructor of a class and of a struct, including a class whose parameter goes to its

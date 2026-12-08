@@ -99,6 +99,12 @@ is not offered for a parameter that a member captures, that a lambda uses, or th
 does not change a ref, out, or ref readonly parameter. Each fix has a fix of all reports for a
 document, a project, and a solution.
 
+The MC0003 page now says what in changes for callers, which neither the rule nor its fix can check.
+In changes the signature of the constructor, so a caller in a different assembly that is not built
+again fails with MissingMethodException, a dynamic argument fails with RuntimeBinderException, and
+System.Text.Json refuses to deserialize through the constructor. For a public constructor of a
+published package, the change that the rule asks for is thus a binary breaking change.
+
 In the MC0001 fix, each argument takes its comments with it while each position keeps its line. The
 fix is not offered where a directive such as #if is between the arguments, or where a comment to the
 end of a line would come to rest before a closing parenthesis on its line. For its title, an
