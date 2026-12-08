@@ -30,9 +30,9 @@ Move the work out of the constructors:
   through a callback, together with a handle for the next step.
 
 ```csharp
-public sealed record AnimalValues(string Name);
+public record AnimalValues(string Name);
 
-public class Animal(AnimalValues values)
+public class Animal(in AnimalValues values)
 {
     public AnimalValues Values { get; } = values;
 
@@ -135,8 +135,8 @@ public static Constructed<Pet> MakePet<T>(string output, Constructor<T> animal)
     animal.Construct(values => new Pet(values.Name, output));
 ```
 
-You can pass this method, as a method group, wherever a callback for an animal base or a mammal
-base is expected. A lambda cannot be generic, so a callback that you write as a lambda must name the
+You can pass this method, as a method group, wherever a callback for an animal base is expected.
+A lambda cannot be generic, so a callback that you write as a lambda must name the
 values type. To change the values type of a handle, call `Select`.
 
 ## The types
