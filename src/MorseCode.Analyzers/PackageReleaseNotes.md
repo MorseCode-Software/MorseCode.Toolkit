@@ -85,22 +85,26 @@ fail where it passed with 0.1.2.
 New: code fixes for MC0001 and MC0003, in a second assembly, MorseCode.Analyzers.CodeFixes, beside
 the analyzer under analyzers/dotnet/cs. An editor loads it, and the compiler does not, because a
 code fix needs the Roslyn workspaces. For MC0001, the fix puts the arguments in the order of the
-parameters, and each position of the list keeps its line. C# evaluates arguments in the order of
-the source, thus a new order can change what runs first. Where it cannot, because no argument has
+parameters, and each position of the list keeps its line. Each argument takes its comments with it,
+and a // comment ends up after the comma of the new position of its argument, so a list with one
+argument and one // comment on each line keeps each comment beside its argument. The fix is not
+offered where a // comment would get code after it on its line. C# evaluates arguments in the order
+of the source, thus a new order can change what runs first. Where it cannot, because no argument has
 an effect, or one has and each other argument is a constant, the title of the fix says only that it
 puts the arguments in order. In each other case, the title says that it changes the order in which
 they run, and the fix has a different equivalence key, so a fix of all reports with the first key
-never moves an effect. The fix is not offered when one argument declares a variable that a
-different argument names, or writes one, as count = 5, count++, and out count do, because the new
-order can put the read first, and the code then does not compile when the variable has no value
-before the call. For MC0003, the fix writes in before the type, or scoped in on a parameter of a ref struct. It first
-compiles each part of the type with the change, and is offered only when that adds no error, so it
-is not offered for a parameter that a member captures, that a lambda uses, or that code writes. It
-does not change a ref, out, or ref readonly parameter. Where code in a different assembly can call
-the constructor, because it and each type around it are public or protected, the title says that the
-fix changes the public signature of the constructor, and the fix has a different equivalence key. A
-fix of all reports with the first key never changes such a constructor, and one with the second key
-changes only those. Each fix has a fix of all reports for a document, a project, and a solution.
+never moves an effect. The fix is not offered when one argument declares a variable that a different
+argument names, or writes one, as count = 5, count++, and out count do, because the new order can
+put the read first, and the code then does not compile when the variable has no value before the
+call. For MC0003, the fix writes in before the type, or scoped in on a parameter of a ref struct. It
+first compiles each part of the type with the change, and is offered only when that adds no error,
+so it is not offered for a parameter that a member captures, that a lambda uses, or that code
+writes. It does not change a ref, out, or ref readonly parameter. Where code in a different assembly
+can call the constructor, because it and each type around it are public or protected, the title says
+that the fix changes the public signature of the constructor, and the fix has a different
+equivalence key. A fix of all reports with the first key never changes such a constructor, and one
+with the second key changes only those. Each fix has a fix of all reports for a document, a project,
+and a solution.
 
 The MC0003 page now says what in changes for callers, which neither the rule nor its fix can check.
 In changes the signature of the constructor, so a caller in a different assembly that is not built

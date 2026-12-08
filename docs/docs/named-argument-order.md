@@ -70,7 +70,27 @@ receiver.
 From version 0.1.3, an editor that offers the code fixes of Roslyn analyzers, such as Visual Studio,
 offers a fix that puts the arguments in the order of the parameters. Each position of the list keeps
 its line, so a call with one argument on each line stays that way. Each argument takes its comments
-with it: a comment on the line above it, a comment after it, and a comment after its comma.
+with it: a comment on the line above it, a comment after it, and a comment after its comma. A `//`
+comment ends up after the comma of its argument's new position, so a list with a comment on each
+line keeps each comment beside its argument:
+
+```csharp
+Three(
+    c: 3, // three
+    b: 2, // two
+    a: 1 // one
+);
+```
+
+becomes
+
+```csharp
+Three(
+    a: 1, // one
+    b: 2, // two
+    c: 3 // three
+);
+```
 
 C# runs the arguments of a call in the order they're written, also when they have names, so a new
 order can change what runs first. The title of the fix says which case you're in:
@@ -95,8 +115,9 @@ writes a variable that another names: with `count = 5`, `count += 5`, `count++`,
 `ref count`, also inside a call in the argument. A new order could read `count` before it's written,
 and that doesn't compile when `count` has no value before the call. It isn't offered either when a
 directive such as `#if` sits between the arguments, because the directive would end up guarding a
-different argument, or when the move would put a `//` comment before a closing parenthesis on the
-same line.
+different argument, or when the move would leave code after a `//` comment on the same line. That
+happens when the list above ends with `a: 1);`, because the comment of `c` would land before the
+parenthesis, and when the comment would land before another argument on its line.
 
 ## Changing its severity
 
