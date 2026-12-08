@@ -23,7 +23,10 @@ continuation returns, also through a call that returns the value of a lambda, su
 of Transaction.Run, and through a call of a local function by its name. A function whose value does
 not get to the result is not read, and a continuation inside another is read only for its own
 handle. MC1004 follows a local variable to each value that
-can reach the read, across assignments, branches, loops, and try statements. A variable that a
+can reach the read, across assignments, branches, loops, and try statements. An assignment whose
+value is a conditional, a null coalescing, or a switch expression gives the variable each value
+that the expression can give, and ??= adds its value to the values that the variable already has.
+A variable that a
 pattern declares for the value it tests, such as is var next, gets that value. A local variable is
 the handle at a read only when each value that can reach the read is the handle. MC1005 reports a
 function for Construct that does not read the values of the base. MC1006 reports a continuation
