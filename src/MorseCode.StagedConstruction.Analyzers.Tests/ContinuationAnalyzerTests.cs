@@ -1453,6 +1453,34 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
     }
 
+    // The target of a ??= is a test of the variable for null, and then a write to it. Neither moves the
+    // handle, thus MC1007 does not report the target. The declaration stores the handle in a variable that
+    // can then hold a different handle. MC1007 reports that store, and MC1004 reports the result.
+    [Test]
+    public async Task TheTargetOfACoalescingAssignmentIsNotAUseOfTheHandle()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values>? next = construct;
+                                 next ??= Constructor.From(values: new Values());
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: found))
+            .IsEquivalentTo(
+                expected: ["construct", $"next.Construct({Samples.Make})"],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(found[0].GetMessage())
+            .IsEqualTo(expected: "The handle construct is stored in next, and the analyzer cannot follow it there");
+    }
+
     // The graph also puts the target of a different write in a capture when a subsequent operand holds
     // control flow. In the samples, the target is an out argument, a variable of a deconstruction, and the
     // target of a compound assignment. Each is a write with a value that the analyzer cannot know. Thus, the

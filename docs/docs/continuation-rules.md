@@ -198,8 +198,8 @@ assignment that isn't a declaration can start it. A declaration or an assignment
 value with a conditional, as in `next = flag ? construct : construct.Select(...);`, and `next` is
 the handle when each branch is. Storing the handle in a variable is reported
 only when some read of the variable that the store reaches isn't the handle, for example when the
-variable gets a different handle on another path. Writing to the variable, or passing it as an
-`out` argument, isn't a use of the handle.
+variable gets a different handle on another path. Writing to the variable, naming it on the left
+of `??=`, or passing it as an `out` argument, isn't a use of the handle.
 
 ```csharp
 Constructor<Values> next = construct;

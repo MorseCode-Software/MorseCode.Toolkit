@@ -584,6 +584,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                 when continuation.KeepsTheHandle(local: target.Local, write: assignment.Syntax) => null,
             ISimpleAssignmentOperation assignment => $"is stored in {assignment.Target.Syntax}",
 
+            // The target of a ??= is a test for null and then a write, and neither moves the handle.
+            ICoalesceAssignmentOperation assignment
+                when OperationTree.Same(first: assignment.Target, second: handle) => null,
+
             _ => "is used in an expression"
         };
     }
