@@ -601,15 +601,15 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    // A declaration or an assignment can store a conditional in a local variable. When the handle is a
-    // branch of that conditional, the result is the conditional. The variable gets one of the branches,
-    // thus that store is the use of the handle to examine. In each other case, the result is the handle.
+    // A declaration or an assignment can store a conditional, a null coalescing, or a switch expression in
+    // a local variable. When the handle is one of the values that the expression can give, the result is the
+    // expression. The variable gets one of those values, thus that store is the use of the handle to
+    // examine. In each other case, the result is the handle.
     private static IOperation StoredValue(IOperation handle)
     {
         IOperation value = handle;
 
-        while (OperationTree.User(operation: value) is IConditionalOperation choice
-               && !OperationTree.Same(first: choice.Condition, second: value))
+        while (Choice(value: value) is { } choice)
         {
             value = choice;
         }
@@ -620,6 +620,18 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             ? value
             : handle;
     }
+
+    // The expression that can give the value as its result. That is a conditional for a branch, a null
+    // coalescing for an operand, or a switch expression for the value of an arm. The condition of a
+    // conditional and the value that a switch expression tests are not results.
+    private static IOperation? Choice(IOperation value) =>
+        OperationTree.User(operation: value) switch
+        {
+            IConditionalOperation choice when !OperationTree.Same(first: choice.Condition, second: value) => choice,
+            ICoalesceOperation choice => choice,
+            ISwitchExpressionArmOperation arm when OperationTree.Same(first: arm.Value, second: value) => arm.Parent,
+            _ => null
+        };
 
     // The first variable that a pattern of the test declares for the handle and that does not keep the
     // handle, as text for the message. Each arm of a switch tests the same value.

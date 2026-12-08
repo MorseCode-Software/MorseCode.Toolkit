@@ -2427,6 +2427,88 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: Reports(found: declared), ordering: CollectionOrdering.Matching);
     }
 
+    // A null coalescing and a switch expression give one of their values to the variable, as a
+    // conditional does. Thus, MC1007 examines the store of a handle that is an operand of a ?? or the value
+    // of an arm. Each sample is a declaration and then the same value in an assignment. A variable whose
+    // values are all the handle keeps it. When one value is a different handle, the reports are the reports
+    // of a conditional with the same values. A ?? that is an argument is not a store.
+    [Test]
+    public async Task ACoalescingAndASwitchExpressionThatAVariableGetsAreExaminedAsThatStore()
+    {
+        const string select = "construct.Select(selector: static values => values)";
+        const string other = "Constructor.From(values: new Values())";
+        const string first = $"Constructor<Values>? first = {select};";
+
+        string[] kept =
+        [
+            $"first ?? construct",
+            $"first ?? (Use.Flag ? construct : {select})",
+            $"output.Length switch {{ 0 => construct, 1 => {select}, _ => first ?? construct }}"
+        ];
+
+        foreach (string value in kept)
+        {
+            IReadOnlyList<Diagnostic> declared =
+                await AnalyzeBody(
+                        statements:
+                        $"{first} Constructor<Values> next = {value}; return next.Construct({Samples.Make});")
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            IReadOnlyList<Diagnostic> assigned =
+                await AnalyzeBody(
+                        statements:
+                        $"{first} Constructor<Values> next; next = {value}; return next.Construct({Samples.Make});")
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(declared).IsEmpty().Because(message: value);
+            await Assert.That(assigned).IsEmpty().Because(message: value);
+        }
+
+        IReadOnlyList<Diagnostic> conditional =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = output.Length == 0 ? construct : {other};
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        string[] different =
+        [
+            $"Constructor<Values> next = output.Length switch {{ 0 => construct, _ => {other} }};",
+            $"Constructor<Values> next; next = output.Length switch {{ 0 => construct, _ => {other} }};",
+            $"Constructor<Values> next = (Constructor<Values>?)construct ?? {other};",
+            $"Constructor<Values> next; next = (Constructor<Values>?)construct ?? {other};"
+        ];
+
+        await Assert.That(Ids(found: conditional))
+            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+
+        foreach (string write in different)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: $"{write} return next.Construct({Samples.Make});")
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Reports(found: found))
+                .IsEquivalentTo(expected: Reports(found: conditional), ordering: CollectionOrdering.Matching)
+                .Because(message: write);
+        }
+
+        IReadOnlyList<Diagnostic> argument =
+            await AnalyzeBody(statements: $"{first} return Helpers.Finish(handle: first ?? construct);")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(argument.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "The handle construct is used in an expression, and the analyzer cannot follow it there",
+                    "The handle construct is used in an expression, and the analyzer cannot follow it there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // MC1007. A tuple that holds the handle is not a return, thus the message names the tuple. The first
     // sample makes the tuple for a deconstruction, and the second keeps the tuple in a variable. A
     // lambda that returns the handle keeps the message of a return.
@@ -2509,7 +2591,9 @@ internal sealed class ContinuationAnalyzerTests
                                 {
                                     public static Thing Go() => Base.Create<Thing>(continuation: Build);
 
-                                    private static Constructed<Thing> Build(string output, Constructor<Values> construct)
+                                    private static Constructed<Thing> Build(
+                                        string output,
+                                        Constructor<Values> construct)
                                     {
                                         return Get().Construct({{Samples.Make}});
 

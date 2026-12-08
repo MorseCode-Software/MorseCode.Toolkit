@@ -197,8 +197,9 @@ on the variable only there. Assigning a different handle to the variable ends th
 on a handle from `Constructor.From` isn't reported as if it were the continuation's own. An
 assignment that isn't a declaration can start it, and `next ??= construct` is such an assignment
 for the value on its right. A declaration or an assignment can choose its
-value with a conditional, as in `next = flag ? construct : construct.Select(...);`, and `next` is
-the handle when each branch is. Storing the handle in a variable is reported
+value with a conditional, a `??`, or a switch expression, as in
+`next = flag ? construct : construct.Select(...);`, and `next` is
+the handle when each value the expression can give is. Storing the handle in a variable is reported
 only when some read of the variable that the store reaches isn't the handle, for example when the
 variable gets a different handle on another path. Writing to the variable, naming it on the left
 of `??=`, or passing it as an `out` argument, isn't a use of the handle.
