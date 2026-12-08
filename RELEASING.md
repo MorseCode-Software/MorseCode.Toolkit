@@ -29,11 +29,17 @@ the way they're pushed.
    The check also fails for a tag that names no package, and for a tag whose version doesn't have
    the form above. The message says what it expected.
 
+   It fails too when the commit isn't in the history of `origin/main`. It reads `origin/main` as
+   your clone has it, so fetch first.
+
 2. **Tag the commit**, on `main`:
 
    ```bash
    git tag morsecode-stagedconstruction-0.3.0 <commit>
    ```
+
+   The build of a tag runs the same check before it builds. A tag on a commit that `main` doesn't
+   contain, such as the head of a pull request branch, fails there, and nothing is published.
 
 3. **Push one tag at a time:**
 
@@ -87,6 +93,9 @@ dotnet cake --target=Publish --tag=morsecode-mvvm-0.3.0 --nuget-source=C:/feed
 against the folder first, so a package whose dependency isn't in the folder yet is refused there,
 just as it would be on nuget.org. With `--tag`, Publish pushes only to a folder: it refuses a URL,
 so a rehearsal can't publish by mistake.
+
+Run the release-order check of step 1 in your own clone, not in the scratch clone. There,
+`origin/main` is the `main` of the clone it was made from, which can be behind.
 
 ## After a release
 
