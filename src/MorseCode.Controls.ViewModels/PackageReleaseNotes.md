@@ -74,6 +74,10 @@ package runs the trim, AOT, and single-file analyzers on it and fails on a repor
 needs reflection cannot be released by mistake. The other builds are not marked, because those
 analyzers do not exist for them.
 
+New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
+debugger can step into the source with no symbol server, and a stack trace on .NET shows line
+numbers. The package has a readme, and its metadata gives the URL of the repository.
+
 This package is pre-1.0. Its API can change in a minor version until 1.0.0.
 
 ---
@@ -83,10 +87,6 @@ About this package
 What a view model on SodaFlow gives to a control of the MorseCode toolkit, and the methods that
 build it, with no dependency on a UI framework. It is part of the MorseCode toolkit, which holds
 the conventions that MorseCode Software builds its own applications with.
-
-New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
-debugger can step into the source with no symbol server, and a stack trace on .NET shows line
-numbers. The package has a readme, and its metadata gives the URL of the repository.
 
 Targets net472, net6.0, net8.0, and netstandard2.0. Depends on MorseCode.Mvvm, SodaFlow,
 SodaFlow.Bindable.ObjectModel, SodaFlow.Collections, and SodaFlow.Functional.
