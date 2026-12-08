@@ -4,6 +4,9 @@ title: Which package do I install?
 
 # Which package do I install?
 
+> [!NOTE]
+> This page describes version 0.3.0 of the libraries, which is not yet on nuget.org.
+
 The packages version independently, and all of them are pre-1.0.
 
 | Package | Install it when | Depends on |

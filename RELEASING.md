@@ -77,3 +77,9 @@ so a rehearsal can't publish by mistake.
 
 The samples reference published packages at a pinned version. Moving them to the new version is a
 change of its own, made in a pull request with the lock files that the restore rewrites.
+
+The site is built from `main`, so a page can describe a version before nuget.org lists it. Such a
+page says so in a note under its title. `docs/docs/packages.md` and
+`docs/docs/virtualizing-items-control.md` carry that note for 0.3.0. Remove both notes, in a pull
+request, once nuget.org lists `MorseCode.Controls.UI.Avalonia` 0.3.0. It depends on the other
+libraries at 0.3.0, so they are listed by then.
