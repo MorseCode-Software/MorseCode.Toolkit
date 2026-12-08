@@ -37,8 +37,12 @@ var configuration = Argument("configuration", "Release");
 var sampleName = Argument("sample", string.Empty);
 
 var solution = File("./src/MorseCode.Toolkit.slnx");
-// The program that Verify-Roslyn-Floor runs. It is in the solution, so Build compiles it.
-var roslynFloorProject = File("./src/MorseCode.Analyzers.RoslynFloor/MorseCode.Analyzers.RoslynFloor.csproj");
+// The programs that Verify-Roslyn-Floor runs. They are in the solution, so Build compiles them.
+var roslynFloorProjects = new[]
+{
+    File("./src/MorseCode.Analyzers.RoslynFloor/MorseCode.Analyzers.RoslynFloor.csproj"),
+    File("./src/MorseCode.Analyzers.RoslynFloor.CSharp12/MorseCode.Analyzers.RoslynFloor.CSharp12.csproj"),
+};
 var artifactsDirectory = Directory("./artifacts");
 var coverageDirectory = Directory("./coverage");
 var coverageSettings = File("./coverage.runsettings");
@@ -202,6 +206,9 @@ Task("Pack")
 // exists there, and not that the analyzers and the code fixes behave the same on it. This runs the
 // program that references Roslyn 4.4 itself. It fails on an analyzer or a code fix that throws, on a
 // report that its sample does not expect or does not get, and on a fix whose result does not compile.
+// C# 11, the language of Roslyn 4.4, has no primary constructor on a class or a struct, so MC0003 has
+// nothing to report there. The same program then runs on Roslyn 4.8, the first with C# 12, with a part
+// of the sample that MC0003 reports.
 //
 // Not part of Test. The analyzer tests load a later Roslyn, and one process loads one Roslyn, so the
 // floor is a program of its own and not a test project: dotnet test does not run it, and it adds
@@ -211,13 +218,16 @@ Task("Verify-Roslyn-Floor")
     .IsDependentOn("Build")
     .Does(() =>
 {
-    DotNetRun(
-        roslynFloorProject.Path.FullPath,
-        new DotNetRunSettings
-        {
-            Configuration = configuration,
-            NoBuild = true,
-        });
+    foreach (var project in roslynFloorProjects)
+    {
+        DotNetRun(
+            project.Path.FullPath,
+            new DotNetRunSettings
+            {
+                Configuration = configuration,
+                NoBuild = true,
+            });
+    }
 });
 
 // compiler(line): RuleId: text - the shape an editor, a log reader and a person already scan.

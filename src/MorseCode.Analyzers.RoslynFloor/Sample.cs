@@ -9,7 +9,8 @@ namespace MorseCode.Analyzers.RoslynFloor;
 ///         The sample is C# 11, which is the language of Roslyn 4.4. C# 11 has no
 ///         primary constructor on a class or a struct. Thus, MC0003 has nothing to
 ///         report here, and the sample shows only that its analyzer reads the types
-///         of an older language without an error.
+///         of an older language without an error. The program on Roslyn 4.8 adds a
+///         part in C# 12 that MC0003 reports.
 ///     </para>
 ///     <para>
 ///         A line with the comment <c>/* expect: ... */</c> marks the reports

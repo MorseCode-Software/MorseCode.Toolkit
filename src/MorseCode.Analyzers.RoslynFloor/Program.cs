@@ -24,15 +24,18 @@ namespace MorseCode.Analyzers.RoslynFloor;
 ///     <para>
 ///         The analyzer tests run on a later Roslyn, as the compiler of a user is.
 ///         This project references the Roslyn that the analyzers compile against.
-///         The program compiles <see cref="Sample" /> with that compiler. It then
-///         runs each analyzer, each fix that a provider offers, and each fix of all
-///         reports.
+///         The program compiles <see cref="Floor.Text" /> with that compiler. It
+///         then runs each analyzer, each fix that a provider offers, and each fix
+///         of all reports. A second project runs the same program on Roslyn 4.8,
+///         with a part of the sample in C# 12. MC0003 has nothing to report in
+///         C# 11. Each project gives its Roslyn and its code in
+///         <see cref="Floor" />.
 ///     </para>
 ///     <para>
 ///         The program fails when an analyzer or a provider throws, and when the
 ///         reports are not those that the sample marks. It fails when the result of
 ///         a fix does not compile. It also fails when the Roslyn that runs is not
-///         the Roslyn that the analyzers reference. Run it with
+///         <see cref="Floor.Roslyn" />. Run it with
 ///         <c>dotnet cake --target=Verify-Roslyn-Floor</c>.
 ///     </para>
 /// </remarks>
@@ -73,8 +76,8 @@ internal static class Program
         return failures.Length == 0 ? 0 : 1;
     }
 
-    // The Roslyn that runs must be the Roslyn that the analyzers and the code fixes reference, which is the
-    // oldest that the package supports. A later Roslyn in this project makes the run pass and shows nothing.
+    // The Roslyn that runs must be the Roslyn of this program. On the floor, that is the Roslyn that the analyzers
+    // and the code fixes reference. A later Roslyn in the project makes the run pass and shows nothing.
     private static IEnumerable<string> RoslynFailures()
     {
         Assembly[] shipped =
@@ -100,9 +103,9 @@ internal static class Program
             Console.WriteLine(
                 value: $"{reference.Name} {running} runs, and the package references {reference.Version}.");
 
-            if (running != reference.Version)
+            if (running != Floor.Roslyn)
             {
-                yield return $"{reference.Name} {running} runs, and not the {reference.Version} of the package.";
+                yield return $"{reference.Name} {running} runs, and not the {Floor.Roslyn} of this program.";
             }
         }
     }
@@ -128,7 +131,7 @@ internal static class Program
                             nullableContextOptions: NullableContextOptions.Enable),
                         parseOptions: new CSharpParseOptions(languageVersion: language),
                         metadataReferences: PlatformReferences()))
-                .AddDocument(name: "Sample.cs", text: SourceText.From(text: Sample.Text));
+                .AddDocument(name: "Sample.cs", text: SourceText.From(text: Floor.Text));
 
         Compilation? compilation =
             await document.Project.GetCompilationAsync().ConfigureAwait(continueOnCapturedContext: false);
@@ -149,7 +152,7 @@ internal static class Program
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         Diagnostic[] reports = [.. found.OrderBy(keySelector: static report => report.Location.SourceSpan.Start)];
-        Expected[] expected = [.. Expectations(text: Sample.Text)];
+        Expected[] expected = [.. Expectations(text: Floor.Text)];
 
         foreach (Diagnostic report in reports)
         {

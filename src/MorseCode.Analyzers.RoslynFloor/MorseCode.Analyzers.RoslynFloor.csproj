@@ -21,14 +21,15 @@
 
     <!--
         The Roslyn that MorseCode.Analyzers.csproj and MorseCode.Analyzers.CodeFixes.csproj compile
-        against, and not a later one. A change of the floor there is a change here. The program reads
-        the versions that those two assemblies reference, and fails when a different Roslyn runs.
+        against, and not a later one. A change of the floor there is a change here, and in Floor.cs.
+        The program fails when a different Roslyn runs.
     -->
     <ItemGroup>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.4.0"/>
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="Floor.cs"/>
         <Compile Include="Program.cs"/>
         <Compile Include="Sample.cs"/>
     </ItemGroup>
