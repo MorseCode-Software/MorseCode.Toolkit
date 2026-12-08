@@ -118,9 +118,10 @@ parameter whose type is a struct, such as `point.X = 5`, counts as writing `poin
 field that is itself a struct, because C# tracks each field of a struct variable that has no value
 yet. Writing a field of an object, such as `grid.Rows = 3`, doesn't. It isn't offered either when a
 directive such as `#if` sits between the arguments, because the directive would end up guarding a
-different argument, or when the move would leave code after a `//` comment on the same line. That
-happens when the list above ends with `a: 1);`, because the comment of `c` would land before the
-parenthesis, and when the comment would land before another argument on its line.
+different argument, or when the move would leave something after a `//` comment on the same line.
+That happens when the list above ends with `a: 1);`, because the comment of `c` would land before
+the parenthesis, when the comment would land before another argument on its line, and when it would
+land before a second `//` comment, after a comma that has a comment of its own.
 
 ## Changing its severity
 

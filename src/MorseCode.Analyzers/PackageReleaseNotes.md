@@ -97,12 +97,9 @@ assignment where it passed with 0.1.2: bit operations on bytes and shorts are wh
 New: code fixes for MC0001 and MC0003, in a second assembly, MorseCode.Analyzers.CodeFixes, beside
 the analyzer under analyzers/dotnet/cs. An editor loads it, and the compiler does not, because a
 code fix needs the Roslyn workspaces. For MC0001, the fix puts the arguments in the order of the
-parameters, and each position of the list keeps its line. Each argument takes its comments with it,
-and a // comment ends up after the comma of the new position of its argument, so a list with one
-argument and one // comment on each line keeps each comment beside its argument. The fix is not
-offered where a // comment would get code after it on its line. C# evaluates arguments in the order
-of the source, thus a new order can change what runs first. Where it cannot, because no argument has
-an effect, or one has and each other argument is a constant, the title of the fix says only that it
+parameters, and each position of the list keeps its line. C# evaluates arguments in the order of the
+source, thus a new order can change what runs first. Where it cannot, because no argument has an
+effect, or one has and each other argument is a constant, the title of the fix says only that it
 puts the arguments in order. In each other case, the title says that it changes the order in which
 they run, and the fix has a different equivalence key, so a fix of all reports with the first key
 never moves an effect. The fix is not offered when one argument declares a variable that a different
@@ -126,10 +123,12 @@ again fails with MissingMethodException, a dynamic argument fails with RuntimeBi
 System.Text.Json refuses to deserialize through the constructor. For a public constructor of a
 published package, the change that the rule asks for is thus a binary breaking change.
 
-In the MC0001 fix, each argument takes its comments with it while each position keeps its line. The
-fix is not offered where a directive such as #if is between the arguments, or where a comment to the
-end of a line would come to rest before a closing parenthesis on its line. For its title, an
-explicit cast that can throw, such as an unbox, counts as an effect. So does a delegate from a
+In the MC0001 fix, each argument takes its comments with it while each position keeps its line. A
+// comment ends up after the comma of the new position of its argument, so a list with one argument
+and one // comment on each line keeps each comment beside its argument. The fix is not offered where
+a directive such as #if is between the arguments, or where a // comment would have something after
+it on its line: a closing parenthesis, a different argument, or a second // comment. For its title,
+an explicit cast that can throw, such as an unbox, counts as an effect. So does a delegate from a
 method of an instance that can be null, also when it is written with new or a cast, because it
 throws ArgumentException where a field read would throw NullReferenceException. A delegate from a
 static method, from this, or from a value does not count, also as a method group.
