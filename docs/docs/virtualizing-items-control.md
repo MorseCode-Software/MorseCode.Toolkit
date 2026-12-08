@@ -311,8 +311,14 @@ The source keeps the key of the request, not a position. While the request waits
 its position follows the key: an edit that moves the item changes the `ScrollRequest` to the new
 position and keeps its number, so the control scrolls to where the item is by the time it can
 scroll. While the collection doesn't have the key, the request is `None`, and it comes back if the
-key does. The report of the control clears the request by its number, so a report that names the
-position from before an edit still clears it.
+key does.
+
+The report of the control clears the request only if it names the request's number and the position
+the key has when the report arrives. A report that names the position from before an edit means the
+control scrolled to where the item was, so the source keeps the request and gives it the next
+number. That is a new value, so the control scrolls to where the item is and reports again. The
+same goes for a report that arrives while the collection doesn't have the key: the request stays
+`None`, and it comes back with a new number if the key does.
 
 A key that the collection doesn't have once the edits of the request's transaction are applied
 makes no request, even if the collection gets the key later. Everything else is the same as with
@@ -333,8 +339,8 @@ make the two overloads indistinguishable.
 - A request that the view model makes while a report is on its way is kept. The report names the
   request it handled, position and number, and the view model clears the request only if it is
   still that one. A new request for the same position has a new number, so the report does not
-  clear it. A source that scrolls by key compares the number alone, because the position of its
-  request can change before the report arrives.
+  clear it. A source that scrolls by key treats a request that moved the same way: a report that
+  names the old position does not clear it, and the request gets a new number.
 - The control scrolls once for each request. A change of the `TotalCount` of `Rows` before the view
   model has cleared the request does not scroll again.
 - The tests of the control use these methods with a real SodaFlow graph, including a request made
@@ -523,7 +529,9 @@ Scrolling:
 - Scroll once for each `ScrollRequest` value, then run `ScrollHandled` with that value. Each request
   has a number of its own, so two requests for the same position are different values. A source
   that scrolls by key can move a waiting request to a new position and keep its number. That is a
-  new value too, so scroll to the position of the value you have when you can scroll.
+  new value too, so scroll to the position of the value you have when you can scroll. If your
+  report names a position the key has left, that source keeps the request and gives it a new
+  number. Treat it as any new value: scroll for it and report it.
 - Mark the request as handled before you run `ScrollHandled`. The view model can clear or replace
   it while the action runs, and that new value must not be marked as handled.
 - Let a position past the end of the list wait until the count reaches it. A negative position can
