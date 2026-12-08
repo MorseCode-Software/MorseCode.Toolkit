@@ -165,6 +165,9 @@ internal static class Sample
                 When(b: int.TryParse("1", out parsed), a: parsed);
                 /* expect: MC0001 */
                 When(b: int.TryParse("1", out int declared), a: declared);
+                Point point;
+                /* expect: MC0001 */
+                Three(c: point.X = 5, b: 1, a: point.X);
             }
 
             public static void Casts(

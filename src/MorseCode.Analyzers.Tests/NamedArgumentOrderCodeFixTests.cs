@@ -62,6 +62,22 @@ internal sealed class NamedArgumentOrderCodeFixTests
             public int Size() => this.Rows;
         }
 
+        public struct Point
+        {
+            public int X;
+
+            public int Y;
+
+            public Depth Inner;
+
+            public Grid Owner;
+        }
+
+        public struct Depth
+        {
+            public int Z;
+        }
+
         public class Base(int a, int b)
         {
             public int Sum { get; } = a + b;
@@ -514,8 +530,10 @@ internal sealed class NamedArgumentOrderCodeFixTests
     // before the write. The variable of the first two samples has no value before the call, and the result of
     // the fix did not compile (CS0165). Thus, the provider offers no fix. The samples show each type of write:
     // an assignment, an out argument, a compound assignment, an increment, a decrement, a ref argument, and a
-    // deconstruction. The guard reads only the syntax. Thus, the field that the last sample writes by its name
-    // alone counts too.
+    // deconstruction. The guard reads only the syntax. Thus, the field that the sample after them writes by its
+    // name alone counts too. The compiler tracks each field of a struct local with no value. Thus, a write to a
+    // field counts as a write to the local, also through a field of a struct in it. The result of the fix did not
+    // compile for the last three samples (CS0170).
     [Test]
     [Arguments("int n; result = Calls.Three(c: n = 5, b: 1, a: n);")]
     [Arguments("int n; result = Calls.When(b: int.TryParse(\"1\", out n), a: n);")]
@@ -527,6 +545,9 @@ internal sealed class NamedArgumentOrderCodeFixTests
     [Arguments("int n; int m; result = Calls.Pair(b: ((n, m) = (5, 6)).Item2, a: n);")]
     [Arguments("int n; result = Calls.Three(c: (n) = 5, b: 1, a: n);")]
     [Arguments("result = Calls.Pair(b: Field = 5, a: Field);")]
+    [Arguments("Point s; result = Calls.Pair(b: s.X = 5, a: s.X);")]
+    [Arguments("Point s; s.Y = 1; result = Calls.Three(c: (s.X = 5) + s.Y, b: 1, a: s.X);")]
+    [Arguments("Point s; result = Calls.Pair(b: s.Inner.Z = 5, a: s.Inner.Z);")]
     public async Task NoFixIsOfferedWhenAMoveWouldReadAVariableBeforeItsWrite(string statements)
     {
         IReadOnlyList<CodeFixHarness.Offer> offers =
@@ -536,7 +557,8 @@ internal sealed class NamedArgumentOrderCodeFixTests
     }
 
     // No other argument names the variable that the first call writes, thus no read can come before the write,
-    // and the call gets its fix. The second call writes a field of an object, which is not a name alone.
+    // and the call gets its fix. The second call writes a field of an object, which is not a name alone. The third
+    // call writes a field of an object that a struct local refers to. That write does not write the local.
     [Test]
     public async Task AWriteThatNoOtherArgumentNamesGetsTheFix()
     {
@@ -545,6 +567,8 @@ internal sealed class NamedArgumentOrderCodeFixTests
                     int n;
                     result = Calls.Three(c: n = 5, b: 1, a: x);
                     result = Calls.Pair(b: grid.Rows = 3, a: grid.Rows);
+                    Point p = new() { Owner = grid };
+                    result = Calls.Pair(b: p.Owner.Rows = 3, a: p.Owner.Rows);
             """;
 
         IReadOnlyList<CodeFixHarness.Offer> offers =
@@ -552,7 +576,7 @@ internal sealed class NamedArgumentOrderCodeFixTests
 
         await Assert.That(offers.Select(selector: static offer => offer.Key ?? string.Empty))
             .IsEquivalentTo(
-                expected: [ChangesEvaluationKey, ChangesEvaluationKey],
+                expected: [ChangesEvaluationKey, ChangesEvaluationKey, ChangesEvaluationKey],
                 ordering: CollectionOrdering.Matching);
 
         await Assert.That(offers.Select(selector: static offer => offer.Result))
@@ -566,14 +590,18 @@ internal sealed class NamedArgumentOrderCodeFixTests
                     Source(
                         body: body.Replace(
                             oldValue: "Pair(b: grid.Rows = 3, a: grid.Rows)",
-                            newValue: "Pair(a: grid.Rows, b: grid.Rows = 3)"))
+                            newValue: "Pair(a: grid.Rows, b: grid.Rows = 3)")),
+                    Source(
+                        body: body.Replace(
+                            oldValue: "Pair(b: p.Owner.Rows = 3, a: p.Owner.Rows)",
+                            newValue: "Pair(a: p.Owner.Rows, b: p.Owner.Rows = 3)"))
                 ],
                 ordering: CollectionOrdering.Matching);
     }
 
-    // A fix of all reports with the key that changes the evaluation uses the same guard. Thus, it leaves the two
-    // calls that write a variable that a different argument names. It fixes the third call. Before, it moved all
-    // three, and the result did not compile.
+    // A fix of all reports with the key that changes the evaluation uses the same guard. Thus, it leaves each call
+    // that writes a variable or a field of a struct local that a different argument names. It fixes the last
+    // call. Before, it moved all of them, and the result did not compile.
     [Test]
     public async Task AFixOfAllReportsLeavesAWriteThatADifferentArgumentNames()
     {
@@ -583,6 +611,8 @@ internal sealed class NamedArgumentOrderCodeFixTests
                     result = Calls.Three(c: n = 5, b: 1, a: n);
                     int m;
                     result = Calls.When(b: int.TryParse("1", out m), a: m);
+                    Point s;
+                    result = Calls.Pair(b: s.X = 5, a: s.X);
                     result = Calls.Pair(b: Calls.Next(), a: x);
             """;
 

@@ -184,7 +184,8 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         }
 
         if (arguments.Arguments.Any(
-                predicate: argument => SetsANameOfAnother(argument: argument, arguments: arguments.Arguments)))
+                predicate: argument =>
+                    SetsANameOfAnother(model: model, argument: argument, arguments: arguments.Arguments)))
         {
             return null;
         }
@@ -203,9 +204,16 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     }
 
     // True when the argument declares or writes a variable, and a different argument of the list has its name.
-    private static bool SetsANameOfAnother(SyntaxNode argument, SeparatedSyntaxList<ArgumentSyntax> arguments)
+    private static bool SetsANameOfAnother(
+        SemanticModel model,
+        SyntaxNode argument,
+        SeparatedSyntaxList<ArgumentSyntax> arguments)
     {
-        HashSet<string> set = [.. argument.DescendantNodesAndSelf().SelectMany(selector: NamesThatItSets)];
+        HashSet<string> set =
+        [
+            .. argument.DescendantNodesAndSelf()
+                .SelectMany(selector: node => NamesThatItSets(model: model, node: node))
+        ];
 
         return set.Count > 0
                && arguments
@@ -215,36 +223,59 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     }
 
     // The names of the variables that a node declares or writes. A write is an assignment, a compound
-    // assignment, an increment, a decrement, or an argument with out or ref. The check reads only the syntax.
-    // Thus, each name alone counts, also the name of a field, and a member of an object does not.
-    private static IEnumerable<string> NamesThatItSets(SyntaxNode node) =>
+    // assignment, an increment, a decrement, or an argument with out or ref. The check compares only names.
+    // Thus, each name alone counts, also the name of a field. A member of an object does not count.
+    private static IEnumerable<string> NamesThatItSets(SemanticModel model, SyntaxNode node) =>
         node switch
         {
             SingleVariableDesignationSyntax designation => [designation.Identifier.ValueText],
-            AssignmentExpressionSyntax assignment => NamesIn(target: assignment.Left),
+            AssignmentExpressionSyntax assignment => NamesIn(model: model, target: assignment.Left),
             PrefixUnaryExpressionSyntax prefix
                 when prefix.IsKind(kind: SyntaxKind.PreIncrementExpression)
                      || prefix.IsKind(kind: SyntaxKind.PreDecrementExpression) =>
-                NamesIn(target: prefix.Operand),
+                NamesIn(model: model, target: prefix.Operand),
             PostfixUnaryExpressionSyntax postfix
                 when postfix.IsKind(kind: SyntaxKind.PostIncrementExpression)
                      || postfix.IsKind(kind: SyntaxKind.PostDecrementExpression) =>
-                NamesIn(target: postfix.Operand),
+                NamesIn(model: model, target: postfix.Operand),
             ArgumentSyntax passed
                 when passed.RefKindKeyword.IsKind(kind: SyntaxKind.OutKeyword)
                      || passed.RefKindKeyword.IsKind(kind: SyntaxKind.RefKeyword) =>
-                NamesIn(target: passed.Expression),
+                NamesIn(model: model, target: passed.Expression),
             _ => []
         };
 
-    // The names in the target of a write: a name alone, also in parentheses, and each such name of a tuple.
-    private static IEnumerable<string> NamesIn(ExpressionSyntax target) =>
+    // The names in the target of a write: a name alone, also in parentheses, and each such name of a tuple. A
+    // field of a struct local or a struct parameter gives the name of that variable.
+    private static IEnumerable<string> NamesIn(SemanticModel model, ExpressionSyntax target) =>
         target switch
         {
             IdentifierNameSyntax name => [name.Identifier.ValueText],
-            ParenthesizedExpressionSyntax parenthesized => NamesIn(target: parenthesized.Expression),
+            ParenthesizedExpressionSyntax parenthesized => NamesIn(model: model, target: parenthesized.Expression),
             TupleExpressionSyntax tuple =>
-                tuple.Arguments.SelectMany(selector: static element => NamesIn(target: element.Expression)),
+                tuple.Arguments.SelectMany(selector: element => NamesIn(model: model, target: element.Expression)),
+            MemberAccessExpressionSyntax access when access.IsKind(kind: SyntaxKind.SimpleMemberAccessExpression) =>
+                VariableOfFields(model: model, receiver: access.Expression),
+            _ => []
+        };
+
+    // The compiler tracks the value of each field of a struct variable, also through a field of a struct in it.
+    // Thus, a write to such a field can be the first write to the variable. The new order can then put a read of
+    // the variable before it (CS0170). A field of an object is not part of the variable, thus the walk stops at
+    // a reference type.
+    private static IEnumerable<string> VariableOfFields(SemanticModel model, ExpressionSyntax receiver) =>
+        receiver switch
+        {
+            ParenthesizedExpressionSyntax parenthesized =>
+                VariableOfFields(model: model, receiver: parenthesized.Expression),
+            IdentifierNameSyntax name
+                when model.GetSymbolInfo(expression: name).Symbol
+                    is ILocalSymbol { Type.IsValueType: true } or IParameterSymbol { Type.IsValueType: true } =>
+                [name.Identifier.ValueText],
+            MemberAccessExpressionSyntax access
+                when access.IsKind(kind: SyntaxKind.SimpleMemberAccessExpression)
+                     && model.GetSymbolInfo(expression: access).Symbol is IFieldSymbol { Type.IsValueType: true } =>
+                VariableOfFields(model: model, receiver: access.Expression),
             _ => []
         };
 
