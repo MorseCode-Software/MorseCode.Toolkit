@@ -28,7 +28,10 @@ value is a conditional, a null coalescing, or a switch expression gives the vari
 that the expression can give, and ??= adds its value to the values that the variable already has.
 A variable that a
 pattern declares for the value it tests, such as is var next, gets that value. A local variable is
-the handle at a read only when each value that can reach the read is the handle. MC1005 reports a
+the handle at a read only when each value that can reach the read is the handle. The analyzer
+decides that for all the reads of a continuation in one pass, so a variable that many branches of a
+loop write, or a long sequence of Select calls on one variable, does not slow the compile or stop
+the compiler. MC1005 reports a
 function for Construct that does not read the values of the base. MC1006 reports a continuation
 that does not use its handle. These six are warnings, and each reports only what it can prove.
 MC1007 is information: it reports where the handle goes to code that the analyzer cannot follow,
