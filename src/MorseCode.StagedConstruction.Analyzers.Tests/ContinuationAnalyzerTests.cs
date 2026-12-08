@@ -270,6 +270,112 @@ internal sealed class ContinuationAnalyzerTests
         }
     }
 
+    // MatchVoid of Maybe and of each Either, and Map of Maybe, call one function before they return. Each
+    // has an overload with a state.
+    [Test]
+    public async Task EachKnownMatchVoidAndMapCanHoldTheHandleInItsFunctions()
+    {
+        const string some = "SodaFlow.Functional.Maybe.Some(value: 1)";
+        const string result = "made = construct.Construct(MAKE)";
+
+        string[] names = ["onFirst", "onSecond", "onThird", "onFourth", "onFifth", "onSixth", "onSeventh", "onEighth"];
+
+        IEnumerable<string> calls =
+        [
+            $"{some}.MatchVoid(onSome: value => {result}, onNone: () => {result});",
+            $"{some}.MatchVoid(state: 2, onSome: (state, value) => {result}, onNone: state => {result});",
+            $"_ = {some}.Map(f: value => {result});",
+            $"_ = {some}.Map(state: 2, f: (state, value) => {result});",
+
+            // An Either of two types to an Either of eight types, each with an action for each case.
+            .. from count in Enumerable.Range(start: 2, count: 7)
+            let types = string.Join(separator: ", ", values: Enumerable.Repeat(element: "int", count: count))
+            let cases = names.Take(count: count)
+            from arguments in new[]
+            {
+                string.Join(
+                    separator: ", ",
+                    values: cases.Select(selector: static name => $"{name}: value => {result}")),
+                "state: 2, "
+                + string.Join(
+                    separator: ", ",
+                    values: cases.Select(selector: static name => $"{name}: (state, value) => {result}"))
+            }
+            select $"default(SodaFlow.Functional.Either<{types}>).MatchVoid({arguments});"
+        ];
+
+        foreach (string call in calls)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(
+                        statements: $"""
+                                     Constructed<Thing>? made = null;
+                                     {call.Replace(oldValue: "MAKE", newValue: Samples.Make)}
+
+                                     return made ?? throw new InvalidOperationException();
+                                     """)
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Ids(found: found)).IsEmpty().Because(message: call);
+        }
+    }
+
+    // A call through IMaybe or through the interface of an Either runs the same code as a call on the
+    // type. The interfaces have Match and MatchVoid, and IMaybe also has MatchSome and MatchNone.
+    [Test]
+    public async Task EachKnownMemberOfAnInterfaceCanHoldTheHandleInItsFunctions()
+    {
+        const string maybe = "((SodaFlow.Functional.IMaybe)SodaFlow.Functional.Maybe.Some(value: 1))";
+        const string result = "construct.Construct(MAKE)";
+
+        string[] names = ["onFirst", "onSecond", "onThird", "onFourth", "onFifth", "onSixth", "onSeventh", "onEighth"];
+        string[] counts = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+
+        IEnumerable<string> calls =
+        [
+            $"made = {maybe}.Match(onSome: value => {result}, onNone: () => {result});",
+            $"{maybe}.MatchVoid(onSome: value => made = {result}, onNone: () => made = {result});",
+            $"{maybe}.MatchSome(onSome: value => made = {result});",
+            $"{maybe}.MatchNone(onNone: () => made = {result});",
+
+            // The interface of an Either of two types to the interface of an Either of eight types.
+            .. from count in Enumerable.Range(start: 2, count: 7)
+            let types = string.Join(separator: ", ", values: Enumerable.Repeat(element: "int", count: count))
+            let either =
+                $"((SodaFlow.Functional.IEitherOf{counts[count - 2]})default(SodaFlow.Functional.Either<{types}>))"
+            let cases = names.Take(count: count)
+            from call in new[]
+            {
+                $"made = {either}.Match("
+                + string.Join(
+                    separator: ", ",
+                    values: cases.Select(selector: static name => $"{name}: value => {result}"))
+                + ");",
+                $"{either}.MatchVoid("
+                + string.Join(
+                    separator: ", ",
+                    values: cases.Select(selector: static name => $"{name}: value => made = {result}"))
+                + ");"
+            }
+            select call
+        ];
+
+        foreach (string call in calls)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(
+                        statements: $"""
+                                     Constructed<Thing>? made = null;
+                                     {call.Replace(oldValue: "MAKE", newValue: Samples.Make)}
+
+                                     return made ?? throw new InvalidOperationException();
+                                     """)
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Ids(found: found)).IsEmpty().Because(message: call);
+        }
+    }
+
     // MatchAsync of Maybe is not on the list of names. Its functions are asynchronous, and such a function
     // can continue after MatchAsync returns.
     [Test]

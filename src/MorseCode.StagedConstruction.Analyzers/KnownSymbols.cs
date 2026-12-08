@@ -18,7 +18,8 @@ internal sealed class KnownSymbols
     // A member that calls its function before it returns, as a type name and a member name. The
     // InstantHandle attribute says the same thing, but SodaFlow does not compile the attribute into
     // its assemblies, thus the analyzer cannot read it there. An asynchronous member such as MatchAsync
-    // is not on the list, because its function can continue after the member returns.
+    // is not on the list, because its function can continue after the member returns. A call through
+    // IMaybe or through the interface of an Either runs the code of Maybe or of that Either.
     private static readonly ImmutableArray<(string Type, string Member)> InstantMembers =
         ImmutableArray.Create(
             ("SodaFlow.Transaction", "Run"),
@@ -32,15 +33,42 @@ internal sealed class KnownSymbols
             ("SodaFlow.BehaviorLooper`1", "WithCaptures"),
             ("SodaFlow.BehaviorLooper`1", "WithoutCaptures"),
             ("SodaFlow.Functional.Maybe`1", "Match"),
+            ("SodaFlow.Functional.Maybe`1", "MatchVoid"),
             ("SodaFlow.Functional.Maybe`1", "MatchSome"),
             ("SodaFlow.Functional.Maybe`1", "MatchNone"),
+            ("SodaFlow.Functional.Maybe`1", "Map"),
+            ("SodaFlow.Functional.IMaybe", "Match"),
+            ("SodaFlow.Functional.IMaybe", "MatchVoid"),
+            ("SodaFlow.Functional.IMaybe", "MatchSome"),
+            ("SodaFlow.Functional.IMaybe", "MatchNone"),
             ("SodaFlow.Functional.Either`2", "Match"),
+            ("SodaFlow.Functional.Either`2", "MatchVoid"),
             ("SodaFlow.Functional.Either`3", "Match"),
+            ("SodaFlow.Functional.Either`3", "MatchVoid"),
             ("SodaFlow.Functional.Either`4", "Match"),
+            ("SodaFlow.Functional.Either`4", "MatchVoid"),
             ("SodaFlow.Functional.Either`5", "Match"),
+            ("SodaFlow.Functional.Either`5", "MatchVoid"),
             ("SodaFlow.Functional.Either`6", "Match"),
+            ("SodaFlow.Functional.Either`6", "MatchVoid"),
             ("SodaFlow.Functional.Either`7", "Match"),
-            ("SodaFlow.Functional.Either`8", "Match"));
+            ("SodaFlow.Functional.Either`7", "MatchVoid"),
+            ("SodaFlow.Functional.Either`8", "Match"),
+            ("SodaFlow.Functional.Either`8", "MatchVoid"),
+            ("SodaFlow.Functional.IEitherOfTwo", "Match"),
+            ("SodaFlow.Functional.IEitherOfTwo", "MatchVoid"),
+            ("SodaFlow.Functional.IEitherOfThree", "Match"),
+            ("SodaFlow.Functional.IEitherOfThree", "MatchVoid"),
+            ("SodaFlow.Functional.IEitherOfFour", "Match"),
+            ("SodaFlow.Functional.IEitherOfFour", "MatchVoid"),
+            ("SodaFlow.Functional.IEitherOfFive", "Match"),
+            ("SodaFlow.Functional.IEitherOfFive", "MatchVoid"),
+            ("SodaFlow.Functional.IEitherOfSix", "Match"),
+            ("SodaFlow.Functional.IEitherOfSix", "MatchVoid"),
+            ("SodaFlow.Functional.IEitherOfSeven", "Match"),
+            ("SodaFlow.Functional.IEitherOfSeven", "MatchVoid"),
+            ("SodaFlow.Functional.IEitherOfEight", "Match"),
+            ("SodaFlow.Functional.IEitherOfEight", "MatchVoid"));
 
     private readonly INamedTypeSymbol continuation;
     private readonly INamedTypeSymbol constructor;

@@ -223,8 +223,9 @@ has returned. These run it before returning, and aren't reported:
 - `ForwardReference<T>.WithCaptures` and `WithoutCaptures`.
 - The `WithCaptures` and `WithoutCaptures` blocks of `Cell.Loop`, `Stream.Loop`, and
   `Behavior.Loop`.
-- `Match`, `MatchSome`, and `MatchNone` of `Maybe<T>`, and `Match` of each `Either`, from
-  `SodaFlow.Functional`.
+- `Match`, `MatchVoid`, `MatchSome`, `MatchNone`, and `Map` of `Maybe<T>`, and `Match` and
+  `MatchVoid` of each `Either`, from `SodaFlow.Functional`. The same members called through
+  `IMaybe` or through the interface of an `Either`, such as `IEitherOfTwo`, count too.
 - The function given to `Construct`, and any continuation.
 - A parameter marked `[InstantHandle]`, from `JetBrains.Annotations`.
 

@@ -50,8 +50,9 @@ construct.Construct<Thing>, also makes a delegate, and it is read in the same wa
 its receiver runs before the receiver returns is not reported. The analyzer reads [InstantHandle]
 on a parameter of the same project, and it knows by name the members of SodaFlow that run their
 function at once: Transaction.Run and RunVoid, the WithCaptures and WithoutCaptures blocks of
-ForwardReference and of the loops, and, in SodaFlow.Functional, Match, MatchSome, and MatchNone of
-Maybe<T> and Match of each Either. A C#
+ForwardReference and of the loops, and, in SodaFlow.Functional, Match, MatchVoid, MatchSome,
+MatchNone, and Map of Maybe<T> and Match and MatchVoid of each Either, also through IMaybe and the
+interface of each Either. A C#
 project that has this package anywhere in its packages runs the analyzer with no step of its own,
 and a rule is turned off by its severity in .editorconfig. The documentation page on the
 continuation rules describes each one. The analyzer needs Roslyn 4.4 or later: the .NET 7 SDK or
