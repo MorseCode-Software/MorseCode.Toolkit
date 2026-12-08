@@ -97,6 +97,73 @@ public sealed class VirtualItemsSourceExtensionsTests
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
 
+    // Each other overload that takes clears also gives them to the request. The keys of the collection are
+    // their positions, thus a request by key and a request by position give the same value.
+    [Test]
+    [Arguments("a collection")]
+    [Arguments("a collection, with onEvicted")]
+    [Arguments("a collection by key")]
+    [Arguments("a collection by key, with onEvicted")]
+    [Arguments("a whole list")]
+    public async Task AClearOfTheViewModelWithdrawsARequestOfEachOtherOverload(string overload)
+    {
+        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<Unit> clears = Stream.CreateSink<Unit>();
+        ReactiveCollection<int, int, int> collection = Collection(total: 10);
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: IVirtualItemsSource (output) =>
+                    overload switch
+                    {
+                        "a collection" =>
+                            output.CreateVirtualItemsSource(
+                                collection: collection,
+                                project: static key => new VirtualRow(Position: key),
+                                scrollRequests: requests,
+                                clears: clears),
+                        "a collection, with onEvicted" =>
+                            output.CreateVirtualItemsSource(
+                                collection: collection,
+                                project: static key => new VirtualRow(Position: key),
+                                onEvicted: static _ => { },
+                                scrollRequests: requests,
+                                clears: clears),
+                        "a collection by key" =>
+                            output.CreateVirtualItemsSourceByKey(
+                                collection: collection,
+                                project: static key => new VirtualRow(Position: key),
+                                scrollRequests: requests,
+                                clears: clears),
+                        "a collection by key, with onEvicted" =>
+                            output.CreateVirtualItemsSourceByKey(
+                                collection: collection,
+                                project: static key => new VirtualRow(Position: key),
+                                onEvicted: static _ => { },
+                                scrollRequests: requests,
+                                clears: clears),
+                        "a whole list" =>
+                            output.CreateVirtualItemsSource(
+                                rows: Cell.Constant(Rows(count: 10)),
+                                scrollRequests: requests,
+                                clears: clears),
+                        _ => throw new ArgumentOutOfRangeException(
+                            paramName: nameof(overload),
+                            actualValue: overload,
+                            message: "The test has no such overload.")
+                    });
+
+        using ViewModelBase owner = viewModel;
+
+        requests.Send(value: 5);
+        Maybe<ScrollRequest> beforeTheClear = source.ScrollRequest.Value;
+
+        clears.Send(value: Unit.Value);
+
+        await Assert.That(beforeTheClear).IsEqualTo(expected: Asked(position: 5, number: 0));
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+    }
+
     // A list that has all of its rows. The count is the count of the list, and the rows start at position zero.
     // The list goes into the rows without a copy. A report from the control changes none of them.
     [Test]
@@ -864,6 +931,52 @@ public sealed class VirtualItemsSourceExtensionsTests
 
             return new VirtualRow(Position: key);
         }
+    }
+
+    // The overloads with onEvicted give the map the retained count. The slice moves away from the first
+    // three keys. With none retained, the map removes their rows and gives each to onEvicted. With three
+    // retained, it keeps them. No control is necessary: the report is the only input.
+    [Test]
+    [Arguments(false, 0, 3)]
+    [Arguments(false, 3, 0)]
+    [Arguments(true, 0, 3)]
+    [Arguments(true, 3, 0)]
+    public async Task AnOverloadWithOnEvictedGivesTheMapTheRetainedCount(
+        bool byKey,
+        int retainedBeyondTheView,
+        int evictedRows)
+    {
+        List<int> evicted = [];
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    byKey
+                        ? output.CreateVirtualItemsSourceByKey(
+                            collection: Collection(total: 100),
+                            project: static key => new VirtualRow(Position: key),
+                            onEvicted: row => evicted.Add(item: row.Position),
+                            scrollRequests: Stream.CreateSink<int>(),
+                            retainedBeyondTheView: retainedBeyondTheView)
+                        : output.CreateVirtualItemsSource(
+                            collection: Collection(total: 100),
+                            project: static key => new VirtualRow(Position: key),
+                            onEvicted: row => evicted.Add(item: row.Position),
+                            scrollRequests: Stream.CreateSink<int>(),
+                            retainedBeyondTheView: retainedBeyondTheView));
+
+        source.RangeReported.Execute(parameter: Reported(first: 0, count: 3));
+        source.RangeReported.Execute(parameter: Reported(first: 10, count: 3));
+
+        // Dispose releases each row that is left, thus the test reads the rows before it.
+        int[] evictedBeforeDispose = [.. evicted.OrderBy(keySelector: static position => position)];
+
+        viewModel.Dispose();
+
+        await Assert.That(evictedBeforeDispose)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: evictedRows),
+                ordering: CollectionOrdering.Matching);
     }
 
     // The control wants rows for positions after the end of the list. The slice has those positions,
