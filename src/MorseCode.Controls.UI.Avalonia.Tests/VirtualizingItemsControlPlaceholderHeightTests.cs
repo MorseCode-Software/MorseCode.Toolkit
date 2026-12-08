@@ -358,6 +358,37 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(model.ScrollReports).IsEmpty();
             });
 
+    // The sequence of ARequestAfterTheCountDropsToTheEndShowsItsRow, with ScrollIntoView in place of the
+    // last request. The row of the position is there, but the panel put it before its start.
+    [Test]
+    [Arguments(40)]
+    [Arguments(90)]
+    public Task ScrollIntoViewAfterTheCountDropsToTheEndShowsItsRow(int rowHeight) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 12);
+                using ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: rowHeight);
+
+                model.Hold();
+                model.Resize(total: 1000);
+                model.Request(position: 416);
+                shown.Settle();
+
+                model.Resize(total: 13);
+                shown.Settle();
+
+                model.Resize(total: 14);
+                model.Release();
+                shown.Settle();
+
+                shown.List.ScrollIntoView(index: 6);
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: 6);
+                await Assert.That(model.ScrollReports).IsEmpty();
+            });
+
     // ScrollIntoView waits for its row as a request does. A scroll of the user ends that wait too.
     [Test]
     public Task AScrollOfTheUserEndsTheWaitOfScrollIntoView() =>
