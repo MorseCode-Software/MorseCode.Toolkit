@@ -76,7 +76,10 @@ Fixed: a list that was scrolled to its end did not stay there when the placehold
 became rows of another height. With no PlaceholderTemplate and rows of 40, moving the thumb to the
 bottom of a list of 1,000 stopped 120 short of the end, and the last rows had no container. The
 control now scrolls to the last position once, after those rows are laid out. It does so only when
-the scroll offset was at the end as the rows arrived, and a scroll away after that stays.
+the last scroll of the user put the list at its end, and the list is still at its end as the rows
+arrive. A list that the user stopped short of the end is not moved, even when Avalonia moves the
+offset to the end while it lays out the placeholders. Neither is a list that a ScrollViewer around
+the control scrolls. A scroll away after that stays.
 
 Fixed: a scroll request made while the list was hidden was reported as handled, and the list
 never scrolled. The control checked only that it was loaded and had a panel. The panel of Avalonia

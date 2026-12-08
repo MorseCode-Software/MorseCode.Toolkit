@@ -439,9 +439,14 @@ If rows differ in height, use a typical height. Avalonia corrects its estimate a
 arrive.
 
 A placeholder that is lower or higher than a row does not make a scroll miss. A scroll request
-and `ScrollIntoView` scroll again once the row is there, and a list that is scrolled to its end
-stays at its end when the placeholders there become rows. A placeholder as high as a row avoids
-that second scroll.
+and `ScrollIntoView` scroll again once the row is there. A placeholder as high as a row avoids that
+second scroll.
+
+When the user scrolls the list to its end, the list stays at its end as the placeholders there
+become rows. This holds only for an end that the user scrolled to, in the list's own scroll viewer.
+When the user stops short of the end, the list stays there, even when Avalonia moves the offset to
+the end while it lays out the placeholders. A list that a `ScrollViewer` around the control scrolls is not kept at
+its end. Neither is a list that Avalonia moves away from the end before the rows arrive.
 
 With no `PlaceholderTemplate`, a placeholder is an empty line of text: it shows nothing, it is as
 high as a line of text in your theme, and it is as wide as the font size. That keeps Avalonia from
