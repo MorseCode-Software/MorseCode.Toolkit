@@ -44,7 +44,7 @@ internal sealed class ShownVirtual : IDisposable
             buffer: Maybe<int>.Some(value: buffer),
             panel: Maybe<Func<Panel>>.None,
             rowHeight: DefaultHeight,
-            placeholderHeight: DefaultHeight,
+            placeholderHeight: Maybe<int>.Some(value: DefaultHeight),
             isVisible: true)
     {
     }
@@ -63,7 +63,7 @@ internal sealed class ShownVirtual : IDisposable
             buffer: Maybe<int>.Some(value: buffer),
             panel: Maybe<Func<Panel>>.Some(value: panel),
             rowHeight: DefaultHeight,
-            placeholderHeight: DefaultHeight,
+            placeholderHeight: Maybe<int>.Some(value: DefaultHeight),
             isVisible: true)
     {
     }
@@ -84,7 +84,7 @@ internal sealed class ShownVirtual : IDisposable
             buffer: Maybe<int>.Some(value: buffer),
             panel: Maybe<Func<Panel>>.None,
             rowHeight: rowHeight,
-            placeholderHeight: placeholderHeight,
+            placeholderHeight: Maybe<int>.Some(value: placeholderHeight),
             isVisible: true)
     {
     }
@@ -94,7 +94,7 @@ internal sealed class ShownVirtual : IDisposable
         Maybe<int> buffer,
         Maybe<Func<Panel>> panel,
         int rowHeight,
-        int placeholderHeight,
+        Maybe<int> placeholderHeight,
         bool isVisible)
     {
         // An app cannot set the number of positions on each side. A test can, with the constructor that
@@ -109,10 +109,12 @@ internal sealed class ShownVirtual : IDisposable
                 build: (_, _) => this.BuildRowView(height: rowHeight),
                 supportsRecycling: true);
 
-        this.List.PlaceholderTemplate =
-            new FuncDataTemplate<object>(
-                build: (_, _) => new TextBlock { Text = PlaceholderText, Height = placeholderHeight },
-                supportsRecycling: true);
+        placeholderHeight.MatchSome(
+            onSome: height =>
+                this.List.PlaceholderTemplate =
+                    new FuncDataTemplate<object>(
+                        build: (_, _) => new TextBlock { Text = PlaceholderText, Height = height },
+                        supportsRecycling: true));
 
         this.List.Source = model;
 
@@ -143,7 +145,23 @@ internal sealed class ShownVirtual : IDisposable
             buffer: Maybe<int>.None,
             panel: Maybe<Func<Panel>>.None,
             rowHeight: rowHeight,
-            placeholderHeight: rowHeight,
+            placeholderHeight: Maybe<int>.Some(value: rowHeight),
+            isVisible: true);
+
+    /// <summary>
+    ///     Shows the control as an app makes it with no placeholder template, and runs its first
+    ///     layout. A placeholder is then an empty line of text, which is not as high as a row.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="rowHeight">The height of each row.</param>
+    /// <returns>The shown control.</returns>
+    public static ShownVirtual WithNoPlaceholderTemplate(IVirtualItemsSource model, int rowHeight) =>
+        new(
+            model: model,
+            buffer: Maybe<int>.None,
+            panel: Maybe<Func<Panel>>.None,
+            rowHeight: rowHeight,
+            placeholderHeight: Maybe<int>.None,
             isVisible: true);
 
     /// <summary>
@@ -161,7 +179,7 @@ internal sealed class ShownVirtual : IDisposable
             buffer: Maybe<int>.Some(value: buffer),
             panel: Maybe<Func<Panel>>.None,
             rowHeight: DefaultHeight,
-            placeholderHeight: DefaultHeight,
+            placeholderHeight: Maybe<int>.Some(value: DefaultHeight),
             isVisible: false);
 
     /// <summary>
@@ -192,6 +210,16 @@ internal sealed class ShownVirtual : IDisposable
     public void Remove() => this.window.Content = null;
 
     /// <summary>
+    ///     Gives the window a different height, and runs the layout.
+    /// </summary>
+    /// <param name="height">The height of the window.</param>
+    public void SetHeight(int height)
+    {
+        this.window.Height = height;
+        this.Settle();
+    }
+
+    /// <summary>
     ///     Moves the control into a box of the given height that clips it, and runs the layout. The
     ///     control keeps the height of the window. Thus, a control above the list hides the rows outside
     ///     the box, and the scroll viewer of the list does not.
@@ -220,9 +248,6 @@ internal sealed class ShownVirtual : IDisposable
     }
 
     /// <summary>
-    ///     Puts the control back into the window, and runs the layout.
-    /// </summary>
-    /// <summary>
     ///     Puts the control in a border, and runs the layout. A test hides the border to hide the control
     ///     and keep the visible value of the control.
     /// </summary>
@@ -238,6 +263,9 @@ internal sealed class ShownVirtual : IDisposable
         return parent;
     }
 
+    /// <summary>
+    ///     Puts the control back into the window, and runs the layout.
+    /// </summary>
     public void Return()
     {
         this.window.Content = this.List;
