@@ -36,6 +36,7 @@ namespace MorseCode.StagedConstruction.Analyzers;
 /// </remarks>
 internal sealed class LocalValues
 {
+    private readonly IMethodSymbol continuation;
     private readonly Func<ControlFlowGraph> rootGraph;
     private readonly Dictionary<IMethodSymbol, SyntaxNode> functions;
     private readonly Dictionary<(SyntaxNode Syntax, OperationKind Kind), IOperation> tree;
@@ -45,24 +46,29 @@ internal sealed class LocalValues
     /// <summary>
     ///     Initializes a new instance of the <see cref="LocalValues" /> class.
     /// </summary>
-    /// <param name="lambda">The continuation.</param>
+    /// <param name="continuation">
+    ///     The continuation: a lambda, a local function, or a method.
+    /// </param>
+    /// <param name="syntax">The syntax of the continuation.</param>
     /// <param name="operations">Each operation in the body of the continuation.</param>
     /// <param name="rootGraph">
     ///     Gives the graph of the method body or the initializer that holds the
-    ///     continuation.
+    ///     continuation. For a method, that is the graph of the continuation.
     /// </param>
     public LocalValues(
-        IAnonymousFunctionOperation lambda,
+        IMethodSymbol continuation,
+        SyntaxNode syntax,
         ImmutableArray<IOperation> operations,
         Func<ControlFlowGraph> rootGraph)
     {
+        this.continuation = continuation;
         this.rootGraph = rootGraph;
         this.functions = new Dictionary<IMethodSymbol, SyntaxNode>(comparer: SymbolEqualityComparer.Default);
         this.tree = new Dictionary<(SyntaxNode Syntax, OperationKind Kind), IOperation>();
         this.excluded = new HashSet<ILocalSymbol>(comparer: SymbolEqualityComparer.Default);
         this.graphs = new Dictionary<IMethodSymbol, FunctionGraph?>(comparer: SymbolEqualityComparer.Default);
 
-        this.functions[key: lambda.Symbol] = lambda.Syntax;
+        this.functions[key: continuation] = syntax;
 
         foreach (IOperation operation in operations)
         {
@@ -74,7 +80,7 @@ internal sealed class LocalValues
                 case ILocalFunctionOperation function:
                     this.functions[key: function.Symbol] = function.Syntax;
                     break;
-                case ILocalReferenceOperation reference when IsChangedOutOfOrder(reference: reference):
+                case ILocalReferenceOperation reference when this.IsChangedOutOfOrder(reference: reference):
                     this.excluded.Add(item: reference.Local);
                     break;
             }
@@ -155,7 +161,7 @@ internal sealed class LocalValues
 
     // A write in a different function can occur at any time. A reference to the variable can write it at
     // any time. In the two cases, the order of the graph does not give the value.
-    private static bool IsChangedOutOfOrder(ILocalReferenceOperation reference)
+    private bool IsChangedOutOfOrder(ILocalReferenceOperation reference)
     {
         IOperation child = reference;
         IOperation? parent = reference.Parent;
@@ -196,17 +202,9 @@ internal sealed class LocalValues
                || reference.Local.RefKind != RefKind.None
                || (isWrite
                    && !SymbolEqualityComparer.Default.Equals(
-                       x: OwnerOf(operation: reference),
+                       x: this.OwnerOf(operation: reference),
                        y: reference.Local.ContainingSymbol));
     }
-
-    private static IMethodSymbol? Symbol(IOperation function) =>
-        function switch
-        {
-            IAnonymousFunctionOperation lambda => lambda.Symbol,
-            ILocalFunctionOperation local => local.Symbol,
-            _ => null
-        };
 
     // The graph of the function in the root graph. The search goes only into a function whose syntax holds
     // the syntax of the function to find.
@@ -255,14 +253,22 @@ internal sealed class LocalValues
     private static IEnumerable<IOperation> Roots(BasicBlock block) =>
         block.BranchValue is { } value ? block.Operations.Append(element: value) : block.Operations;
 
-    private static IMethodSymbol? OwnerOf(IOperation operation) =>
-        OperationTree.Owner(operation: operation) is { } owner ? Symbol(function: owner) : null;
+    // An operation of the continuation has the body of a method as its owner only when that method is
+    // the continuation.
+    private IMethodSymbol? OwnerOf(IOperation operation) =>
+        OperationTree.Owner(operation: operation) switch
+        {
+            IAnonymousFunctionOperation lambda => lambda.Symbol,
+            ILocalFunctionOperation local => local.Symbol,
+            IMethodBodyOperation => this.continuation,
+            _ => null
+        };
 
     // The graph of the function that holds the read, and the read in that graph.
     private (FunctionGraph Graph, ILocalReferenceOperation Read)? Start(
         ILocalReferenceOperation read,
         CancellationToken cancellationToken) =>
-        OwnerOf(operation: read) is { } owner
+        this.OwnerOf(operation: read) is { } owner
         && this.Graph(function: owner, cancellationToken: cancellationToken) is { } graph
         && graph.Read(syntax: read.Syntax, local: read.Local) is { } start
             ? (graph, start)
@@ -277,17 +283,27 @@ internal sealed class LocalValues
 
         FunctionGraph? graph =
             this.functions.TryGetValue(key: function, value: out SyntaxNode? syntax)
-            && Find(
-                    graph: this.rootGraph(),
-                    function: function,
-                    span: syntax.Span,
-                    cancellationToken: cancellationToken) is { } found
+            && this.FindFromRoot(function: function, syntax: syntax, cancellationToken: cancellationToken) is
+                { } found
                 ? new FunctionGraph(graph: found)
                 : null;
 
         this.graphs.Add(key: function, value: graph);
 
         return graph;
+    }
+
+    // A continuation that is a method has the root graph. Each other function is in the root graph.
+    private ControlFlowGraph? FindFromRoot(
+        ISymbol function,
+        SyntaxNode syntax,
+        CancellationToken cancellationToken)
+    {
+        ControlFlowGraph root = this.rootGraph();
+
+        return ReferenceEquals(objA: root.OriginalOperation.Syntax, objB: syntax)
+            ? root
+            : Find(graph: root, function: function, span: syntax.Span, cancellationToken: cancellationToken);
     }
 
     private void Follow(FunctionGraph graph, IOperation value, Search search)

@@ -16,11 +16,16 @@ covariant; no caller in this repository used that variance.
 New: the package carries a Roslyn analyzer, under analyzers/dotnet/cs, for the continuation that a
 subclass gives to a base. The compiler checks only that a continuation returns a
 Constructed<TResult>. The analyzer reports the usual ways to return one that did not come from the
-handle of the continuation. MC1001 reports Value read directly from Construct or Advance on the
-handle. MC1002 reports a result of that call that is not used. MC1003 reports a null return. MC1004
+handle of the continuation. The continuation can be a lambda, a local function, or a method that
+the code passes by its name. A method is read where the compilation has its body, so a method of
+another assembly and an abstract method are not. MC1001 reports Value read directly from Construct
+or Advance on the
+handle, with .Value or with ?.Value. MC1002 reports a result of that call that is not used. MC1003
+reports a null return. MC1004
 reports the result of a handle that the continuation made with Constructor.From. Both read what the
 continuation returns, also through a call that returns the value of a lambda, such as the function
-of Transaction.Run, and through a call of a local function by its name. A function whose value does
+of Transaction.Run, through a call of a local variable that holds a lambda, and through a call of a
+local function by its name. A function whose value does
 not get to the result is not read, and a continuation inside another is read only for its own
 handle. MC1004 follows a local variable to each value that
 can reach the read, across assignments, branches, loops, and try statements. An assignment whose
@@ -31,13 +36,22 @@ pattern declares for the value it tests, such as is var next, gets that value. A
 the handle at a read only when each value that can reach the read is the handle. The analyzer
 decides that for all the reads of a continuation in one pass, so a variable that many branches of a
 loop write, or a long sequence of Select calls on one variable, does not slow the compile or stop
-the compiler. MC1005 reports a
-function for Construct that does not read the values of the base. MC1006 reports a continuation
+the compiler. A declaration
+whose value is a conditional gives the variable each branch. MC1005 reports a
+function for Construct, or for Select on the handle, that does not read the values of the base.
+MC1006 reports a continuation
 that does not use its handle. These six are warnings, and each reports only what it can prove.
 MC1007 is information: it reports where the handle goes to code that the analyzer cannot follow,
-such as a helper method, a field, or a lambda that can run after the continuation returns. It
+such as a helper method, a field, a tuple, or a lambda that can run after the continuation returns.
+It
 follows a local function to each place that uses it: a call runs it there, and a delegate made from
-it is read as a lambda is. A C#
+it is read as a lambda is. A method of the handle that is named and not called, such as
+construct.Construct<Thing>, also makes a delegate, and it is read in the same way. A lambda that
+its receiver runs before the receiver returns is not reported. The analyzer reads [InstantHandle]
+on a parameter of the same project, and it knows by name the members of SodaFlow that run their
+function at once: Transaction.Run and RunVoid, the WithCaptures and WithoutCaptures blocks of
+ForwardReference and of the loops, and, in SodaFlow.Functional, Match, MatchSome, and MatchNone of
+Maybe<T> and Match of each Either. A C#
 project that has this package anywhere in its packages runs the analyzer with no step of its own,
 and a rule is turned off by its severity in .editorconfig. The documentation page on the
 continuation rules describes each one. The analyzer needs Roslyn 4.4 or later: the .NET 7 SDK or

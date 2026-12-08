@@ -53,6 +53,13 @@ internal static class Samples
 
             public static T Later<T>(Func<T> f) => f();
 
+            public static Constructed<Thing> MakeNow(
+                [InstantHandle] Func<Func<Values, Thing>, Constructed<Thing>> make) =>
+                make(arg: static values => new Thing(values: values));
+
+            public static Constructed<Thing> MakeLater(Func<Func<Values, Thing>, Constructed<Thing>> make) =>
+                make(arg: static values => new Thing(values: values));
+
             public static Constructed<Thing> Finish(Constructor<Values> handle) =>
                 handle.Construct(constructor: static values => new Thing(values: values));
         }

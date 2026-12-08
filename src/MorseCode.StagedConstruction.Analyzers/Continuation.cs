@@ -10,8 +10,9 @@ using Microsoft.CodeAnalysis.Operations;
 namespace MorseCode.StagedConstruction.Analyzers;
 
 /// <summary>
-///     One continuation: a lambda that becomes a <c>StageContinuation</c> and whose
-///     second parameter is a handle.
+///     One continuation: a function that becomes a <c>StageContinuation</c> and
+///     whose second parameter is a handle. The function is a lambda, a local
+///     function, or a method.
 /// </summary>
 internal sealed class Continuation
 {
@@ -34,14 +35,16 @@ internal sealed class Continuation
         new(comparer: SymbolEqualityComparer.Default);
 
     private Continuation(
-        IAnonymousFunctionOperation lambda,
+        IOperation function,
+        IMethodSymbol symbol,
         IParameterSymbol handle,
         KnownSymbols symbols,
-        ImmutableArray<IOperation> operations,
         Func<ControlFlowGraph> graph,
         CancellationToken cancellationToken)
     {
-        this.Lambda = lambda;
+        ImmutableArray<IOperation> operations = function.Descendants().ToImmutableArray();
+
+        this.Function = function;
         this.Handle = handle;
         this.Symbols = symbols;
         this.Operations = operations;
@@ -49,7 +52,11 @@ internal sealed class Continuation
         this.cancellationToken = cancellationToken;
 
         this.values = new Lazy<LocalValues>(
-            valueFactory: () => new LocalValues(lambda: lambda, operations: operations, rootGraph: graph));
+            valueFactory: () => new LocalValues(
+                continuation: symbol,
+                syntax: function.Syntax,
+                operations: operations,
+                rootGraph: graph));
 
         this.reads = new Lazy<ILookup<ILocalSymbol, ILocalReferenceOperation>>(
             valueFactory: () =>
@@ -63,9 +70,10 @@ internal sealed class Continuation
     }
 
     /// <summary>
-    ///     Gets the lambda.
+    ///     Gets the function: the lambda, the local function, or the body of the
+    ///     method.
     /// </summary>
-    public IAnonymousFunctionOperation Lambda { get; }
+    public IOperation Function { get; }
 
     /// <summary>
     ///     Gets the parameter that receives the handle.
@@ -78,7 +86,7 @@ internal sealed class Continuation
     public KnownSymbols Symbols { get; }
 
     /// <summary>
-    ///     Gets each operation in the body of the lambda, at each depth.
+    ///     Gets each operation in the body of the function, at each depth.
     /// </summary>
     public ImmutableArray<IOperation> Operations { get; }
 
@@ -113,13 +121,46 @@ internal sealed class Continuation
         }
 
         return new Continuation(
-            lambda: lambda,
+            function: lambda,
+            symbol: lambda.Symbol,
             handle: lambda.Symbol.Parameters[1],
             symbols: symbols,
-            operations: lambda.Body.Descendants().ToImmutableArray(),
             graph: graph,
             cancellationToken: cancellationToken);
     }
+
+    /// <summary>
+    ///     Makes a continuation from a local function or a method that a method
+    ///     group names, if its last parameter is a handle.
+    /// </summary>
+    /// <param name="function">The local function, or the body of the method.</param>
+    /// <param name="symbol">The local function or the method, as the code declares it.</param>
+    /// <param name="symbols">The types of the library.</param>
+    /// <param name="graph">
+    ///     Gives the control flow graph of the method body or the initializer that
+    ///     holds the local function. For a method, gives the graph of its body.
+    /// </param>
+    /// <param name="cancellationToken">Stops the analysis when the compiler cancels it.</param>
+    /// <returns>
+    ///     The continuation, or null if the last parameter is not a handle. An
+    ///     extension method has the handle as its third parameter, thus the test is
+    ///     on the last one.
+    /// </returns>
+    public static Continuation? From(
+        IOperation function,
+        IMethodSymbol symbol,
+        KnownSymbols symbols,
+        Func<ControlFlowGraph> graph,
+        CancellationToken cancellationToken) =>
+        symbol.Parameters.LastOrDefault() is { } handle && symbols.IsHandle(type: handle.Type)
+            ? new Continuation(
+                function: function,
+                symbol: symbol,
+                handle: handle,
+                symbols: symbols,
+                graph: graph,
+                cancellationToken: cancellationToken)
+            : null;
 
     /// <summary>
     ///     Gives true if <paramref name="operation" /> is the handle of this
