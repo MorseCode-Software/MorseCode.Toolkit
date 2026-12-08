@@ -135,7 +135,9 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
 
     // A compound assignment converts the result of its operator to the type of its target. The compiler says
     // which conversion it makes. The operator of a type smaller than int calculates an int, thus the conversion
-    // is explicit there. An operator that the user wrote must give a type that converts implicitly.
+    // is explicit there. An operator that the user wrote must give a type that converts implicitly. The
+    // difference of two values of one enum has the underlying type, and the conversion back to the enum is
+    // explicit. An enum holds each value of that type, thus that conversion loses nothing.
     private static void CheckCompoundAssignment(OperationAnalysisContext context)
     {
         if (context.Operation is not ICompoundAssignmentOperation
@@ -143,7 +145,8 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
                 Syntax: AssignmentExpressionSyntax assignment,
                 Target.Type: { } target and not IErrorTypeSymbol
             } compound
-            || !compound.GetOutConversion().IsExplicit)
+            || !compound.GetOutConversion().IsExplicit
+            || IsEnumOrNullableEnum(type: target))
         {
             return;
         }
@@ -160,6 +163,11 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
                     + "or write the assignment in full and convert the result in one place with a name"
                 ]));
     }
+
+    private static bool IsEnumOrNullableEnum(ITypeSymbol type) =>
+        (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+            ? nullable.TypeArguments[0]
+            : type).TypeKind == TypeKind.Enum;
 
     // A foreach with a type converts each element to that type. The compiler says which conversion it makes.
     private static void CheckForEach(SyntaxNodeAnalysisContext context)

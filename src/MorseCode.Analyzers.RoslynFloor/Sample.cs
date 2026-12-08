@@ -71,6 +71,8 @@ internal static class Sample
             public Leaf() : base(second: 1, first: 2) { }
         }
 
+        public enum Sides : byte { None, Left }
+
         public sealed class Fahrenheit { }
 
         public sealed class Celsius
@@ -175,7 +177,8 @@ internal static class Sample
                 ArrayList untyped,
                 IEnumerable<object> objects,
                 IEnumerable<Fahrenheit> readings,
-                IEnumerable<int?> maybes)
+                IEnumerable<int?> maybes,
+                Sides sides)
             {
                 /* expect: MC0002 */
                 _ = (string)obj;
@@ -212,6 +215,7 @@ internal static class Sample
                 /* expect: MC0002 */
                 narrow += 100;
                 small += 1;
+                sides -= Sides.Left;
             }
         }
         """;

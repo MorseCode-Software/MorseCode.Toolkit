@@ -735,7 +735,8 @@ internal sealed class ExplicitCastAnalyzerTests
     // A compound assignment whose result has the type of the variable converts nothing, or converts implicitly.
     // That is so for int and each larger number, for text, for a delegate, for an enum, and for an operator that
     // the user wrote. An event has no conversion, and ++ and ??= are not compound assignments. None gives a
-    // report.
+    // report. The difference of two values of one enum has the underlying type, and the conversion back to the
+    // enum is explicit. The enum holds each value of that type, thus that conversion also gives no report.
     [Test]
     public async Task ACompoundAssignmentThatDoesNotConvertExplicitlyGivesNoReport()
     {
@@ -747,6 +748,8 @@ internal sealed class ExplicitCastAnalyzerTests
 
                             [Flags]
                             public enum Sides : byte { None, Left, Right }
+
+                            public enum Wide { A, B }
 
                             public readonly struct Total
                             {
@@ -767,6 +770,8 @@ internal sealed class ExplicitCastAnalyzerTests
                                     string text,
                                     Action action,
                                     Sides sides,
+                                    Wide wide,
+                                    Sides? maybeSides,
                                     Total total,
                                     dynamic anything,
                                     int? maybe,
@@ -790,6 +795,9 @@ internal sealed class ExplicitCastAnalyzerTests
                                     sides |= Sides.Left;
                                     sides &= ~Sides.Right;
                                     sides += 1;
+                                    sides -= Sides.Left;
+                                    wide -= Wide.A;
+                                    maybeSides -= Sides.Left;
                                     total += 1;
                                     anything += 1;
                                     i += anything;
@@ -799,7 +807,7 @@ internal sealed class ExplicitCastAnalyzerTests
                                     b++;
                                     --b;
                                     this.Changed?.Invoke();
-                                    _ = (l, unsigned, f, d, m, text, sides, total, maybe, none, b);
+                                    _ = (l, unsigned, f, d, m, text, sides, wide, maybeSides, total, maybe, none, b);
                                 }
 
                                 private void Handle() { }
