@@ -22,7 +22,10 @@ rows for, maps each key in the slice to a row, and counts the keys. It returns a
 IVirtualItemsSource, and it registers the rows with the output, so disposing of the view model
 releases them. Another overload is for a view model that makes its own rows. It takes a Cell of
 VirtualRows, which carries their count, a StreamSink that receives each report of the control, and
-a Stream of scroll positions. Each takes an optional Stream of clears that withdraw a scroll
+a Stream of scroll positions. A report is a ReportedRange, and its Ahead is the number of positions
+past the end of the list that the control also wants rows for: such a view model also builds rows
+for those of them that its count covers, so that a row added at the end arrives together with the
+new count. Each overload takes an optional Stream of clears that withdraw a scroll
 request. The overload for a collection is a pair, as Map of SodaFlow.Collections 3.0.0 is. One
 takes onEvicted after the function that builds a row, and calls it with each row that the map
 removes, so that the row can release what it holds. It does not accept null. The other has no
