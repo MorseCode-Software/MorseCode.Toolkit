@@ -20,9 +20,13 @@ The analyzer needs Roslyn 4.4 or later: the .NET 7 SDK or later, or Visual Studi
 later. An older compiler doesn't run it, so the rules report nothing there. The library itself
 doesn't need that compiler.
 
-It examines each lambda that becomes a `StageContinuation` and whose second parameter is a
-`Constructor<T>` or a `Stage<,,>`. That parameter is the handle. A stage can hand its continuation
-something that isn't a handle, and no rule applies to that continuation.
+It examines each function that becomes a `StageContinuation` and whose second parameter is a
+`Constructor<T>` or a `Stage<,,>`. That parameter is the handle. The function can be a lambda, or a
+local function or a method that you pass by name, as in `CreateBase(continuation: Build)`. A named
+method is examined where the project that is being compiled has its body. When that method is in a
+different file from the code that passes it, your editor shows its reports after a build, or with
+analysis of the whole solution turned on. A stage can hand its continuation something that isn't a
+handle, and no rule applies to that continuation.
 
 | Rule | Severity | Reports |
 | --- | --- | --- |
@@ -30,7 +34,7 @@ something that isn't a handle, and no rule applies to that continuation.
 | [MC1002](#mc1002) | Warning | The result of the call on the handle isn't used |
 | [MC1003](#mc1003) | Warning | The continuation returns null |
 | [MC1004](#mc1004) | Warning | The continuation returns the result of a handle it made with `Constructor.From` |
-| [MC1005](#mc1005) | Warning | The function given to `Construct` doesn't read the values of the base |
+| [MC1005](#mc1005) | Warning | The function given to `Construct` or `Select` doesn't read the values of the base |
 | [MC1006](#mc1006) | Warning | The continuation doesn't use its handle |
 | [MC1007](#mc1007) | Info | The handle goes to code the analyzer can't follow |
 
@@ -54,6 +58,8 @@ so the continuation has nothing left to return.
 This is the shape `CreateBase` refuses at run time: it takes the base out with one handle and gives
 it to the view model through another. Return the result of the call instead. A base of your own
 adds its values with `Select`, as [Bases with several stages](multi-stage.md) shows.
+
+A conditional access is the same read, so `construct.Construct(...)?.Value` is reported too.
 
 Reading `Value` from a `Constructed` that you keep is fine, and the rule doesn't report it:
 
@@ -119,7 +125,11 @@ came from.
 
 For a local variable, the rule reads every value that can reach the point where the variable is
 read, along any path through the code. A later assignment replaces an earlier one, and a branch, a
-loop, or a `try` statement adds the values from each path through it. A chain of variables is
+loop, or a `try` statement adds the values from each path through it. An assignment whose value is a
+conditional, a `??`, or a switch expression gives the variable every value that expression can
+produce, and `??=` adds its value to the ones the variable already has. A branch or an arm that
+throws produces no value, and neither does one the compiler knows can't run, such as a branch behind
+a constant condition. A chain of variables is
 followed to its end. Where the analyzer can't know the value, it reports nothing: after an `out` or
 `ref` argument, or for a variable that a lambda or a `finally` block assigns, or that a `ref` local
 refers to. A lambda can run at any time, so when a lambda reads a variable of the continuation, the
@@ -127,25 +137,34 @@ rule follows that variable only if it is assigned once.
 
 MC1003 and MC1004 read the values that the continuation can return. A call that returns the value of
 a lambda it gets, such as `Transaction.Run(() => ...)`, makes that lambda's returns part of the
-result, also when a local variable holds the lambda or the value of the call. A call of a local
-function by its name, such as `return Make();`, makes that function's returns part of the result in
-the same way. A function whose value never becomes the result, such as a lambda kept in a variable
+result, also when a local variable holds the lambda or the value of the call. A call of a lambda
+that a local variable holds, as in `return make();`, and a call of a local function by its name,
+such as `return Make();`, make that function's returns part of the result in the same way. A
+function whose value never becomes the result, such as a lambda kept in a variable
 and not run, or a local function whose value is discarded, is not read. A continuation
 inside another, such as the one that `Advance` gets, is read on its own, against its own handle, so
 each value is reported once and names the right handle.
 
 ## MC1005
 
-**The function given to `Construct` doesn't read the values of the base.** The handle is the only
-source of those values, so a function that ignores them returns something the base didn't help to
-make.
+**The function given to `Construct` or `Select` doesn't read the values of the base.** The handle
+is the only source of those values, so a function that ignores them returns something the base
+didn't help to make.
 
 ```csharp
 construct.Construct(_ => new ClockViewModel())               // MC1005 on _
 construct.Construct(viewModelBase => new ClockViewModel())   // MC1005 on viewModelBase
 ```
 
-A function that only throws returns nothing, and isn't reported.
+`Select` hands the same values to its function, so a `Select` on the handle that drops them is the
+same mistake one call earlier. Whatever `Construct` builds after it holds nothing of the base:
+
+```csharp
+construct.Select(_ => new Values()).Construct(values => new ClockViewModel(values))   // MC1005 on _
+```
+
+A function that only throws returns nothing, and isn't reported. Neither is a method group, because
+the rule reads only a lambda.
 
 ## MC1006
 
@@ -176,16 +195,21 @@ The analyzer follows the handle through these uses, and reports none of them:
 - Returning it from the function of `Stage.From`.
 
 It reports the handle anywhere else: passed to another method, passed to the constructor of
-another type, or stored in a field or a property.
+another type, put in a tuple, returned from a lambda or a local function, or stored in a field or
+a property. The message says which.
 
 A local variable counts as the handle at a read only when every value that can reach that read is
 the handle, followed the same way MC1004 follows a returned variable. The other rules check a call
 on the variable only there. Assigning a different handle to the variable ends that, so `Construct`
 on a handle from `Constructor.From` isn't reported as if it were the continuation's own. An
-assignment that isn't a declaration can start it. Storing the handle in a variable is reported
+assignment that isn't a declaration can start it, and `next ??= construct` is such an assignment
+for the value on its right. A declaration or an assignment can choose its
+value with a conditional, a `??`, or a switch expression, as in
+`next = flag ? construct : construct.Select(...);`, and `next` is
+the handle when each value the expression can give is. Storing the handle in a variable is reported
 only when some read of the variable that the store reaches isn't the handle, for example when the
-variable gets a different handle on another path. Writing to the variable, or passing it as an
-`out` argument, isn't a use of the handle.
+variable gets a different handle on another path. Writing to the variable, naming it on the left
+of `??=`, or passing it as an `out` argument, isn't a use of the handle.
 
 ```csharp
 Constructor<Values> next = construct;
@@ -209,6 +233,9 @@ has returned. These run it before returning, and aren't reported:
 - `ForwardReference<T>.WithCaptures` and `WithoutCaptures`.
 - The `WithCaptures` and `WithoutCaptures` blocks of `Cell.Loop`, `Stream.Loop`, and
   `Behavior.Loop`.
+- `Match`, `MatchVoid`, `MatchSome`, `MatchNone`, and `Map` of `Maybe<T>`, and `Match` and
+  `MatchVoid` of each `Either`, from `SodaFlow.Functional`. The same members called through
+  `IMaybe` or through the interface of an `Either`, such as `IEitherOfTwo`, count too.
 - The function given to `Construct`, and any continuation.
 - A parameter marked `[InstantHandle]`, from `JetBrains.Annotations`.
 
@@ -234,10 +261,22 @@ return Make();         // No report.
 return Later(Make);    // MC1007: Later gets Make and can call it after the continuation returns
 ```
 
+A method of the handle that is named and not called, such as `construct.Construct<Thing>`, makes a
+delegate that holds the handle. That delegate is checked exactly like a lambda too: passing it to
+something that runs it before returning isn't reported, and passing it anywhere else, or storing it
+in a variable, is.
+
+```csharp
+static Constructed<Thing> Build(Func<Func<Values, Thing>, Constructed<Thing>> make) => ...
+
+return Build(construct.Construct<Thing>);   // MC1007: Build gets the method group Construct
+```
+
 `[InstantHandle]` works on a method in the same project as the continuation. It usually doesn't
 work on a method from a compiled library: the attribute is conditional, and a library that doesn't
 define `JETBRAINS_ANNOTATIONS` doesn't carry it in its assembly. That is why the analyzer knows the
-SodaFlow members above by name.
+SodaFlow members above by name. An asynchronous member such as `MatchAsync` isn't one of them: the
+function it gets can go on after the member has returned.
 
 ## Turning a rule off or up
 
@@ -257,7 +296,8 @@ return Finish(construct);
 
 ## What it doesn't see
 
-- A continuation that is a method group and not a lambda.
+- A continuation that is a method from another assembly, or a method with no body, such as an
+  abstract one. The analyzer has no code to read there, so it reports nothing.
 - What a helper method, a field, or a type of your own does with the handle once it has it. MC1007
   marks where that happens.
 - A handle of your own type whose `ConstructCore` changes the value on its way back.

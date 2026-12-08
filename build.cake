@@ -11,8 +11,8 @@
 //     dotnet tool restore
 //     dotnet cake
 //
-// which restores, builds, tests with coverage, packs, and runs the inspection. Publishing is not
-// part of the default target; see the Publish task.
+// which restores, builds, tests with coverage, packs, runs the analyzers on their oldest Roslyn, and
+// runs the inspection. Publishing is not part of the default target; see the Publish task.
 //
 // CI drives the tasks one phase at a time with --exclusive, so a failure is attributed to its
 // phase. The dependencies below are what a local run follows; keep them accurate anyway.
@@ -24,10 +24,12 @@
 #addin nuget:?package=Cake.Issues&version=6.0.0
 #addin nuget:?package=Cake.Issues.Sarif&version=6.0.0
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 var target = Argument("target", "Default");
@@ -37,6 +39,12 @@ var configuration = Argument("configuration", "Release");
 var sampleName = Argument("sample", string.Empty);
 
 var solution = File("./src/MorseCode.Toolkit.slnx");
+// The programs that Verify-Roslyn-Floor runs. They are in the solution, so Build compiles them.
+var roslynFloorProjects = new[]
+{
+    File("./src/MorseCode.Analyzers.RoslynFloor/MorseCode.Analyzers.RoslynFloor.csproj"),
+    File("./src/MorseCode.Analyzers.RoslynFloor.CSharp12/MorseCode.Analyzers.RoslynFloor.CSharp12.csproj"),
+};
 var artifactsDirectory = Directory("./artifacts");
 var coverageDirectory = Directory("./coverage");
 var coverageSettings = File("./coverage.runsettings");
@@ -44,8 +52,9 @@ var inspectionDirectory = Directory("./inspection");
 // Kept between runs, and keyed by the settings in force; see InspectionCacheFor. Not
 // inspectionDirectory, which is cleaned at the start of every inspection.
 var inspectionCacheDirectory = Directory("./.inspectcode-cache");
-// A byte-identical copy of SodaFlow's src/SodaFlow.sln.DotSettings. The two repositories are held
-// to one rule set, so a rule change there is copied here.
+// This file follows SodaFlow's src/SodaFlow.sln.DotSettings. The two repositories are held to one
+// rule set, so a person copies a rule change there to here. No check here can read the other
+// repository, thus nothing reports a difference between the two files.
 var inspectionSettings = File("./src/MorseCode.Toolkit.sln.DotSettings");
 // The editor-only copies beside the sample solutions, which must match it byte for byte. Rider pairs
 // a .DotSettings file with the solution beside it, so each solution needs a copy of its own. CI reads
@@ -189,11 +198,140 @@ Task("Pack")
             MSBuildSettings = WarningsAsErrors(),
         });
 
+    var refused = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
+        refused.AddRange(
+            VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
+    }
+
+    // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses
+    // the push. Thus, this check finds it before a tag.
+    if (refused.Count > 0)
+    {
+        throw new Exception(
+            "nuget.org refuses a package whose nuspec has one of these versions:" + Environment.NewLine +
+            string.Join(Environment.NewLine, refused) + Environment.NewLine +
+            "It takes a prerelease part only when that part starts with a letter or has a dot.");
+    }
+
+    // The part of NU5104 that src/Directory.Build.props still needs, for the package of the tag only.
+    // See PrereleaseFloorsOf.
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - no dependency is compared with a prerelease.");
+        return;
+    }
+
+    var released = PackageFileOf(PackageOfTag(tag, PackagesByPrefix()).Id);
+    var prereleaseFloors = PrereleaseFloorsOf(released);
+    if (prereleaseFloors.Count > 0)
+    {
+        throw new Exception(
+            $"Tag '{tag}' releases {released.GetFilename()}, a stable package, and it must not depend on a " +
+            "prerelease. These dependencies start at one:" + Environment.NewLine +
+            string.Join(Environment.NewLine, prereleaseFloors.Select(floor => "  " + floor)) + Environment.NewLine +
+            "Release the stable version of each dependency first, or give the package a prerelease version.");
     }
 });
+
+// MorseCode.Analyzers compiles against Roslyn 4.4, the oldest compiler that loads the package, and its
+// tests run on a later Roslyn, as the compiler of a user is. A compile against 4.4 shows that the API
+// exists there, and not that the analyzers and the code fixes behave the same on it. This runs the
+// program that references Roslyn 4.4 itself. It fails on an analyzer or a code fix that throws, on a
+// report that its sample does not expect or does not get, and on a fix whose result does not compile.
+// C# 11, the language of Roslyn 4.4, has no primary constructor on a class or a struct, so MC0003 has
+// nothing to report there. The same program then runs on Roslyn 4.8, the first with C# 12, with a part
+// of the sample that MC0003 reports.
+//
+// Not part of Test. The analyzer tests load a later Roslyn, and one process loads one Roslyn, so the
+// floor is a program of its own and not a test project: dotnet test does not run it, and it adds
+// nothing to the coverage.
+Task("Verify-Roslyn-Floor")
+    .Description("Runs the analyzers and the code fixes of MorseCode.Analyzers on the oldest Roslyn they support.")
+    .IsDependentOn("Build")
+    .Does(() =>
+{
+    foreach (var project in roslynFloorProjects)
+    {
+        DotNetRun(
+            project.Path.FullPath,
+            new DotNetRunSettings
+            {
+                Configuration = configuration,
+                NoBuild = true,
+            });
+    }
+});
+
+// The dependencies of a stable package whose range starts at a prerelease. NuGet reports them with
+// NU5104, and the pack made that warning an error. NU5104 also reports a range that ends at a
+// prerelease, as each ceiling of src/Directory.Build.props does. Thus, that file turns NU5104 off, and
+// this keeps the half of it that finds a mistake.
+//
+// Pack applies this to the package that a tag releases, and to no other package. Each build packs all
+// packages. A package with no new tag keeps the stable version of its last tag. Thus, after a tag of a
+// release candidate, a package that depends on it is stable and starts at that prerelease. That
+// package is not released, and a check of it stops each build until it gets a tag. A build with no tag
+// releases no package.
+List<string> PrereleaseFloorsOf(FilePath package) =>
+    IsPrerelease(VersionOf(package))
+        ? new List<string>()
+        : DependenciesOf(package)
+            .Where(dependency => IsPrerelease(dependency.Version))
+            .Select(dependency => $"{dependency.Id} {dependency.Version}")
+            .ToList();
+
+// True for a version with a prerelease part. Build metadata can hold a hyphen, and it is not one.
+bool IsPrerelease(string version) => version.Split('+')[0].Contains('-');
+
+// The versions in the nuspec of a package that nuget.org refuses: the version of the package, and each
+// bound of each dependency range. See IsVersionThatNuGetOrgAccepts.
+List<string> VersionsThatNuGetOrgRefuses(FilePath package)
+{
+    var nuspec = NuspecOf(package);
+    var dependencyBounds = nuspec
+        .Descendants()
+        .Where(element => element.Name.LocalName == "dependency")
+        .SelectMany(element => (element.Attribute("version")?.Value ?? string.Empty)
+            .Trim()
+            .Trim('[', ']', '(', ')')
+            .Split(',')
+            .Select(bound => bound.Trim())
+            .Where(bound => bound.Length > 0));
+
+    return new[] { VersionOf(package) }
+        .Concat(dependencyBounds)
+        .Where(version => !IsVersionThatNuGetOrgAccepts(version))
+        .Distinct()
+        .ToList();
+}
+
+// True for a version that nuget.org takes in a nuspec. The rule is in ManifestValidator.cs of
+// NuGet/NuGetGallery. A version must be SemVer 2.0.0, or a version that NuGet 2.x clients can read. For
+// NuGet, a SemVer 2.0.0 version has build metadata, or a prerelease part with a dot. A NuGet 2.x
+// version matches the expression below, with its case ignored: its prerelease part starts with a
+// letter. Thus, nuget.org refuses 0.3.0-0, and it takes 0.3.0-0.0 and 0.3.0-rc1.
+bool IsVersionThatNuGetOrgAccepts(string version)
+{
+    if (version.Contains('+'))
+    {
+        return true;
+    }
+
+    var dash = version.IndexOf('-');
+    if (dash >= 0 && version.Substring(dash + 1).Contains('.'))
+    {
+        return true;
+    }
+
+    return Regex.IsMatch(
+        version,
+        @"^\d+(\s*\.\s*\d+){0,3}(-[a-z][0-9a-z-]*)?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+}
 
 // compiler(line): RuleId: text - the shape an editor, a log reader and a person already scan.
 string Describe(IIssue issue) =>
@@ -535,12 +673,58 @@ List<string> PrefixesOf(string tag, IEnumerable<string> prefixes) =>
 bool IsTagOf(string tag, string prefix) =>
     tag.StartsWith(prefix, StringComparison.Ordinal) && tag.Length > prefix.Length && char.IsDigit(tag[prefix.Length]);
 
-// The one package that a tag releases. Thrown rather than skipped, for a tag that names no package as
-// for one that names more than one: a tag build that quietly released nothing is the failure hardest to
-// notice, and publishing the wrong package cannot be undone. The likely way to name none is a tag with
-// the prefix that a package had before a rename, such as morsecode-avalonia-controls- for what is now
-// MorseCode.Controls.UI.Avalonia. The message lists the prefixes that the projects declare now.
-(string Id, FilePath Project) PackageOfTag(string tag, Dictionary<string, (string Id, FilePath Project)> packages)
+// True for a version that a release tag can name. MinVer reads it from the tag, nuget.org takes a
+// package that has it, and its prerelease part has no capital letter. MinVer reads 0.3.0-0 and
+// nuget.org refuses it, thus a tag with that version builds a package that the push cannot publish.
+bool IsReleaseVersion(string text) =>
+    IsVersionThatMinVerReads(text) && IsVersionThatNuGetOrgAccepts(text) && !HasCapitalInPrerelease(text);
+
+// True for a version with a capital letter in its prerelease part. MinVer and nuget.org ignore the
+// case of a prerelease part. Thus, for them, 0.3.0-RC.1 and 0.3.0-rc.1 are one version, and
+// 0.3.0-RC.1 is after 0.3.0-alpha. CompareReleaseVersions uses the ASCII order of SemVer 2.0.0, and
+// puts 0.3.0-RC.1 before 0.3.0-alpha. With no capital letter in a release tag, the orders agree.
+bool HasCapitalInPrerelease(string version) =>
+    version.Contains('-') &&
+    version.Substring(version.IndexOf('-')).Any(character => character >= 'A' && character <= 'Z');
+
+// True for three numbers and an optional prerelease part, as SemVer 2.0.0 writes them. MinVer reads
+// only such a tag. It ignores each other tag, and the package then keeps the version of an earlier
+// tag, or gets 0.0.0-alpha.0 when it has none. Measured with MinVer 8.0.0 on 2026-12-08: it reads
+// 0.3.0, 0.3.0-rc.1, and 0.3.0-0, and it ignores 0.3, 0.3.0.0, 0.03.0, 0.3.0-01, and 0.3.0-rc_1.
+//
+// MinVer keeps each of the three numbers in an int, thus it ignores 2147483648.0.0. A label of the
+// prerelease part is text, thus it reads 0.3.0-rc.2147483648.
+//
+// MinVer also reads build metadata, as in 0.3.0+build. A release tag must not have it. nuget.org
+// compares versions without it, thus two such tags can name one version.
+bool IsVersionThatMinVerReads(string text)
+{
+    var match = Regex.Match(
+        text,
+        @"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)" +
+        @"(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?\z",
+        RegexOptions.CultureInvariant);
+
+    return match.Success &&
+           Enumerable.Range(1, 3).All(number => int.TryParse(
+               match.Groups[number].Value,
+               NumberStyles.None,
+               CultureInfo.InvariantCulture,
+               out _));
+}
+
+// The one package that a tag releases, with the version that the tag names. Thrown rather than skipped,
+// for a tag that names no package as for one that names more than one: a tag build that quietly
+// released nothing is the failure hardest to notice, and publishing the wrong package cannot be undone.
+// The likely way to name none is a tag with the prefix that a package had before a rename, such as
+// morsecode-avalonia-controls- for what is now MorseCode.Controls.UI.Avalonia. The message lists the
+// prefixes that the projects declare now.
+//
+// It also throws for a tag whose version IsReleaseVersion refuses. Such a tag publishes the package at
+// a version that the tag does not name, or builds a package that nuget.org refuses.
+(string Id, FilePath Project, string Version) PackageOfTag(
+    string tag,
+    Dictionary<string, (string Id, FilePath Project)> packages)
 {
     var prefixes = PrefixesOf(tag, packages.Keys);
 
@@ -561,7 +745,42 @@ bool IsTagOf(string tag, string prefix) =>
             "Rename one of them so that neither extends the other.");
     }
 
-    return packages[prefixes[0]];
+    var prefix = prefixes[0];
+    var (id, project) = packages[prefix];
+    var version = tag.Substring(prefix.Length);
+
+    if (!IsVersionThatMinVerReads(version))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names {id}, but '{version}' is not a version that a release tag can have. After " +
+            $"the prefix {prefix}, a release tag has three numbers, such as {prefix}1.2.3, and can have a " +
+            $"prerelease part, such as {prefix}1.2.3-rc.1. It has no fourth number, no zero before a number, " +
+            $"no number above {int.MaxValue}, and no build metadata. A tag of a different form publishes {id} " +
+            "at a version that the tag does not name, such as the version of an earlier tag. Delete the tag, " +
+            "and push one with such a version.");
+    }
+
+    if (!IsVersionThatNuGetOrgAccepts(version))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names {id}, but nuget.org refuses a package with the version '{version}', so the " +
+            "tag can release nothing. nuget.org takes a prerelease part only when that part starts with a " +
+            $"letter, such as {prefix}1.2.3-rc1, or has a dot, such as {prefix}1.2.3-rc.1. Delete the tag, " +
+            "and push one with such a version.");
+    }
+
+    if (HasCapitalInPrerelease(version))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names {id}, but the prerelease part of '{version}' has a capital letter. MinVer and " +
+            "nuget.org ignore the case of a prerelease part, so for them 0.3.0-RC.1 and 0.3.0-rc.1 are one " +
+            "version, and 0.3.0-RC.1 is after 0.3.0-alpha. The release checks sort tags in the order of " +
+            "SemVer, where a capital letter is before each lowercase letter, so they could compare a package " +
+            "with a different tag from the one MinVer takes. Delete the tag, and push one in lowercase, such as " +
+            $"{prefix}1.2.3-rc.1.");
+    }
+
+    return (id, project, version);
 }
 
 // The projects that a project file names in a ProjectReference. The references that
@@ -577,7 +796,16 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
         .ToList();
 
 // The last tag of a package: the highest version with its prefix, of the tags in the history of this
-// commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here.
+// commit. A tag whose version IsReleaseVersion refuses is not a release of the package, thus it does
+// not count.
+//
+// This is not always the version that MinVer gives the package. MinVer goes back from the commit on
+// each path, and stops at the first commit with a tag of the package. It takes the highest version on
+// those commits. Thus, the two are different when a later commit has a lower version, for example
+// 0.2.5 after 0.3.0.
+//
+// The order is that of CompareReleaseVersions, and not that of git. With --sort=-v:refname, git puts
+// 0.3.0-rc.1 before 0.3.0, and the check then compares a package with its release candidate.
 string LastTag(string prefix)
 {
     var exitCode = StartProcess(
@@ -586,8 +814,7 @@ string LastTag(string prefix)
         {
             Arguments = new ProcessArgumentBuilder()
                 .Append("tag").Append("--merged").Append("HEAD")
-                .Append("--list").AppendQuoted(prefix + "*")
-                .Append("--sort=-v:refname"),
+                .Append("--list").AppendQuoted(prefix + "*"),
             RedirectStandardOutput = true,
         },
         out var tags);
@@ -597,10 +824,58 @@ string LastTag(string prefix)
         throw new Exception($"git tag failed with exit code {exitCode}.");
     }
 
-    return tags.FirstOrDefault(tag => IsTagOf(tag, prefix));
+    return tags
+        .Where(tag => IsTagOf(tag, prefix) && IsReleaseVersion(tag.Substring(prefix.Length)))
+        .OrderByDescending(tag => tag.Substring(prefix.Length), Comparer<string>.Create(CompareReleaseVersions))
+        .FirstOrDefault();
 }
 
-// True when a folder is different at this commit and at a tag.
+// Compares two versions that IsReleaseVersion accepts, in the order that SemVer 2.0.0 gives them. A
+// version is after each of its prereleases: 0.3.0-0.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0, 0.10.0.
+int CompareReleaseVersions(string left, string right)
+{
+    static string[] NumbersOf(string version) => version.Split('-')[0].Split('.');
+
+    static string[] LabelsOf(string version) =>
+        version.Contains('-') ? version.Substring(version.IndexOf('-') + 1).Split('.') : Array.Empty<string>();
+
+    static bool IsNumber(string label) => label.All(character => character >= '0' && character <= '9');
+
+    // A number has no zero before it, thus the longer number is the larger one.
+    static int CompareNumbers(string left, string right) =>
+        left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left, right);
+
+    // A label that is a number is before a label that is not one. Two other labels are in ASCII order.
+    static int CompareLabels(string left, string right) =>
+        (IsNumber(left), IsNumber(right)) switch
+        {
+            (true, true) => CompareNumbers(left, right),
+            (true, false) => -1,
+            (false, true) => 1,
+            _ => string.CompareOrdinal(left, right),
+        };
+
+    var numbers = NumbersOf(left).Zip(NumbersOf(right), CompareNumbers).FirstOrDefault(result => result != 0);
+    if (numbers != 0)
+    {
+        return numbers;
+    }
+
+    var leftLabels = LabelsOf(left);
+    var rightLabels = LabelsOf(right);
+    if (leftLabels.Length == 0 || rightLabels.Length == 0)
+    {
+        return (leftLabels.Length == 0 ? 1 : 0) - (rightLabels.Length == 0 ? 1 : 0);
+    }
+
+    // When each label of the shorter list is the same, the longer list is the later version.
+    var labels = leftLabels.Zip(rightLabels, CompareLabels).FirstOrDefault(result => result != 0);
+    return labels != 0 ? labels : leftLabels.Length.CompareTo(rightLabels.Length);
+}
+
+// True when a folder is different at this commit and at a tag. A Markdown file does not count. The
+// release notes and the readme of a package are in its folder, and a change to them does not change
+// what the build compiles.
 bool ChangedSince(string tag, DirectoryPath folder)
 {
     // git diff --quiet gives 1 for a difference and 0 for none. A larger code is a failure of git.
@@ -610,7 +885,9 @@ bool ChangedSince(string tag, DirectoryPath folder)
         {
             Arguments = new ProcessArgumentBuilder()
                 .Append("diff").Append("--quiet").Append(tag).Append("HEAD")
-                .Append("--").AppendQuoted(folder.FullPath),
+                .Append("--")
+                .AppendQuoted(folder.FullPath)
+                .AppendQuoted($":(exclude,glob){folder.FullPath}/**/*.md"),
         });
 
     if (exitCode > 1)
@@ -671,6 +948,79 @@ List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string I
     return unreleased;
 }
 
+// Throws when this commit is not in the history of main on origin. A tag can be on any commit, and
+// the build of a tag publishes what it builds. Thus, a tag on the head of a branch that is not merged
+// publishes code that was never on main.
+//
+// The check reads origin/main as this clone has it. A tag build has it: the checkout of build.yml
+// fetches each branch with the whole history. On a machine, fetch first.
+void RequireCommitOnMain(string tag)
+{
+    const string main = "refs/remotes/origin/main";
+
+    // git merge-base --is-ancestor gives 0 when the first commit is in the history of the second,
+    // and 1 when it is not. A larger code is a failure of git, such as a ref that does not exist.
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("merge-base").Append("--is-ancestor").Append("HEAD").Append(main),
+        });
+
+    if (exitCode == 1)
+    {
+        throw new Exception(
+            $"Tag '{tag}' is for this commit, and this commit is not in the history of origin/main. A " +
+            "release comes from a commit on main, so nothing was built or published. Delete the tag if " +
+            "it is pushed, merge the change, and tag a commit on main. If this commit is on main, this " +
+            "clone has an old origin/main or not the whole history: fetch origin, and run this again.");
+    }
+
+    if (exitCode != 0)
+    {
+        throw new Exception(
+            $"git could not compare this commit with {main} (exit code {exitCode}), so there is no way to " +
+            $"tell that tag '{tag}' is for a commit on main. Nothing was built or published. The check " +
+            "needs that ref and the whole history: fetch origin, and run this again.");
+    }
+}
+
+// Throws when the release notes of a package do not start with the version that a tag releases. The
+// package carries the newest section of the file only, which starts at its first line. See
+// SetPackageReleaseNotesFromFile in src/Directory.Build.props. When the section of the new version is
+// not there, the package gets the notes of the version before it, and nobody can replace them.
+//
+// A prerelease takes the section of its release: the tag 0.3.0-rc.1 needs the first line 0.3.0.
+void RequireReleaseNotesFor(string tag, string packageId, FilePath project, string version)
+{
+    var notes = project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md");
+    var path = Context.Environment.WorkingDirectory.GetRelativePath(MakeAbsolute(notes)).FullPath;
+    var heading = version.Split('-')[0];
+    var prerelease = heading == version
+        ? string.Empty
+        : $" A prerelease takes the section of its release, thus {version} needs the section of {heading}.";
+
+    if (!System.IO.File.Exists(notes.FullPath))
+    {
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId} {version}, but {path} does not exist. Nothing was built or " +
+            $"published. Write the section of {heading}, with the line {heading} as the first line of the " +
+            "file, and tag the commit that has it." + prerelease);
+    }
+
+    var firstLine = System.IO.File.ReadLines(notes.FullPath).FirstOrDefault()?.Trim() ?? string.Empty;
+    if (!string.Equals(firstLine, heading, StringComparison.Ordinal))
+    {
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId} {version}, but the first line of {path} is '{firstLine}'. " +
+            "The package carries the section at the start of that file, so it would carry the notes of a " +
+            $"different version. Nothing was built or published. Write the section of {heading} at the " +
+            $"start of the file, with the line {heading} as its first line, and tag the commit that has " +
+            "it." + prerelease);
+    }
+}
+
 // A tag build packs all packages from the source at its commit. A package that the tagged package
 // references declares the version of its last tag. But the build compiles the tagged package against
 // the source of that package at this commit. If that source changed after its last tag, the release
@@ -680,11 +1030,17 @@ List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string I
 //
 // The check compares the folder of each project that the tagged project references, directly or
 // through a different project, with the last tag of that project. It does not see a change that is
-// not in those folders, for example in src/Directory.Build.props.
+// not in those folders, for example in src/Directory.Build.props. It also does not see a change to a
+// Markdown file in a folder. See ChangedSince.
+//
+// Before that, the target fails for a tag that PackageOfTag refuses, and for a commit that is not on
+// main. It also fails for release notes that do not start with the version of the tag. See
+// RequireCommitOnMain and RequireReleaseNotesFor.
 Task("Verify-Release-Order")
     .Description(
-        "Fails when the tag names no package, or when the tagged package compiles against a package here that " +
-        "changed after its last tag.")
+        "Fails when the tag names no package or no version that a release can have, when the commit is not " +
+        "on main, when the release notes do not start with the version, or when the tagged package compiles " +
+        "against a package here that changed after its last tag.")
     .Does(() =>
 {
     // With --tag, the check runs for a tag before the push.
@@ -695,10 +1051,13 @@ Task("Verify-Release-Order")
         return;
     }
 
-    // Fails here, before the build and the tests, for a tag that names no package or more than one. This
-    // failure skips the publish job, which would otherwise release nothing or the wrong package.
+    // Fails here, before the build and the tests, for a tag that names no package or more than one. It
+    // also fails for a tag whose version IsReleaseVersion refuses. This failure skips the publish job,
+    // which would otherwise release nothing, the wrong package, or a version that the tag does not name.
     var packages = PackagesByPrefix();
-    var (packageId, project) = PackageOfTag(tag, packages);
+    var (packageId, project, version) = PackageOfTag(tag, packages);
+    RequireCommitOnMain(tag);
+    RequireReleaseNotesFor(tag, packageId, project, version);
     var unreleased = UnreleasedReferences(project, packages);
 
     if (unreleased.Count > 0)
@@ -711,7 +1070,13 @@ Task("Verify-Release-Order")
             "again. RELEASING.md gives the steps.");
     }
 
-    Information("Tag '{0}' releases {1}, and each package that it compiles against is released.", tag, packageId);
+    Information(
+        "Tag '{0}' releases {1} {2}, this commit is on main, its release notes start with {3}, and each " +
+        "package that it compiles against is released.",
+        tag,
+        packageId,
+        version,
+        version.Split('-')[0]);
 });
 
 // True for the build of a tag in GitHub Actions, which is the one build that publishes.
@@ -767,27 +1132,74 @@ FilePath PackageFileOf(string packageId)
     return packages[0];
 }
 
-// The dependencies that the nuspec of a package declares, each with the lowest version of its
-// range. Each target framework has its own group, thus a dependency can occur more than once.
-List<(string Id, string Version)> DependenciesOf(FilePath package)
+// The package file in artifacts that a tag releases. It throws when the version in the file is not the
+// version that the tag names. The two differ when the build did not see the tag. They also differ when
+// the commit has a second tag of the package with a higher version, which MinVer takes. A push then
+// publishes a version that the tag does not name. Or it pushes a version that is already on the feed,
+// and --skip-duplicate hides that.
+FilePath PackageFileOfTag(string tag, string packageId, string version)
+{
+    var package = PackageFileOf(packageId);
+    var packed = VersionOf(package);
+
+    if (!string.Equals(packed, version, StringComparison.Ordinal))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names version {version} of {packageId}, but {package.GetFilename()} has version " +
+            $"{packed}. Nothing was pushed. The build takes the version from the highest tag of {packageId} " +
+            "on the commit that it builds, and from an earlier tag when that commit has none. Make sure " +
+            "that the tag is on that commit, that the build fetched the tags, and that the commit has no " +
+            $"tag of {packageId} with a higher version.");
+    }
+
+    return package;
+}
+
+// The nuspec of a package file.
+XDocument NuspecOf(FilePath package)
 {
     using var archive = ZipFile.OpenRead(package.FullPath);
     var nuspec = archive.Entries.Single(entry =>
         !entry.FullName.Contains('/') && entry.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
 
     using var stream = nuspec.Open();
-    return XDocument.Load(stream)
-        .Descendants()
-        .Where(element => element.Name.LocalName == "dependency")
-        .Select(element => (
-            Id: element.Attribute("id")?.Value ?? throw new Exception($"A dependency in {nuspec.FullName} has no id."),
-            Version: LowestVersionOf(element.Attribute("version")?.Value ?? string.Empty)))
-        .Distinct()
-        .ToList();
+    return XDocument.Load(stream);
 }
 
-// The lowest version that a NuGet range accepts. A version with no brackets is the lowest version. A
-// range with no lowest version, or one that does not include it, has no one version to look for.
+// The version in the nuspec of a package file.
+string VersionOf(FilePath package) =>
+    NuspecOf(package)
+        .Descendants()
+        .Where(element => element.Name.LocalName == "version" && element.Parent?.Name.LocalName == "metadata")
+        .Select(element => element.Value.Trim())
+        .SingleOrDefault()
+        ?? throw new Exception($"The nuspec of {package.GetFilename()} has no version.");
+
+// The dependencies that the nuspec of a package declares, each with the lowest version of its
+// range. Each target framework has its own group, thus a dependency can occur more than once. It
+// throws for a range that does not include a lowest version, and names the package and the range.
+List<(string Id, string Version)> DependenciesOf(FilePath package) =>
+    NuspecOf(package)
+        .Descendants()
+        .Where(element => element.Name.LocalName == "dependency")
+        .Select(element =>
+        {
+            var id = element.Attribute("id")?.Value
+                ?? throw new Exception($"A dependency in {package.GetFilename()} has no id.");
+            var range = element.Attribute("version")?.Value ?? string.Empty;
+            var version = LowestVersionOf(range)
+                ?? throw new Exception(
+                    $"{package.GetFilename()} depends on {id} with the range '{range}', which does not include " +
+                    "a lowest version. The release checks read that version: Pack compares it with a prerelease, " +
+                    "and Verify-Published-Dependencies looks for it on the feed. Give the dependency a version, " +
+                    "or a range that starts with '[' and a version.");
+            return (Id: id, Version: version);
+        })
+        .Distinct()
+        .ToList();
+
+// The lowest version that a NuGet range accepts. A version with no brackets is the lowest version.
+// Null for a range with no lowest version, or one that does not include it.
 string LowestVersionOf(string range)
 {
     var text = range.Trim();
@@ -800,13 +1212,7 @@ string LowestVersionOf(string range)
         text = string.Empty;
     }
 
-    if (text.Length == 0)
-    {
-        throw new Exception(
-            $"The range '{range}' has no lowest version that it includes, so there is no version to look for.");
-    }
-
-    return text;
+    return text.Length == 0 ? null : text;
 }
 
 // True when the feed has the version of a package. For nuget.org, that is true only after it
@@ -870,8 +1276,13 @@ bool FolderFeedHas(string lowerId, string lowerVersion)
 // package itself, and it does not use the tags. Each dependency that is a package of this repository
 // must be on the feed at the lowest version of its range. The publish job has no history, and this
 // check needs none.
+//
+// The check first compares the version in the package file with the version in the tag. See
+// PackageFileOfTag.
 Task("Verify-Published-Dependencies")
-    .Description("Fails when the package to publish depends on a package here that is not on the feed yet.")
+    .Description(
+        "Fails when the package to publish does not have the version that the tag names, or depends on a " +
+        "package here that is not on the feed yet.")
     .Does(async () =>
 {
     var tag = ReleaseTag();
@@ -881,10 +1292,10 @@ Task("Verify-Published-Dependencies")
         return;
     }
 
-    var (packageId, _) = PackageOfTag(tag, PackagesByPrefix());
-    Information("Tag '{0}' releases {1}.", tag, packageId);
+    var (packageId, _, taggedVersion) = PackageOfTag(tag, PackagesByPrefix());
+    Information("Tag '{0}' releases {1} {2}.", tag, packageId, taggedVersion);
 
-    var package = PackageFileOf(packageId);
+    var package = PackageFileOfTag(tag, packageId, taggedVersion);
     var ours = new HashSet<string>(PackagesByPrefix().Values.Select(p => p.Id), StringComparer.OrdinalIgnoreCase);
     var dependencies = DependenciesOf(package).Where(dependency => ours.Contains(dependency.Id)).ToList();
 
@@ -963,13 +1374,14 @@ Task("Publish")
             + "by the MorseCodeSoftware organization.");
     }
 
-    // Verify-Release-Order already failed for a tag that names no package or more than one, and its
-    // failure skips this job. Checked again, so that this target alone never pushes the wrong package or
-    // quietly pushes none.
-    var (packageId, _) = PackageOfTag(tag, PackagesByPrefix());
-    Information("Tag '{0}' releases {1}.", tag, packageId);
+    // Verify-Release-Order already failed for a tag that names no package, more than one, or a version
+    // that IsReleaseVersion refuses, and its failure skips this job. Checked again, and against the
+    // version in the package file. Thus, this target alone never pushes the wrong package or the wrong
+    // version, or quietly pushes none.
+    var (packageId, _, taggedVersion) = PackageOfTag(tag, PackagesByPrefix());
+    Information("Tag '{0}' releases {1} {2}.", tag, packageId, taggedVersion);
 
-    var package = PackageFileOf(packageId);
+    var package = PackageFileOfTag(tag, packageId, taggedVersion);
     Information("Pushing {0} to {1}", package.GetFilename(), nugetSource);
 
     // --skip-duplicate makes re-running a tag build a no-op for a package it already pushed.
@@ -983,11 +1395,12 @@ Task("Publish")
         });
 });
 
-// Inspect-Code is listed second so a default run still packs first: leaving the packages and the
+// Inspect-Code is listed last so a default run still packs first: leaving the packages and the
 // coverage behind is worth more than failing a few seconds earlier.
 Task("Default")
-    .Description("Restore, build, test with coverage, pack, and inspect.")
+    .Description("Restore, build, test with coverage, pack, run the analyzers on their oldest Roslyn, and inspect.")
     .IsDependentOn("Pack")
+    .IsDependentOn("Verify-Roslyn-Floor")
     .IsDependentOn("Inspect-Code");
 
 RunTarget(target);

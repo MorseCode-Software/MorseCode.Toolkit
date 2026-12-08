@@ -4,8 +4,50 @@ Each package in this repository releases on its own, from a tag. The tag is the 
 `MinVerTagPrefix` followed by the version, such as `morsecode-mvvm-0.3.0`. Pushing the tag starts
 the Build workflow. Its Publish job pushes that one package to nuget.org, and only that package.
 
+The version in a tag is three numbers, such as `0.3.0`, and can end with a prerelease part, such as
+`0.3.0-rc.1`. Each number is at most 2147483647, the largest that MinVer reads. The package takes
+its version from the tag only when the tag has that form. A tag such as `morsecode-mvvm-0.3` or
+`morsecode-mvvm-0.3.0.0` would leave the package at the version of an earlier tag, so the build
+refuses it before it builds anything.
+
+nuget.org accepts a prerelease part only when it starts with a letter or has a dot. So `0.3.0-rc1`
+and `0.3.0-rc.1` are fine, and `0.3.0-0` and `0.3.0-1` are not. The build refuses such a tag too,
+and the pack fails when a package, or the range of one of its dependencies, has such a version.
+
+Write the prerelease part in lowercase. nuget.org and MinVer ignore its case, so to them
+`0.3.0-RC.1` and `0.3.0-rc.1` are the same version, and the build refuses a tag with a capital
+letter there.
+
+A stable version can't depend on a prerelease. While `MorseCode.StagedConstruction` has only
+`0.3.0-rc.1`, the build of `morsecode-mvvm-0.3.0` fails in the pack, and nothing is published.
+Release the stable version of the dependency first, or give the package a prerelease version too.
+Only the package that the tag releases is checked. Every build packs every package, and the others
+keep the stable version of their last tag even when they depend on a release candidate. They aren't
+released, so they don't fail the build.
+
 A version on nuget.org can't be replaced or deleted. So the order of the tags matters, and so does
 the way they're pushed.
+
+## Release notes
+
+A package carries the release notes of its own version only. The pack takes the top section of the
+`PackageReleaseNotes.md` beside the project, from the first line to the next line that holds a
+version and nothing else, and adds a link to the file for the earlier versions.
+
+So write the section for a version before you tag it. The first line of the file must be the
+version in the tag, such as `0.3.0`, and the release-order check fails before the build when it
+isn't. A prerelease takes the section of its release: the tag `morsecode-mvvm-0.3.0-rc.1` needs the
+first line `0.3.0`.
+
+nuget.org refuses a package whose release notes are longer than 35,000 characters. The pack fails
+when the top section and the link are over that, counted with two characters for each line end.
+Every build packs, so a section that is too long fails the pull request that wrote it, and not the
+release.
+
+Every package needs that file. The pack also fails for a project that packs and has no
+`PackageReleaseNotes.md`, and when the top section has nothing below its first line: an empty
+file, a file that starts with a blank line or a title, or one whose lines end in CR only. The error
+names the file to write.
 
 ## Steps
 
@@ -18,12 +60,24 @@ the way they're pushed.
 
    If a package that it compiles against changed after its own last tag, the check fails and lists
    those packages in the order to release them. Release them first, starting at the top of the list.
+   A change to a Markdown file in a package's folder, such as its README or its release notes,
+   doesn't count, because it doesn't change what the other packages compile against.
+
+   The check also fails for a tag that names no package, for a tag whose version doesn't have the
+   form above, and when the first line of the package's `PackageReleaseNotes.md` isn't the version
+   in the tag. The message says what it expected.
+
+   It fails too when the commit isn't in the history of `origin/main`. It reads `origin/main` as
+   your clone has it, so fetch first.
 
 2. **Tag the commit**, on `main`:
 
    ```bash
    git tag morsecode-stagedconstruction-0.3.0 <commit>
    ```
+
+   The build of a tag runs the same check before it builds. A tag on a commit that `main` doesn't
+   contain, such as the head of a pull request branch, fails there, and nothing is published.
 
 3. **Push one tag at a time:**
 
@@ -54,6 +108,11 @@ runs the Publish job again, and the job pushes the package that the run already 
 attempt can't download that package, **Re-run all jobs** builds it again from the same tag, at the
 same version.
 
+The same step fails, and so does the push itself, when the version of the package isn't the version
+in the tag. That happens when the tagged commit already has a tag of the same package with a higher
+version, because the package takes the highest one. Running the job again doesn't help: delete the
+tag, and push one with the version you mean to release.
+
 ## Rehearse a release
 
 You can run the release on your own machine, against a folder instead of nuget.org. Do it in a
@@ -72,6 +131,9 @@ dotnet cake --target=Publish --tag=morsecode-mvvm-0.3.0 --nuget-source=C:/feed
 against the folder first, so a package whose dependency isn't in the folder yet is refused there,
 just as it would be on nuget.org. With `--tag`, Publish pushes only to a folder: it refuses a URL,
 so a rehearsal can't publish by mistake.
+
+Run the release-order check of step 1 in your own clone, not in the scratch clone. There,
+`origin/main` is the `main` of the clone it was made from, which can be behind.
 
 ## After a release
 

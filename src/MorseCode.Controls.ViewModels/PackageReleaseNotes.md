@@ -35,12 +35,26 @@ New: CreateVirtualItemsSourceByKey, which takes a Stream of keys instead of a St
 It finds the position of a key in the collection in the transaction of the request, after the edits
 of that transaction, so a view model does not keep positions, which move when the collection
 changes, and can add an item and scroll to it in one step. A key that the collection does not have
-after those edits makes no request. It has its own name because a collection with int keys would
-make an overload by key the same as the overload by position. It is the same pair, with onEvicted
-and without it.
+after those edits makes no request. The source keeps the key of a request and not its position.
+While the request waits for the control, its position follows the key when the collection changes,
+with the same number, and the request is none while the collection does not have the key. A report
+of the control clears the request only if it has the number of the request and the position that
+the key has when the report arrives. A report with the position from before an edit leaves the
+request and gives it the next number, so the control scrolls again, to where the key is. A request
+whose key leaves the collection comes back if the key does, and a report that arrives while the
+collection does not have the key gives the request the next number, so the request comes back with a
+new number. The method has its own name because a collection with int keys would make an overload by
+key the same as the overload by position. It is the same pair, with onEvicted and without it.
 
 Moved: the helper CreateScrollRequest of MorseCode.Mvvm 0.2.4 is now inside this package and is
 not public. CreateVirtualItemsSource uses it to make the request and the report.
+
+A control that reads an IVirtualItemsSource runs ScrollHandled when the row of the requested
+position is on screen, one time for each request. A position with no row shows a placeholder, and
+the rows that arrive can have another size, so the control scrolls again after the row is there.
+The remarks of IVirtualItemsSource.ScrollRequest say this. A view model sees its request stay until
+then. A scroll by the user ends the wait, and the control then does not report the request, which
+stays until the view model clears it or makes a new one.
 
 New: the overloads of CreateVirtualItemsSource for a collection return an IVirtualItemsSource of
 the row type. It is an IVirtualItemsSource, so the view binds to it as before, and it gives the view
@@ -62,12 +76,13 @@ With 0.2.x, an app bound TotalCount and Rows to such a list. Without this overlo
 it pass a sink of the report and a stream of positions that never fires.
 
 The package targets net472, net6.0, net8.0, and netstandard2.0, as MorseCode.Mvvm does, so a project
-of view models keeps the targets that it has. It depends on MorseCode.Mvvm 0.3.0, and on SodaFlow
-[6.0.0, 7.0.0), SodaFlow.Bindable.ObjectModel [5.0.0, 6.0.0), SodaFlow.Collections [3.0.0, 4.0.0),
-and SodaFlow.Functional [4.0.0, 5.0.0). Each range ends before the next breaking version, as the
-dependencies between the packages of this repository do. A project that asks for a SodaFlow major
-past the ceiling gets NuGet warning NU1608 at restore. A SodaFlow major therefore needs a release
-of this package, even when nothing here changes.
+of view models keeps the targets that it has. It depends on MorseCode.Mvvm [0.3.0, 0.4.0-0.0), and
+on SodaFlow [6.0.0, 7.0.0-0.0), SodaFlow.Bindable.ObjectModel [5.0.0, 6.0.0-0.0),
+SodaFlow.Collections [3.0.0, 4.0.0-0.0), and SodaFlow.Functional [4.0.0, 5.0.0-0.0). Each range
+ends before the next breaking version and its prereleases. A project that asks for a SodaFlow major
+past the ceiling, or for a prerelease of it, gets NuGet warning NU1608 at restore. A SodaFlow major
+therefore needs a release of this package, even when nothing here changes. The bounds are SemVer
+2.0.0 versions, thus the package needs NuGet 4.3.0 or later.
 
 New: the net8.0 build is marked as compatible with trimming and native AOT. The build of the
 package runs the trim, AOT, and single-file analyzers on it and fails on a report, so code that

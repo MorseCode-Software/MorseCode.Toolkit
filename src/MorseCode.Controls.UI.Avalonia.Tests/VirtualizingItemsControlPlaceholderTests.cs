@@ -1,10 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -21,6 +24,8 @@ public sealed class VirtualizingItemsControlPlaceholderTests
 {
     private const int Total = 30;
     private const int RowHeight = 20;
+    private const int RowWidth = 60;
+    private const int WindowWidth = 300;
 
     // With no template, a placeholder is an empty line of text. It shows no text, and it has a height, thus
     // the panel does not make a container for each position.
@@ -42,6 +47,68 @@ public sealed class VirtualizingItemsControlPlaceholderTests
                 await Assert.That(views.Count).IsLessThan(maximum: Total);
                 await Assert.That(views.All(predicate: static view => view is TextBlock { Text: null or "" })).IsTrue();
                 await Assert.That(views.All(predicate: static view => view is { Bounds.Height: > 0 })).IsTrue();
+
+                window.Close();
+            });
+
+    // In a list from left to right, the panel makes containers until their widths fill the window. The
+    // placeholder with no template is as wide as the font size. Thus, the width of the window sets the
+    // number of containers, and the length of the list does not. The control wants rows for the positions
+    // that show and for the same number on each side of them.
+    [Test]
+    public Task AListFromLeftToRightWithNoPlaceholderTemplateMakesOnlyTheContainersThatFit() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using RecipeModel model = new(total: 2000, retainedBeyondTheView: 512);
+
+                VirtualizingItemsControl list =
+                    new()
+                    {
+                        ItemTemplate = new FuncDataTemplate<object>(
+                            build: static (_, _) => new TextBlock { Width = RowWidth, Text = "row" },
+                            supportsRecycling: true),
+                        ItemsPanel = new FuncTemplate<Panel?>(
+                            func: static () => new VirtualizingStackPanel { Orientation = Orientation.Horizontal }),
+                        Source = model
+                    };
+
+                ScrollViewer.SetHorizontalScrollBarVisibility(control: list, value: ScrollBarVisibility.Auto);
+
+                // The number of containers at each layout.
+                List<int> containers = [];
+                list.LayoutUpdated += (_, _) => containers.Add(item: list.GetRealizedContainers().Count());
+
+                Window window = Show(list: list);
+                Settle(window: window);
+
+                int layoutsAtTheStart = containers.Count;
+                int containersAtTheStart = containers.Max();
+                int builtAtTheStart = model.Built.Count;
+
+                // A jump to positions that have no row shows only placeholders again.
+                ScrollViewer scroller = list.GetVisualDescendants().OfType<ScrollViewer>().First();
+                scroller.Offset = new Vector(x: scroller.Extent.Width / 2, y: 0);
+                Settle(window: window);
+
+                int mostContainers = containers.Skip(count: layoutsAtTheStart).Max();
+                int builtByTheJump = model.Built.Count - builtAtTheStart;
+
+                // Only the last of the containers can start after the end of the window.
+                double widthOfTheWindowAndOnePlaceholder = WindowWidth + list.FontSize;
+
+                await Assert.That(containersAtTheStart).IsGreaterThan(minimum: 0);
+
+                await Assert.That(containersAtTheStart * list.FontSize)
+                    .IsLessThan(maximum: widthOfTheWindowAndOnePlaceholder);
+
+                await Assert.That(builtAtTheStart).IsLessThanOrEqualTo(maximum: 2 * containersAtTheStart);
+                await Assert.That(mostContainers).IsGreaterThan(minimum: 0);
+
+                await Assert.That(mostContainers * list.FontSize)
+                    .IsLessThan(maximum: widthOfTheWindowAndOnePlaceholder);
+
+                await Assert.That(builtByTheJump).IsLessThanOrEqualTo(maximum: 3 * mostContainers);
 
                 window.Close();
             });
@@ -106,7 +173,7 @@ public sealed class VirtualizingItemsControlPlaceholderTests
 
     private static Window Show(VirtualizingItemsControl list)
     {
-        Window window = new() { Content = list, Width = 300, Height = 200 };
+        Window window = new() { Content = list, Width = WindowWidth, Height = 200 };
         window.Show();
 
         return window;

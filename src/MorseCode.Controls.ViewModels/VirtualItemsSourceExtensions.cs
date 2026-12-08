@@ -84,8 +84,7 @@ public static class VirtualItemsSourceExtensions
         return Create(
             output: output,
             collection: collection,
-            scrollRequests: scrollRequests,
-            clears: clears,
+            scroll: ByPosition(scrollRequests: scrollRequests, clears: clears),
             map: slice => slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView));
     }
 
@@ -157,8 +156,7 @@ public static class VirtualItemsSourceExtensions
         return Create(
             output: output,
             collection: collection,
-            scrollRequests: scrollRequests,
-            clears: clears,
+            scroll: ByPosition(scrollRequests: scrollRequests, clears: clears),
             map: slice =>
                 slice.Map(project: project, onEvicted: onEvicted, retainedBeyondTheView: retainedBeyondTheView));
     }
@@ -172,11 +170,23 @@ public static class VirtualItemsSourceExtensions
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The source finds the position of a key in the collection in the transaction of the
-    ///         request, after the edits of that transaction. Thus, the view model does not keep
-    ///         positions, which move when the collection changes. A request can name a key that the
-    ///         same transaction adds. A key that the collection does not have after the transaction
-    ///         makes no request.
+    ///         The source keeps the key of a request, and the position of the request is the
+    ///         position of that key in the collection. Thus, the view model does not keep positions,
+    ///         which move when the collection changes. While a request waits for the control, its
+    ///         position follows the key and its number stays. While the collection does not have
+    ///         the key, the request is none.
+    ///     </para>
+    ///     <para>
+    ///         A report clears the request only if it has the number of the request and the
+    ///         position of the key at the report. A report with that number and a different position
+    ///         is from before an edit: the control scrolled to a position that the key left. The
+    ///         request then stays and gets the next number. Thus, the control scrolls again, to the
+    ///         position of the key.
+    ///     </para>
+    ///     <para>
+    ///         The source reads the keys after the edits of the transaction of the request. Thus, a
+    ///         request can name a key that the same transaction adds. A key that the collection does
+    ///         not have after the transaction makes no request.
     ///     </para>
     ///     <para>
     ///         This method has its own name. A collection with keys of type <c>int</c> would make an
@@ -223,14 +233,11 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: project, paramName: nameof(project));
         Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
 
-        return Transaction.Run(
-            f: () =>
-                Create(
-                    output: output,
-                    collection: collection,
-                    scrollRequests: PositionsOf(keys: scrollRequests, collection: collection),
-                    clears: clears,
-                    map: slice => slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView)));
+        return Create(
+            output: output,
+            collection: collection,
+            scroll: ByKey(scrollRequests: scrollRequests, clears: clears, collection: collection),
+            map: slice => slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView));
     }
 
     /// <summary>
@@ -240,11 +247,23 @@ public static class VirtualItemsSourceExtensions
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The source finds the position of a key in the collection in the transaction of the
-    ///         request, after the edits of that transaction. Thus, the view model does not keep
-    ///         positions, which move when the collection changes. A request can name a key that the
-    ///         same transaction adds. A key that the collection does not have after the transaction
-    ///         makes no request.
+    ///         The source keeps the key of a request, and the position of the request is the
+    ///         position of that key in the collection. Thus, the view model does not keep positions,
+    ///         which move when the collection changes. While a request waits for the control, its
+    ///         position follows the key and its number stays. While the collection does not have
+    ///         the key, the request is none.
+    ///     </para>
+    ///     <para>
+    ///         A report clears the request only if it has the number of the request and the
+    ///         position of the key at the report. A report with that number and a different position
+    ///         is from before an edit: the control scrolled to a position that the key left. The
+    ///         request then stays and gets the next number. Thus, the control scrolls again, to the
+    ///         position of the key.
+    ///     </para>
+    ///     <para>
+    ///         The source reads the keys after the edits of the transaction of the request. Thus, a
+    ///         request can name a key that the same transaction adds. A key that the collection does
+    ///         not have after the transaction makes no request.
     ///     </para>
     ///     <para>
     ///         This method has its own name. A collection with keys of type <c>int</c> would make an
@@ -294,18 +313,12 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: onEvicted, paramName: nameof(onEvicted));
         Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
 
-        return Transaction.Run(
-            f: () =>
-                Create(
-                    output: output,
-                    collection: collection,
-                    scrollRequests: PositionsOf(keys: scrollRequests, collection: collection),
-                    clears: clears,
-                    map: slice =>
-                        slice.Map(
-                            project: project,
-                            onEvicted: onEvicted,
-                            retainedBeyondTheView: retainedBeyondTheView)));
+        return Create(
+            output: output,
+            collection: collection,
+            scroll: ByKey(scrollRequests: scrollRequests, clears: clears, collection: collection),
+            map: slice =>
+                slice.Map(project: project, onEvicted: onEvicted, retainedBeyondTheView: retainedBeyondTheView));
     }
 
     /// <summary>
@@ -360,8 +373,7 @@ public static class VirtualItemsSourceExtensions
                     bindableFactory: output.BindableFactory,
                     rows: rows,
                     reportedRanges: reportedRanges,
-                    scrollRequests: scrollRequests,
-                    clears: clears));
+                    scroll: ByPosition(scrollRequests: scrollRequests, clears: clears)));
     }
 
     /// <summary>
@@ -418,8 +430,7 @@ public static class VirtualItemsSourceExtensions
                         rows: rows.Map(
                             f: static list => new VirtualRows(TotalCount: list.Count, Offset: 0, Items: list)),
                         reportedRanges: reports,
-                        scrollRequests: scrollRequests ?? Stream.Never<int>(),
-                        clears: clears),
+                        scroll: ByPosition(scrollRequests: scrollRequests ?? Stream.Never<int>(), clears: clears)),
                     constructedRows: RowsAt(items: rows, place: range.Map(f: static reported => reported.Constructed)),
                     visibleRows: RowsAt(items: rows, place: range.Map(f: static reported => reported.Visible)),
                     firstVisibilityAmount: range.Map(f: static reported => reported.FirstVisibilityAmount).Calm(),
@@ -433,8 +444,7 @@ public static class VirtualItemsSourceExtensions
     private static VirtualItemsSource<TRow> Create<TKey, TIdentity, TState, TRow>(
         ViewModelBase.IOutput output,
         ReactiveCollection<TKey, TIdentity, TState> collection,
-        Stream<int> scrollRequests,
-        Stream<Unit>? clears,
+        Func<IBindableFactory, ScrollRequestBindables> scroll,
         Func<ReactiveCollection<TKey, TIdentity, TState>, MappedItems<TRow>> map)
         where TKey : notnull
         where TIdentity : notnull
@@ -482,8 +492,7 @@ public static class VirtualItemsSourceExtensions
                         bindableFactory: output.BindableFactory,
                         rows: rows,
                         reportedRanges: reports,
-                        scrollRequests: scrollRequests,
-                        clears: clears),
+                        scroll: scroll),
                     constructedRows: mapped.Items,
                     visibleRows: RowsAt(items: mapped.Items, place: shown),
                     firstVisibilityAmount: range.Map(f: static reported => reported.FirstVisibilityAmount).Calm(),
@@ -491,17 +500,27 @@ public static class VirtualItemsSourceExtensions
                     reported: range);
             });
 
-    // The position of each key in the keys after the edits of the transaction of the request. The source
-    // makes the rows from the same keys, thus the position and the rows agree. Snapshot gives the keys from
-    // before the edits. With those keys, a key that the transaction adds makes no request. Also, a removal
-    // before the key moves the request one position too far. The requests do not change the keys, thus
-    // SnapshotLatest closes no loop. A key that is not in the collection gives none, and the filter drops it.
-    private static Stream<int> PositionsOf<TKey, TIdentity, TState>(
-        Stream<TKey> keys,
+    // The request of a source by position. A caller that gives no clears gets a request that only the
+    // control clears.
+    private static Func<IBindableFactory, ScrollRequestBindables> ByPosition(
+        Stream<int> scrollRequests,
+        Stream<Unit>? clears) =>
+        bindableFactory =>
+            bindableFactory.CreateScrollRequest(requests: scrollRequests, clears: clears ?? Stream.Never<Unit>());
+
+    // The request of a source by key. It reads the keys of the collection that the source makes its rows
+    // from, thus the position of the request and the rows agree.
+    private static Func<IBindableFactory, ScrollRequestBindables> ByKey<TKey, TIdentity, TState>(
+        Stream<TKey> scrollRequests,
+        Stream<Unit>? clears,
         ReactiveCollection<TKey, TIdentity, TState> collection)
         where TKey : notnull
         where TIdentity : notnull =>
-        keys.SnapshotLatest(cell: collection.KeysCell, f: static (key, all) => all.IndexOf(key: key)).FilterSome();
+        bindableFactory =>
+            bindableFactory.CreateScrollRequestByKey(
+                requests: scrollRequests,
+                clears: clears ?? Stream.Never<Unit>(),
+                keys: collection.KeysCell);
 
     // The rows of a place in a list, where the two change. The control reports at each step of a scroll,
     // and most steps do not move the place. The first calm stops those steps. The list can change while
@@ -546,18 +565,14 @@ public static class VirtualItemsSourceExtensions
         IBindableFactory bindableFactory,
         Cell<VirtualRows> rows,
         StreamSink<ReportedRange> reportedRanges,
-        Stream<int> scrollRequests,
-        Stream<Unit>? clears)
+        Func<IBindableFactory, ScrollRequestBindables> scroll)
     {
-        ScrollRequestBindables scroll =
-            bindableFactory.CreateScrollRequest(
-                requests: scrollRequests,
-                clears: clears ?? Stream.Never<Unit>());
+        ScrollRequestBindables request = scroll(arg: bindableFactory);
 
         return new VirtualItemsSource(
             rows: bindableFactory.CreateOneWay(cell: rows),
             rangeReported: bindableFactory.CreateBindableAction(firingsStreamSink: reportedRanges),
-            scrollRequest: scroll.Request,
-            scrollHandled: scroll.Handled);
+            scrollRequest: request.Request,
+            scrollHandled: request.Handled);
     }
 }

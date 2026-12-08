@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace MorseCode.Analyzers;
@@ -33,6 +34,12 @@ namespace MorseCode.Analyzers;
 ///         cast in the source. A range variable of a query with a type does the same.
 ///         The analyzer reports them too, when the conversion is explicit, and marks
 ///         the type.
+///     </para>
+///     <para>
+///         A compound assignment converts the result of its operator to the type of
+///         its target, also with no cast in the source. For a type smaller than
+///         <c>int</c>, such as <c>b += 100</c> for a <c>byte</c>, that conversion is
+///         explicit. The analyzer reports it, and marks the operator.
 ///     </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -120,7 +127,47 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
                 CheckRangeVariable(context: nodeContext, type: join.Type, sequence: join.InExpression);
             },
             syntaxKinds: SyntaxKind.JoinClause);
+
+        context.RegisterOperationAction(
+            action: CheckCompoundAssignment,
+            operationKinds: OperationKind.CompoundAssignment);
     }
+
+    // A compound assignment converts the result of its operator to the type of its target. The compiler says
+    // which conversion it makes. The operator of a type smaller than int calculates an int, thus the conversion
+    // is explicit there. An operator that the user wrote must give a type that converts implicitly. The
+    // difference of two values of one enum has the underlying type, and the conversion back to the enum is
+    // explicit. An enum holds each value of that type, thus that conversion loses nothing.
+    private static void CheckCompoundAssignment(OperationAnalysisContext context)
+    {
+        if (context.Operation is not ICompoundAssignmentOperation
+            {
+                Syntax: AssignmentExpressionSyntax assignment,
+                Target.Type: { } target and not IErrorTypeSymbol
+            } compound
+            || !compound.GetOutConversion().IsExplicit
+            || IsEnumOrNullableEnum(type: target))
+        {
+            return;
+        }
+
+        context.ReportDiagnostic(
+            diagnostic: Diagnostic.Create(
+                descriptor: Rule,
+                location: assignment.OperatorToken.GetLocation(),
+                messageArgs:
+                [
+                    target.ToDisplayString(format: SymbolDisplayFormat.CSharpShortErrorMessageFormat),
+                    $"the {assignment.OperatorToken.ValueText} casts its result; "
+                    + "keep the value in a type of the right size, "
+                    + "or write the assignment in full and convert the result in one place with a name"
+                ]));
+    }
+
+    private static bool IsEnumOrNullableEnum(ITypeSymbol type) =>
+        (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+            ? nullable.TypeArguments[0]
+            : type).TypeKind == TypeKind.Enum;
 
     // A foreach with a type converts each element to that type. The compiler says which conversion it makes.
     private static void CheckForEach(SyntaxNodeAnalysisContext context)
@@ -228,28 +275,35 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
                 ]));
     }
 
-    // The way out for a conversion that a foreach or a query makes for each element.
+    // The way out for a conversion that a foreach or a query makes for each element. The order matters, as it
+    // does in Hint.
     private static string EachElement(Conversion conversion, ITypeSymbol element, ITypeSymbol target)
     {
+        if (conversion.IsUserDefined)
+        {
+            return "call a method that converts each element, with a name that says what it does";
+        }
+
         if (conversion.IsUnboxing || conversion.IsReference || (!element.IsValueType && !target.IsValueType))
         {
             return "use a sequence of that type, or filter it with OfType";
         }
 
-        if (conversion.IsNumeric || conversion.IsEnumeration || conversion.IsNullable)
+        if (IsNullableToItsValue(source: element, target: target))
         {
-            return "keep the elements in a type of the right size, or convert them in one place with a name";
+            return "match each element with a pattern, or give it a default with ??";
         }
 
-        return conversion.IsUserDefined
-            ? "call a method that converts each element, with a name that says what it does"
+        return conversion.IsNumeric || conversion.IsEnumeration || conversion.IsNullable
+            ? "keep the elements in a type of the right size, or convert them in one place with a name"
             : "change the code so that the conversion is not necessary";
     }
 
     // The way out that suits the conversion. The order matters. A cast from dynamic runs an explicit conversion
     // when the code runs. The code without the cast runs an implicit one, thus no other advice is correct for it.
     // An implicit conversion makes a cast redundant only where the value goes to a destination of its type. A
-    // reference conversion can be either direction.
+    // conversion that the user wrote between two classes is not a reference conversion, thus its test comes
+    // before the test for two reference types. A reference conversion can be either direction.
     private static string Hint(
         Conversion conversion,
         ITypeSymbol? source,
@@ -268,11 +322,17 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
             return GoesToItsType(
                 cast: cast,
                 conversion: conversion,
+                source: source,
                 target: target,
                 model: model,
                 cancellationToken: cancellationToken)
                 ? "an implicit conversion exists, thus the cast is not needed"
                 : "an implicit conversion exists: put the value in a variable of that type in place of the cast";
+        }
+
+        if (conversion.IsUserDefined)
+        {
+            return "call a method that converts the value, with a name that says what it does";
         }
 
         if (conversion.IsUnboxing
@@ -282,25 +342,32 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
             return "match the type with a pattern, or keep the value in a variable of the type that you need";
         }
 
-        if (conversion.IsNumeric || conversion.IsEnumeration || conversion.IsNullable)
+        if (IsNullableToItsValue(source: source, target: target))
         {
-            return "keep the value in a type of the right size, or convert it in one place with a name";
+            return "match the value with a pattern, or give it a default with ??";
         }
 
-        return conversion.IsUserDefined
-            ? "call a method that converts the value, with a name that says what it does"
+        return conversion.IsNumeric || conversion.IsEnumeration || conversion.IsNullable
+            ? "keep the value in a type of the right size, or convert it in one place with a name"
             : "change the code so that the conversion is not necessary";
     }
+
+    // True for a conversion from Nullable<T> to T. It throws for a null, and the size of the type does not
+    // change. Thus, the advice for a number does not suit it.
+    private static bool IsNullableToItsValue(ITypeSymbol? source, ISymbol target) =>
+        source is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+        && SymbolEqualityComparer.Default.Equals(x: nullable.TypeArguments[0], y: target);
 
     // True when the value of the cast goes directly to a destination of the same type as the cast. Then the code
     // without the cast makes the same implicit conversion to the same type. One destination is the initializer
     // of a variable or a property with a declared type. The others are a simple assignment, and the return of a
     // method or a local function. A variable with var gets its type from the cast, and so can a lambda and an
     // async method. A discard takes each type, thus there the cast changes nothing, unless it runs a conversion
-    // that the user wrote.
+    // that the user wrote. A value with no type, such as null, cannot go to a discard without the cast.
     private static bool GoesToItsType(
         SyntaxNode cast,
         Conversion conversion,
+        ITypeSymbol? source,
         ITypeSymbol target,
         SemanticModel model,
         CancellationToken cancellationToken)
@@ -330,7 +397,7 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
                          && assignment.Right == value =>
                     model.GetSymbolInfo(expression: assignment.Left, cancellationToken: cancellationToken).Symbol
                         is IDiscardSymbol
-                        ? conversion.IsUserDefined ? null : target
+                        ? conversion.IsUserDefined || source is null ? null : target
                         : model.GetTypeInfo(expression: assignment.Left, cancellationToken: cancellationToken).Type,
                 ReturnStatementSyntax or ArrowExpressionClauseSyntax =>
                     model.GetEnclosingSymbol(position: value.SpanStart, cancellationToken: cancellationToken) is

@@ -66,7 +66,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # MinVer reads the full commit graph and every tag. A shallow clone versions every package
-          # wrongly.
+          # wrongly. The whole history also brings origin/main, which Verify-Release-Order compares
+          # the commit of a tag with.
           fetch-depth: 0
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -87,11 +88,14 @@ jobs:
       - name: Restore tools
         run: dotnet tool restore
 
-      # A tag build stops here when its tag names no package, which would release nothing, and when
-      # its package compiles against a package of this repository that changed after its last tag,
-      # because that release would depend on a version without the change. It runs here and not in
-      # the publish job, which has no history to read tags from. A failure skips the publish job.
-      # See Verify-Release-Order in build.cake.
+      # A tag build stops here when its tag names no package, which would release nothing, when its
+      # tag has a version that MinVer does not read, which would release a different version, or a
+      # version that nuget.org refuses, when its commit is not in the history of origin/main, when
+      # the release notes of its package do not start with its version, and when its package
+      # compiles against a package of this repository that changed after its last tag, because
+      # that release would depend on a version without the change. It runs here and not in the
+      # publish job, which has no history to read tags from. A failure skips the publish job. See
+      # Verify-Release-Order in build.cake.
       - name: Verify release order
         if: startsWith(github.ref, 'refs/tags/')
         run: dotnet cake --target=Verify-Release-Order --exclusive --configuration=${{ env.CONFIGURATION }}
@@ -142,6 +146,13 @@ jobs:
 
       - name: Pack
         run: dotnet cake --target=Pack --exclusive --configuration=${{ env.CONFIGURATION }}
+
+      # The analyzers and the code fixes of MorseCode.Analyzers on Roslyn 4.4, the oldest that the
+      # package supports, and on Roslyn 4.8, the oldest on which MC0003 has something to report. The
+      # Test step runs them on a later Roslyn only. It comes after the coverage and the pack so that a
+      # failure here still leaves those behind. See Verify-Roslyn-Floor in build.cake.
+      - name: Verify the Roslyn floor
+        run: dotnet cake --target=Verify-Roslyn-Floor --exclusive --configuration=${{ env.CONFIGURATION }}
 
       - name: Collect packages
         if: always()
@@ -255,8 +266,8 @@ jobs:
 
       # A package must not reach nuget.org before a package of this repository that it depends on.
       # This step fails, and pushes nothing, when such a dependency is not on nuget.org yet. When it
-      # is, run the failed jobs again. See Verify-Published-Dependencies in build.cake, and
-      # RELEASING.md.
+      # is, run the failed jobs again. The step also fails when the package does not have the version
+      # that the tag names. See Verify-Published-Dependencies in build.cake, and RELEASING.md.
       - name: Verify dependencies are published
         run: dotnet cake --target=Verify-Published-Dependencies --exclusive --configuration=${{ env.CONFIGURATION }}
 

@@ -37,8 +37,12 @@ Every cast expression, whatever the conversion is:
 - A cast that an implicit conversion would also do: `(object)big`. Where the value goes straight to
   a destination of that type, as in `object boxed = (object)big;`, the message says the cast isn't
   needed. Elsewhere the cast can still choose something: `(double)sum / count` divides doubles, and
-  `(object)a == (object)b` compares references. There, from version 0.1.3, the message says to put
-  the value in a variable of that type in place of the cast.
+  `(object)a == (object)b` compares references. A discard takes any type, so `_ = (object)big;`
+  counts as a destination of that type. From version 0.1.3, where the cast can still choose
+  something, the message says to put the value in a variable of that type in place of the cast,
+  and a discard doesn't count as a destination when the cast runs a conversion that you wrote, or
+  when the value has no type of its own, as in `_ = (string?)null;`, because `_ = null;` doesn't
+  compile.
 - A cast to a tuple type, `((int, int))boxed`, a pointer, `(byte*)pointer`, or from `dynamic`.
   The compiler treats a conversion from `dynamic` as implicit, but the cast still matters: it runs
   an explicit conversion when the code runs, and the code without it runs an implicit one, so a
@@ -48,15 +52,33 @@ Every cast expression, whatever the conversion is:
   the source: `foreach (string text in objects)` over an `IEnumerable<object>`,
   `foreach (int number in longs)` over an `IEnumerable<long>`, and `from string text in objects`,
   which calls `Cast<string>()`. The message says to use a sequence of that type or filter it with
-  `OfType`, or, for a number, to keep the elements in a type of the right size. A loop with `var`,
+  `OfType`, or, for a number, to keep the elements in a type of the right size. For nullable values
+  that convert to their values, it says to match each element or give it a default, and for a
+  conversion that you wrote, to call a method that converts each element. A loop with `var`,
   or with a type that the elements convert to implicitly, isn't reported. A query over a type that
   implements more than one `IEnumerable<T>` has no single element type. `Cast` reads it through the
   non-generic `IEnumerable`, so each element converts from `object`: `from byte number in both` is
   reported, and `from object value in both` isn't.
+- From version 0.1.3, a compound assignment that converts its result explicitly, with no cast in
+  the source. On a `byte`, an `sbyte`, a `short`, a `ushort`, or a `char`, an operator such as `+`
+  calculates an `int`, so `count += 100` on a `byte` runs as `count = (byte)(count + 100)`, and a
+  `byte` of 200 ends up as 44 with no error. That holds for every compound operator on those types,
+  `|=` and `<<=` included, and for the nullable form of each type. The message names the operator:
+
+  ```text
+  warning MC0002: Avoid the explicit cast to byte: the += casts its result; keep the value in a type of the right size, or write the assignment in full and convert the result in one place with a name
+  ```
+
+  A compound assignment on an `int` or a larger number, a `string`, an enum, a delegate, or an
+  event isn't reported, and neither is one that uses an operator that you wrote: the result already
+  has the type of the variable, or converts to it implicitly. `++` and `--` aren't reported either.
+  A compound assignment with a `dynamic` value, such as `count += amount` where `amount` is
+  `dynamic`, isn't reported: the conversion it makes is chosen when the code runs, so the analyzer
+  can't see it.
 
 The warning marks the type in parentheses, such as `(int)`, and not the value after it. A cast on
 a long expression doesn't underline the expression. From version 0.1.3, for a `foreach` or a query,
-it marks the type of the variable.
+it marks the type of the variable, and for a compound assignment, the operator, such as `+=`.
 
 It doesn't report `as`, `is`, a pattern, an implicit conversion the compiler makes without a cast,
 a parenthesized expression such as `(big) + 1`, or code in a generated file.
@@ -76,8 +98,19 @@ is on by default, so MC0002 leaves it to that rule.
 - **A numeric or enum cast.** Keep the value in a type of the right size from the start. If a
   conversion is really needed, do it in one place, in a method with a name that says what it does,
   and suppress the rule there.
+- **A compound assignment on a small type**, reported from version 0.1.3. Keep the variable in a
+  type that holds the result, such as `int`. If the small type is really needed, write the
+  assignment in full and convert in one place: `count = ToByte(count + 100)`, where `ToByte` is a
+  method of yours that checks the range.
+- **A nullable to its value.** `(int)maybe` throws when `maybe` is null, and the size of the type
+  isn't the question. Match the value, as in `maybe is { } number`, or give it a default, as in
+  `maybe ?? 0`. From version 0.1.3, the message says so. A cast that also changes the number, such
+  as `(int)maybeLong`, keeps the advice for a numeric cast.
 - **A conversion you wrote.** Call a method with a name, such as `Money.FromDecimal(1.5m)`, so a
-  reader sees the conversion without hunting for the operator.
+  reader sees the conversion without hunting for the operator. From version 0.1.3, the message
+  gives this advice for a conversion between two classes too, such as `(string)element` for an
+  `XElement`, in a cast, a `foreach`, and a query. A pattern never matches there, and `OfType`
+  yields nothing, so the advice for a reference cast would change what the code does.
 
 ## When a cast is needed
 

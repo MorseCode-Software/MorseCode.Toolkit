@@ -33,7 +33,7 @@
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Direct",
-        "requested": "[5.0.0, 6.0.0)",
+        "requested": "[5.0.0, 6.0.0-0.0)",
         "resolved": "5.0.0",
         "contentHash": "YQx3G/Sn7cF9ohrldNYmKiekJddeG+2PgFv8FQoOF7S7HuAMPdnky/UiWtceKdiTFm+9itf//HzEfYWQYvK+ZA==",
         "dependencies": {
@@ -45,7 +45,7 @@
       },
       "SodaFlow.Functional": {
         "type": "Direct",
-        "requested": "[4.0.0, 5.0.0)",
+        "requested": "[4.0.0, 5.0.0-0.0)",
         "resolved": "4.0.0",
         "contentHash": "q0Qtf1XmzQ4ZZi+SfWXh4fgN4Ft/DqvaNl8vMlcWOBYTCo/Sa4ca8NkeGYG1anI1clywrVdrTyjIEjPZXxuIkg=="
       },
@@ -120,17 +120,17 @@
         "type": "Project",
         "dependencies": {
           "MorseCode.Mvvm": "[1.0.0, )",
-          "SodaFlow": "[6.0.0, 7.0.0)",
-          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0)",
-          "SodaFlow.Collections": "[3.0.0, 4.0.0)",
-          "SodaFlow.Functional": "[4.0.0, 5.0.0)"
+          "SodaFlow": "[6.0.0, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0-0.0)",
+          "SodaFlow.Collections": "[3.0.0, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.0.0, 5.0.0-0.0)"
         }
       },
       "morsecode.mvvm": {
         "type": "Project",
         "dependencies": {
           "MorseCode.StagedConstruction": "[1.0.0, )",
-          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0)"
+          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0-0.0)"
         }
       },
       "morsecode.stagedconstruction": {
@@ -169,7 +169,7 @@
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Direct",
-        "requested": "[5.0.0, 6.0.0)",
+        "requested": "[5.0.0, 6.0.0-0.0)",
         "resolved": "5.0.0",
         "contentHash": "YQx3G/Sn7cF9ohrldNYmKiekJddeG+2PgFv8FQoOF7S7HuAMPdnky/UiWtceKdiTFm+9itf//HzEfYWQYvK+ZA==",
         "dependencies": {
@@ -180,7 +180,7 @@
       },
       "SodaFlow.Functional": {
         "type": "Direct",
-        "requested": "[4.0.0, 5.0.0)",
+        "requested": "[4.0.0, 5.0.0-0.0)",
         "resolved": "4.0.0",
         "contentHash": "q0Qtf1XmzQ4ZZi+SfWXh4fgN4Ft/DqvaNl8vMlcWOBYTCo/Sa4ca8NkeGYG1anI1clywrVdrTyjIEjPZXxuIkg=="
       },
@@ -243,17 +243,17 @@
         "type": "Project",
         "dependencies": {
           "MorseCode.Mvvm": "[1.0.0, )",
-          "SodaFlow": "[6.0.0, 7.0.0)",
-          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0)",
-          "SodaFlow.Collections": "[3.0.0, 4.0.0)",
-          "SodaFlow.Functional": "[4.0.0, 5.0.0)"
+          "SodaFlow": "[6.0.0, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0-0.0)",
+          "SodaFlow.Collections": "[3.0.0, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.0.0, 5.0.0-0.0)"
         }
       },
       "morsecode.mvvm": {
         "type": "Project",
         "dependencies": {
           "MorseCode.StagedConstruction": "[1.0.0, )",
-          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0)"
+          "SodaFlow.Bindable.ObjectModel": "[5.0.0, 6.0.0-0.0)"
         }
       },
       "morsecode.stagedconstruction": {

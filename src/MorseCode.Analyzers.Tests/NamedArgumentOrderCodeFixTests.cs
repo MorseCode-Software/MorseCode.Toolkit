@@ -47,6 +47,10 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 b = a;
                 return a;
             }
+
+            public static int When(int a, bool b) => b ? a : 0;
+
+            public static int Bump(ref int a) => a++;
         }
 
         public sealed class Grid
@@ -56,6 +60,22 @@ internal sealed class NamedArgumentOrderCodeFixTests
             public int this[int row, int column] => row * column;
 
             public int Size() => this.Rows;
+        }
+
+        public struct Point
+        {
+            public int X;
+
+            public int Y;
+
+            public Depth Inner;
+
+            public Grid Owner;
+        }
+
+        public struct Depth
+        {
+            public int Z;
         }
 
         public class Base(int a, int b)
@@ -360,6 +380,82 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // The last argument has a comment to the end of its line, and its new position has a comma. Directly after
+    // the argument, the comment contains the comma. Thus, the comment goes after the comma, and stays on the
+    // line of its argument. Before, the provider offered no fix for a list with such a comment on each line.
+    [Test]
+    [Arguments(
+        "result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 // one\n);",
+        "result = Calls.Three(\n    a: 1, // one\n    b: 2, // two\n    c: 3 // three\n);")]
+    [Arguments(
+        "result = Calls.Three(\n    a: 1, // one\n    c: 3, // three\n    b: 2 // two\n);",
+        "result = Calls.Three(\n    a: 1, // one\n    b: 2, // two\n    c: 3 // three\n);")]
+    [Arguments(
+        "result = Calls.Pair(\n    b: 2, /* comma */ // two\n    a: 1 /* first */ // one\n);",
+        "result = Calls.Pair(\n    a: 1 /* first */, // one\n    b: 2 /* comma */ // two\n);")]
+    [Arguments(
+        "result = Calls.Pair(\n    b: 2,\n    a: 1 // one\n);",
+        "result = Calls.Pair(\n    a: 1, // one\n    b: 2\n);")]
+    public async Task ACommentToTheEndOfALineGoesAfterTheCommaOfItsNewPosition(string statement, string expected)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: InRun(statement: statement)).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Title))
+            .IsEquivalentTo(expected: [InOrder], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(offers.Select(selector: static offer => Changed(result: offer.Result)))
+            .IsEquivalentTo(
+                expected: [InRun(statement: expected).Trim()],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The comment goes after a comma only when the line ends after that comma. In the first two samples, the
+    // new position of the comment of c is before the closing parenthesis on the same line. In the next two, the
+    // comma of the new position has an argument after it on its line, and the comment then contains that
+    // argument. In the last, the comma of the argument has such a comment of its own, and the two become one
+    // comment. The provider offers no fix for each of them.
+    [Test]
+    [Arguments("result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 /* one */);")]
+    [Arguments("result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1);")]
+    [Arguments("result = Calls.Three(c: 3, b: 2, a: 1 // one\n);")]
+    [Arguments("result = Calls.Pair(\n    b: 2, a: 1 // one\n);")]
+    [Arguments("result = Calls.Three(\n    c: 3,\n    a: 1 // one\n    , // comma\n    b: 2);")]
+    public async Task NoFixIsOfferedWhereACommentToTheEndOfALineWouldHaveNoLineBreak(string statement)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: InRun(statement: statement)).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // A fix of all reports also moves each such comment after its comma. It leaves the third call, where the
+    // new position of a comment is before the closing parenthesis on the same line.
+    [Test]
+    public async Task AFixOfAllReportsPutsEachCommentToTheEndOfALineAfterItsComma()
+    {
+        const string first = "result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 // one\n);";
+        const string second = "result = Calls.Pair(\n    b: Calls.Pair(b: 4, a: 3), // inner\n    a: 1 // one\n);";
+        const string third = "result = Calls.Three(\n    c: 3, // three\n    b: 2, // two\n    a: 1 /* one */);";
+
+        string result =
+            await CodeFixHarness.FixAll(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: Source(body: InRun(statement: first + "\n" + second + "\n" + third)),
+                    equivalenceKey: KeepsEvaluationKey)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Changed(result: result))
+            .IsEqualTo(
+                expected: InRun(
+                        statement:
+                        "result = Calls.Three(\n    a: 1, // one\n    b: 2, // two\n    c: 3 // three\n);\n"
+                        + "result = Calls.Pair(\n    a: 1, // one\n    b: Calls.Pair(a: 3, b: 4) // inner\n);\n"
+                        + third)
+                    .Trim());
+    }
+
     // A cast that can throw, such as an unbox, is an effect. With a second effect, the new order can change which
     // exception the call throws, thus the title says that the order of evaluation changes. Before, the fix read
     // the cast as its operand, which is a constant here, and kept the title that says it does not.
@@ -430,6 +526,112 @@ internal sealed class NamedArgumentOrderCodeFixTests
         await Assert.That(offers).IsEmpty();
     }
 
+    // One argument writes a variable that exists, and a different argument names it. A new order can put the read
+    // before the write. The variable of the first two samples has no value before the call, and the result of
+    // the fix did not compile (CS0165). Thus, the provider offers no fix. The samples show each type of write:
+    // an assignment, an out argument, a compound assignment, an increment, a decrement, a ref argument, and a
+    // deconstruction. The guard reads only the syntax. Thus, the field that the sample after them writes by its
+    // name alone counts too. The compiler tracks each field of a struct local with no value. Thus, a write to a
+    // field counts as a write to the local, also through a field of a struct in it. The result of the fix did not
+    // compile for the last three samples (CS0170).
+    [Test]
+    [Arguments("int n; result = Calls.Three(c: n = 5, b: 1, a: n);")]
+    [Arguments("int n; result = Calls.When(b: int.TryParse(\"1\", out n), a: n);")]
+    [Arguments("int n = 1; result = Calls.Three(c: n += 5, b: 1, a: n);")]
+    [Arguments("int n = 1; result = Calls.Three(c: n++, b: 1, a: n);")]
+    [Arguments("int n = 1; result = Calls.Three(c: --n, b: 1, a: n);")]
+    [Arguments("int n = 1; result = Calls.Pair(b: Calls.Bump(ref n), a: n);")]
+    [Arguments("int n = 1; result = Calls.Store(b: out n, a: n);")]
+    [Arguments("int n; int m; result = Calls.Pair(b: ((n, m) = (5, 6)).Item2, a: n);")]
+    [Arguments("int n; result = Calls.Three(c: (n) = 5, b: 1, a: n);")]
+    [Arguments("result = Calls.Pair(b: Field = 5, a: Field);")]
+    [Arguments("Point s; result = Calls.Pair(b: s.X = 5, a: s.X);")]
+    [Arguments("Point s; s.Y = 1; result = Calls.Three(c: (s.X = 5) + s.Y, b: 1, a: s.X);")]
+    [Arguments("Point s; result = Calls.Pair(b: s.Inner.Z = 5, a: s.Inner.Z);")]
+    public async Task NoFixIsOfferedWhenAMoveWouldReadAVariableBeforeItsWrite(string statements)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: "        " + statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // No other argument names the variable that the first call writes, thus no read can come before the write,
+    // and the call gets its fix. The second call writes a field of an object, which is not a name alone. The third
+    // call writes a field of an object that a struct local refers to. That write does not write the local.
+    [Test]
+    public async Task AWriteThatNoOtherArgumentNamesGetsTheFix()
+    {
+        const string body =
+            """
+                    int n;
+                    result = Calls.Three(c: n = 5, b: 1, a: x);
+                    result = Calls.Pair(b: grid.Rows = 3, a: grid.Rows);
+                    Point p = new() { Owner = grid };
+                    result = Calls.Pair(b: p.Owner.Rows = 3, a: p.Owner.Rows);
+            """;
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Key ?? string.Empty))
+            .IsEquivalentTo(
+                expected: [ChangesEvaluationKey, ChangesEvaluationKey, ChangesEvaluationKey],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Result))
+            .IsEquivalentTo(
+                expected:
+                [
+                    Source(
+                        body: body.Replace(
+                            oldValue: "Three(c: n = 5, b: 1, a: x)",
+                            newValue: "Three(a: x, b: 1, c: n = 5)")),
+                    Source(
+                        body: body.Replace(
+                            oldValue: "Pair(b: grid.Rows = 3, a: grid.Rows)",
+                            newValue: "Pair(a: grid.Rows, b: grid.Rows = 3)")),
+                    Source(
+                        body: body.Replace(
+                            oldValue: "Pair(b: p.Owner.Rows = 3, a: p.Owner.Rows)",
+                            newValue: "Pair(a: p.Owner.Rows, b: p.Owner.Rows = 3)"))
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A fix of all reports with the key that changes the evaluation uses the same guard. Thus, it leaves each call
+    // that writes a variable or a field of a struct local that a different argument names. It fixes the last
+    // call. Before, it moved all of them, and the result did not compile.
+    [Test]
+    public async Task AFixOfAllReportsLeavesAWriteThatADifferentArgumentNames()
+    {
+        const string body =
+            """
+                    int n;
+                    result = Calls.Three(c: n = 5, b: 1, a: n);
+                    int m;
+                    result = Calls.When(b: int.TryParse("1", out m), a: m);
+                    Point s;
+                    result = Calls.Pair(b: s.X = 5, a: s.X);
+                    result = Calls.Pair(b: Calls.Next(), a: x);
+            """;
+
+        string changing =
+            await CodeFixHarness.FixAll(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: Source(body: body),
+                    equivalenceKey: ChangesEvaluationKey)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(changing)
+            .IsEqualTo(
+                expected: Source(
+                    body: body.Replace(
+                        oldValue: "Pair(b: Calls.Next(), a: x)",
+                        newValue: "Pair(a: x, b: Calls.Next())")));
+    }
+
     // A fix of all reports with the key that keeps the evaluation does not change a report that changes the
     // evaluation. It fixes an argument list in a different list in the same change. With the other key, it fixes all.
     [Test]
@@ -482,6 +684,12 @@ internal sealed class NamedArgumentOrderCodeFixTests
             source: Source(body: body));
 
     private static string Source(string body) => Declarations + body + "\n" + End;
+
+    // The statements with the indent of the body of Sample.Run on each line.
+    private static string InRun(string statement) =>
+        string.Join(
+            separator: "\n",
+            values: statement.Split(separator: '\n').Select(selector: static line => "        " + line));
 
     // The statements of Sample.Run in a result, without the indent of the first.
     private static string Changed(string result)

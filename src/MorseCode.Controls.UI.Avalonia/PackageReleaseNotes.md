@@ -41,11 +41,11 @@ The scroll protocol is also new. The control no longer writes none to ScrollRequ
 now a ScrollRequest: the position, and a number that goes up at each request. The control runs
 ScrollHandled with the request that it handled, and the view model clears a request only if it is
 still that one. A request that the view model made while the report was on its way was cleared
-with the old one before. The control also scrolls once for each request, so a change of the count
-before the view model clears the request does not scroll again. Because of the number, a second
-request for a position is a different value. The control scrolls for it also when it never saw the
-request go to none between the two, which happens when the second request comes before the binding
-thread delivered the clear of the first.
+with the old one before. The control also reports each request once and does not scroll for it
+after that, so a change of the count before the view model clears the request does not scroll
+again. Because of the number, a second request for a position is a different value. The control
+scrolls for it also when it never saw the request go to none between the two, which happens when
+the second request comes before the binding thread delivered the clear of the first.
 
 The control follows its source only while it is in a visual tree. When it leaves the tree, it
 removes its handlers from the values of the source, so a view model that outlives its view does
@@ -56,6 +56,32 @@ A container that Avalonia recycles after a reset or a removal no longer builds i
 for no content. The base clears the content of a container before its template, and the
 ContentPresenter of Avalonia 12 builds an explicit template also when the content is null. The
 control now clears the template first.
+
+Fixed: a scroll request down the list could leave its row below the screen and still be reported
+as handled. A position with no row shows a placeholder, and the control scrolled once, to that
+placeholder, and ran ScrollHandled. Rows that are higher than the placeholder then pushed the
+position off the screen, and nothing scrolled again. This happened with no PlaceholderTemplate and
+any row higher than a line of text. The control now runs ScrollHandled when the row of the position
+is on screen: it scrolls again after the row has arrived and been laid out, and reports the request
+once, then. While a request waits for its row, the control does not scroll, unless the position
+leaves the screen. A scroll by the user, or a call of ScrollIntoView, ends that wait: the control
+does not scroll back and does not report the request, which stays in the source until the view
+model clears it or makes a new one. A request for a position that already has its row is reported
+as before, after one scroll. A control of your own that reads an IVirtualItemsSource must do the
+same, and the remarks of IVirtualItemsSource.ScrollRequest now say so.
+
+New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
+position arrives, as the control does for a request. It hides the method of ItemsControl, which is
+not virtual, so a call through a variable of the type ItemsControl still scrolls once only.
+
+Fixed: a list that was scrolled to its end did not stay there when the placeholders at the end
+became rows of another height. With no PlaceholderTemplate and rows of 40, moving the thumb to the
+bottom of a list of 1,000 stopped 120 short of the end, and the last rows had no container. The
+control now scrolls to the last position once, after those rows are laid out. It does so only when
+the last scroll of the user put the list at its end, and the list is still at its end as the rows
+arrive. A list that the user stopped short of the end is not moved, even when Avalonia moves the
+offset to the end while it lays out the placeholders. Neither is a list that a ScrollViewer around
+the control scrolls. A scroll away after that stays.
 
 Fixed: a scroll request made while the list was hidden was reported as handled, and the list
 never scrolled. The control checked only that it was loaded and had a panel. The panel of Avalonia
@@ -190,17 +216,25 @@ the source in the view model with CreateVirtualItemsSource, expose it as an IVir
 and replace the bindings in the view with Source="{Binding Source}".
 
 Fixed: with no PlaceholderTemplate, a placeholder showed the name of an internal type,
-MorseCode.Controls.UI.Avalonia.RowPlaceholder. It is now an empty line of text, as high as before.
+MorseCode.Controls.UI.Avalonia.RowPlaceholder. It is now an empty line of text, as high as before
+and as wide as its font size. The width is for a list from left to right, where a placeholder with
+no width would never fill the panel, and Avalonia would make a container for every position.
 A PlaceholderTemplate that is set or changed while placeholders are on screen now reaches them.
 Before, they kept the old look until Avalonia used their containers for other positions.
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.0.0, 6.0.0) and SodaFlow.Functional [4.0.0, 5.0.0). Before, the one on SodaFlow.Functional was a
-floor only. The dependency on Avalonia is still a floor. A project that asks for a SodaFlow major
-past the ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could
-fail at run time. A SodaFlow major therefore needs a release of this package, even when nothing
-here changes.
+[5.0.0, 6.0.0-0.0) and SodaFlow.Functional [4.0.0, 5.0.0-0.0). Before, the one on
+SodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor. A project that
+asks for a SodaFlow major past the ceiling now gets NuGet warning NU1608 at restore, where before
+it got nothing and could fail at run time. A SodaFlow major therefore needs a release of this
+package, even when nothing here changes.
+
+Changed: the range of each dependency, apart from Avalonia, ends before the prereleases of the next
+breaking version, as in MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0). NuGet sorts a prerelease
+such as 0.4.0-rc.1 before 0.4.0, so a range that ends at 0.4.0 lets a restore take that prerelease
+with no warning. Such a restore gives NU1608, as a restore of 0.4.0 itself does. The bound is a
+SemVer 2.0.0 version, thus the package needs NuGet 4.3.0 or later.
 
 New: the net8.0 and net10.0 builds are marked as compatible with trimming and native AOT. The build
 of the package runs the trim, AOT, and single-file analyzers on them and fails on a report, so code
@@ -233,6 +267,10 @@ still leaves the tree and joins it again, and that is the larger part of what re
 New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
 debugger can step into the source with no symbol server, and a stack trace on .NET shows line
 numbers. The package has a readme, and its metadata gives the URL of the repository.
+
+Changed: the release notes in the package are the notes of this version only, and they end with a
+link to the file that has the notes of each earlier version. Before, the package carried the notes
+of every version.
 
 0.2.1
 

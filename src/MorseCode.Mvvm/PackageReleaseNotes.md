@@ -71,9 +71,15 @@ IL2091.
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.0.0, 6.0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
+[5.0.0, 6.0.0-0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
 ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could fail at run
 time. A SodaFlow major therefore needs a release of this package, even when nothing here changes.
+
+Changed: the range of each dependency now ends before the prereleases of the next breaking version,
+as in MorseCode.StagedConstruction [0.3.0, 0.4.0-0.0), where 0.2.4 had [0.2.1, 0.3.0). NuGet sorts
+a prerelease such as 0.4.0-rc.1 before 0.4.0, so a range that ends at 0.4.0 lets a restore take
+that prerelease with no warning. Such a restore now gives NU1608, as a restore of 0.4.0 itself
+does. The bound is a SemVer 2.0.0 version, thus the package needs NuGet 4.3.0 or later.
 
 Fixed: Disposable.Composite(first, second) did not compile below C# 13 or in F#. The method took a
 params IEnumerable<IDisposable>, which is a params collection of C# 13, and an older compiler and F#
@@ -86,6 +92,10 @@ overload; each overload copies its entries, so nothing changes at run time.
 New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
 debugger can step into the source with no symbol server, and a stack trace on .NET shows line
 numbers. The package has a readme, and its metadata gives the URL of the repository.
+
+Changed: the release notes in the package are the notes of this version only, and they end with a
+link to the file that has the notes of each earlier version. Before, the package carried the notes
+of every version.
 
 0.2.4
 

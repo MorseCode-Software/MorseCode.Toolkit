@@ -5,14 +5,17 @@ using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
 namespace MorseCode.Mvvm.Tests;
 
-// Each test makes a bindable through the factory of the output, and examines a behavior that the
-// bindable shows only until its Dispose method runs. Thus, each test shows that Dispose of the view
-// model disposes the object that the factory made.
+// Each test makes a bindable through the factory of the output. A test of Dispose examines a behavior
+// that the bindable shows only until its Dispose method runs. Thus, it shows that Dispose of the view
+// model disposes the object that the factory made. A test of a comparer or an enablement cell examines
+// a behavior that only that argument gives. Thus, it shows that the factory gives the argument to
+// SodaFlow.
 public sealed class ViewModelBaseBindableFactoryTests
 {
     [Test]
@@ -126,6 +129,187 @@ public sealed class ViewModelBaseBindableFactoryTests
 
         await Assert.That(availableBeforeDispose).IsTrue();
         await Assert.That(made[0].CanExecute(parameter: null)).IsFalse();
+    }
+
+    [Test]
+    public async Task OneWayValueWithAComparerRaisesNoChangeForAnEqualValue()
+    {
+        CellSink<string> cell = Cell.CreateSink(initialValue: "a");
+        List<IOneWayBindableValue<string>> made = [];
+
+        using ViewModelBase viewModel =
+            Create(
+                register: output =>
+                    made.Add(
+                        item: output.BindableFactory.CreateOneWay(
+                            cell: cell,
+                            comparer: StringComparer.OrdinalIgnoreCase)));
+
+        int notifications = 0;
+        made[0].PropertyChanged += (_, _) => notifications++;
+
+        cell.Send(value: "A");
+        int notificationsAfterAnEqualValue = notifications;
+
+        cell.Send(value: "b");
+
+        await Assert.That(notificationsAfterAnEqualValue).IsEqualTo(expected: 0);
+        await Assert.That(notifications).IsEqualTo(expected: 1);
+    }
+
+    [Test]
+    public async Task TwoWayValueOverAStreamWithAComparerRaisesNoChangeForAnEqualValue()
+    {
+        CellSink<string> cell = Cell.CreateSink(initialValue: "a");
+        StreamSink<string> edits = Stream.CreateSink<string>();
+        List<ITwoWayBindableValue<string>> made = [];
+
+        using ViewModelBase viewModel =
+            Create(
+                register: output =>
+                    made.Add(
+                        item: output.BindableFactory.CreateTwoWay(
+                            cell: cell,
+                            editsStreamSink: edits,
+                            comparer: StringComparer.OrdinalIgnoreCase)));
+
+        int notifications = 0;
+        made[0].PropertyChanged += (_, _) => notifications++;
+
+        cell.Send(value: "A");
+        int notificationsAfterAnEqualValue = notifications;
+
+        cell.Send(value: "b");
+
+        await Assert.That(notificationsAfterAnEqualValue).IsEqualTo(expected: 0);
+        await Assert.That(notifications).IsEqualTo(expected: 1);
+    }
+
+    [Test]
+    public async Task TwoWayValueOverACellSinkWithAComparerRaisesNoChangeForAnEqualValue()
+    {
+        CellSink<string> sink = Cell.CreateSink(initialValue: "a");
+        List<ITwoWayBindableValue<string>> made = [];
+
+        using ViewModelBase viewModel =
+            Create(
+                register: output =>
+                    made.Add(
+                        item: output.BindableFactory.CreateTwoWay(
+                            sink: sink,
+                            comparer: StringComparer.OrdinalIgnoreCase)));
+
+        int notifications = 0;
+        made[0].PropertyChanged += (_, _) => notifications++;
+
+        sink.Send(value: "A");
+        int notificationsAfterAnEqualValue = notifications;
+
+        sink.Send(value: "b");
+
+        await Assert.That(notificationsAfterAnEqualValue).IsEqualTo(expected: 0);
+        await Assert.That(notifications).IsEqualTo(expected: 1);
+    }
+
+    [Test]
+    public async Task ActionWithAParameterSendsOnlyWhileItsEnablementCellIsTrue()
+    {
+        StreamSink<string> firings = Stream.CreateSink<string>();
+        CellSink<bool> isEnabled = Cell.CreateSink(initialValue: false);
+        List<string> sent = [];
+        List<IBindableAction<string>> made = [];
+
+        using IListener listener = firings.Listen(handler: sent.Add);
+
+        using ViewModelBase viewModel =
+            Create(
+                register: output =>
+                    made.Add(
+                        item: output.BindableFactory.CreateBindableAction(
+                            firingsStreamSink: firings,
+                            isEnabledCell: isEnabled)));
+
+        bool availableWhileFalse = made[0].CanExecute(parameter: "first");
+        made[0].Execute(parameter: "first");
+        int sentWhileFalse = sent.Count;
+
+        isEnabled.Send(value: true);
+        bool availableWhileTrue = made[0].CanExecute(parameter: "second");
+        made[0].Execute(parameter: "second");
+
+        await Assert.That(availableWhileFalse).IsFalse();
+        await Assert.That(sentWhileFalse).IsEqualTo(expected: 0);
+        await Assert.That(availableWhileTrue).IsTrue();
+        await Assert.That(sent).IsEquivalentTo(expected: ["second"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ActionWithNoParameterSendsOnlyWhileItsEnablementCellIsTrue()
+    {
+        StreamSink<Unit> firings = Stream.CreateSink<Unit>();
+        CellSink<bool> isEnabled = Cell.CreateSink(initialValue: false);
+        List<Unit> sent = [];
+        List<IBindableAction> made = [];
+
+        using IListener listener = firings.Listen(handler: sent.Add);
+
+        using ViewModelBase viewModel =
+            Create(
+                register: output =>
+                    made.Add(
+                        item: output.BindableFactory.CreateBindableAction(
+                            firingsStreamSink: firings,
+                            isEnabledCell: isEnabled)));
+
+        bool availableWhileFalse = made[0].CanExecute(parameter: null);
+        made[0].Execute(parameter: null);
+        int sentWhileFalse = sent.Count;
+
+        isEnabled.Send(value: true);
+        bool availableWhileTrue = made[0].CanExecute(parameter: null);
+        made[0].Execute(parameter: null);
+
+        await Assert.That(availableWhileFalse).IsFalse();
+        await Assert.That(sentWhileFalse).IsEqualTo(expected: 0);
+        await Assert.That(availableWhileTrue).IsTrue();
+        await Assert.That(sent.Count).IsEqualTo(expected: 1);
+    }
+
+    [Test]
+    public async Task ActionWithAnOptionalParameterSendsOnlyWhileItsEnablementCellIsTrue()
+    {
+        StreamSink<Maybe<string>> firings = Stream.CreateSink<Maybe<string>>();
+        CellSink<bool> isEnabled = Cell.CreateSink(initialValue: false);
+        List<Maybe<string>> sent = [];
+        List<IBindableAction<Maybe<string>>> made = [];
+
+        using IListener listener = firings.Listen(handler: sent.Add);
+
+        using ViewModelBase viewModel =
+            Create(
+                register: output =>
+                    made.Add(
+                        item: output.BindableFactory.CreateBindableAction(
+                            firingsStreamSink: firings,
+                            isEnabledCell: isEnabled)));
+
+        bool availableWhileFalse = made[0].CanExecute(parameter: null);
+        made[0].Execute(parameter: null);
+        int sentWhileFalse = sent.Count;
+
+        isEnabled.Send(value: true);
+        bool availableWhileTrue = made[0].CanExecute(parameter: null);
+        made[0].Execute(parameter: null);
+        made[0].Execute(parameter: "second");
+
+        await Assert.That(availableWhileFalse).IsFalse();
+        await Assert.That(sentWhileFalse).IsEqualTo(expected: 0);
+        await Assert.That(availableWhileTrue).IsTrue();
+
+        await Assert.That(sent)
+            .IsEquivalentTo(
+                expected: [Maybe.None, Maybe.Some(value: "second")],
+                ordering: CollectionOrdering.Matching);
     }
 
     private static ViewModelBase Create(Action<ViewModelBase.IOutput> register) =>
