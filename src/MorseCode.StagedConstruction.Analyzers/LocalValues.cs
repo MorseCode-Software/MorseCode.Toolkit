@@ -43,6 +43,12 @@ internal sealed class LocalValues
     private readonly HashSet<ILocalSymbol> excluded;
     private readonly Dictionary<IMethodSymbol, FunctionGraph?> graphs;
 
+    // The result of each search that came to no capture and to no read two times. Such a search has no loop
+    // of variables in it. Thus, a subsequent search that comes to its read gets the same values in the same
+    // order from the kept result. Without the kept results, each read in a long sequence of copies follows
+    // the sequence to its start. Then the time increases with the square of the length.
+    private readonly Dictionary<ILocalReferenceOperation, LocalRead> known;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="LocalValues" /> class.
     /// </summary>
@@ -67,6 +73,7 @@ internal sealed class LocalValues
         this.tree = new Dictionary<(SyntaxNode Syntax, OperationKind Kind), IOperation>();
         this.excluded = new HashSet<ILocalSymbol>(comparer: SymbolEqualityComparer.Default);
         this.graphs = new Dictionary<IMethodSymbol, FunctionGraph?>(comparer: SymbolEqualityComparer.Default);
+        this.known = new Dictionary<ILocalReferenceOperation, LocalRead>();
 
         this.functions[key: continuation] = syntax;
 
@@ -112,10 +119,22 @@ internal sealed class LocalValues
             return new LocalRead(values: ImmutableArray<IOperation>.Empty, isComplete: false);
         }
 
+        if (this.known.TryGetValue(key: start, value: out LocalRead? kept))
+        {
+            return kept;
+        }
+
         Search search = new(cancellationToken: cancellationToken);
         this.Follow(graph: graph, value: start, search: search);
 
-        return new LocalRead(values: search.Found.ToImmutableArray(), isComplete: search.IsComplete);
+        LocalRead found = new(values: search.Found.ToImmutableArray(), isComplete: search.IsComplete);
+
+        if (!search.HasRepeat)
+        {
+            this.known.Add(key: start, value: found);
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -326,18 +345,39 @@ internal sealed class LocalValues
                 // A conditional, a null coalescing, and a switch expression put each of their values in one
                 // capture.
                 case IFlowCaptureReferenceOperation capture:
-                    if (search.Captures.Add(item: (current, capture.Id)))
+                    if (!search.Captures.Add(item: (current, capture.Id)))
                     {
-                        foreach (IFlowCaptureOperation write in current.Values(id: capture.Id).Reverse())
-                        {
-                            pending.Push(item: (current, write.Value));
-                        }
+                        search.HasRepeat = true;
+
+                        break;
+                    }
+
+                    foreach (IFlowCaptureOperation write in current.Values(id: capture.Id).Reverse())
+                    {
+                        pending.Push(item: (current, write.Value));
                     }
 
                     break;
                 case ILocalReferenceOperation read:
                     if (!search.Reads.Add(item: read))
                     {
+                        search.HasRepeat = true;
+
+                        break;
+                    }
+
+                    if (this.known.TryGetValue(key: read, value: out LocalRead? kept))
+                    {
+                        search.IsComplete &= kept.IsComplete;
+
+                        foreach (IOperation held in kept.Values)
+                        {
+                            if (search.Seen.Add(item: held))
+                            {
+                                search.Found.Add(item: held);
+                            }
+                        }
+
                         break;
                     }
 
@@ -428,6 +468,10 @@ internal sealed class LocalValues
 
         // False when a write with a value that the analyzer cannot know gets to a read.
         public bool IsComplete { get; set; } = true;
+
+        // True when the search came to a capture or to a read that it found before. Only then can the values
+        // that it follows make a loop.
+        public bool HasRepeat { get; set; }
     }
 
     // One write of a local variable. A null value is a write whose value the analyzer cannot know.

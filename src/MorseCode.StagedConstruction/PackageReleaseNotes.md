@@ -35,7 +35,8 @@ A variable that a
 pattern declares for the value it tests, such as is var next, gets that value. A local variable is
 the handle at a read only when each value that can reach the read is the handle. The analyzer
 decides that for all the reads of a continuation in one pass, so a variable that many branches of a
-loop write, or a long sequence of Select calls on one variable, does not slow the compile or stop
+loop write, a long sequence of Select calls on one variable, or a long sequence of copies of the
+handle through other variables, does not slow the compile or stop
 the compiler. A declaration or an assignment
 whose value is a conditional, a null coalescing, or a switch expression gives the variable each
 value of that expression. MC1005 reports a

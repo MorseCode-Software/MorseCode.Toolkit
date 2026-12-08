@@ -3363,6 +3363,33 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(found).IsEmpty();
     }
 
+    // Each variable in a long sequence of copies has a read. A search that follows the sequence to its
+    // start for each read does not end in the time limit. Its time increases with the square of the
+    // length. Each variable is the handle, thus no rule reports.
+    [Test]
+    [Timeout(timeoutInMilliseconds: 60_000)]
+    public async Task ALongSequenceOfCopiesOfTheHandleIsFollowedOneTime(CancellationToken cancellationToken)
+    {
+        string copies =
+            string.Join(
+                separator: "\n",
+                values: Enumerable.Range(start: 1, count: 20_000)
+                    .Select(selector: static index => $"Constructor<Values> next{index} = next{index - 1};"));
+
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next0 = construct;
+                                 {copies}
+
+                                 return next20000.Construct({Samples.Make});
+                                 """,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
     // A stage whose continuation advances it. Through the function of Transaction.Run, the continuation of
     // the stage returns the result of its own handle on one path. On the other path, it returns the given
     // value.
