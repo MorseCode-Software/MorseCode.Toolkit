@@ -2,7 +2,7 @@
 
 The MorseCode Toolkit documentation site. Built with [DocFX](https://dotnet.github.io/docfx/)
 and published to GitHub Pages by [`.github/workflows/docs.yml`](../.github/workflows/docs.yml)
-on every push to `main`.
+on each push to `main` that changes `docs/`, `src/`, the .NET tool manifest, or that workflow.
 
 ## Build it locally
 
