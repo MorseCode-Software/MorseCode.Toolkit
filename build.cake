@@ -11,8 +11,8 @@
 //     dotnet tool restore
 //     dotnet cake
 //
-// which restores, builds, tests with coverage, packs, and runs the inspection. Publishing is not
-// part of the default target; see the Publish task.
+// which restores, builds, tests with coverage, packs, runs the analyzers on their oldest Roslyn, and
+// runs the inspection. Publishing is not part of the default target; see the Publish task.
 //
 // CI drives the tasks one phase at a time with --exclusive, so a failure is attributed to its
 // phase. The dependencies below are what a local run follows; keep them accurate anyway.
@@ -37,6 +37,8 @@ var configuration = Argument("configuration", "Release");
 var sampleName = Argument("sample", string.Empty);
 
 var solution = File("./src/MorseCode.Toolkit.slnx");
+// The program that Verify-Roslyn-Floor runs. It is in the solution, so Build compiles it.
+var roslynFloorProject = File("./src/MorseCode.Analyzers.RoslynFloor/MorseCode.Analyzers.RoslynFloor.csproj");
 var artifactsDirectory = Directory("./artifacts");
 var coverageDirectory = Directory("./coverage");
 var coverageSettings = File("./coverage.runsettings");
@@ -193,6 +195,29 @@ Task("Pack")
     {
         Information(package.GetFilename().FullPath);
     }
+});
+
+// MorseCode.Analyzers compiles against Roslyn 4.4, the oldest compiler that loads the package, and its
+// tests run on a later Roslyn, as the compiler of a user is. A compile against 4.4 shows that the API
+// exists there, and not that the analyzers and the code fixes behave the same on it. This runs the
+// program that references Roslyn 4.4 itself. It fails on an analyzer or a code fix that throws, on a
+// report that its sample does not expect or does not get, and on a fix whose result does not compile.
+//
+// Not part of Test. The analyzer tests load a later Roslyn, and one process loads one Roslyn, so the
+// floor is a program of its own and not a test project: dotnet test does not run it, and it adds
+// nothing to the coverage.
+Task("Verify-Roslyn-Floor")
+    .Description("Runs the analyzers and the code fixes of MorseCode.Analyzers on the oldest Roslyn they support.")
+    .IsDependentOn("Build")
+    .Does(() =>
+{
+    DotNetRun(
+        roslynFloorProject.Path.FullPath,
+        new DotNetRunSettings
+        {
+            Configuration = configuration,
+            NoBuild = true,
+        });
 });
 
 // compiler(line): RuleId: text - the shape an editor, a log reader and a person already scan.
@@ -983,11 +1008,12 @@ Task("Publish")
         });
 });
 
-// Inspect-Code is listed second so a default run still packs first: leaving the packages and the
+// Inspect-Code is listed last so a default run still packs first: leaving the packages and the
 // coverage behind is worth more than failing a few seconds earlier.
 Task("Default")
-    .Description("Restore, build, test with coverage, pack, and inspect.")
+    .Description("Restore, build, test with coverage, pack, run the analyzers on their oldest Roslyn, and inspect.")
     .IsDependentOn("Pack")
+    .IsDependentOn("Verify-Roslyn-Floor")
     .IsDependentOn("Inspect-Code");
 
 RunTarget(target);
