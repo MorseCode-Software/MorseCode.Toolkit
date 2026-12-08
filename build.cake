@@ -1136,20 +1136,30 @@ string VersionOf(FilePath package) =>
         ?? throw new Exception($"The nuspec of {package.GetFilename()} has no version.");
 
 // The dependencies that the nuspec of a package declares, each with the lowest version of its
-// range. Each target framework has its own group, thus a dependency can occur more than once.
+// range. Each target framework has its own group, thus a dependency can occur more than once. It
+// throws for a range that does not include a lowest version, and names the package and the range.
 List<(string Id, string Version)> DependenciesOf(FilePath package) =>
     NuspecOf(package)
         .Descendants()
         .Where(element => element.Name.LocalName == "dependency")
-        .Select(element => (
-            Id: element.Attribute("id")?.Value
-                ?? throw new Exception($"A dependency in {package.GetFilename()} has no id."),
-            Version: LowestVersionOf(element.Attribute("version")?.Value ?? string.Empty)))
+        .Select(element =>
+        {
+            var id = element.Attribute("id")?.Value
+                ?? throw new Exception($"A dependency in {package.GetFilename()} has no id.");
+            var range = element.Attribute("version")?.Value ?? string.Empty;
+            var version = LowestVersionOf(range)
+                ?? throw new Exception(
+                    $"{package.GetFilename()} depends on {id} with the range '{range}', which does not include " +
+                    "a lowest version. The release checks read that version: Pack compares it with a prerelease, " +
+                    "and Verify-Published-Dependencies looks for it on the feed. Give the dependency a version, " +
+                    "or a range that starts with '[' and a version.");
+            return (Id: id, Version: version);
+        })
         .Distinct()
         .ToList();
 
-// The lowest version that a NuGet range accepts. A version with no brackets is the lowest version. A
-// range with no lowest version, or one that does not include it, has no one version to look for.
+// The lowest version that a NuGet range accepts. A version with no brackets is the lowest version.
+// Null for a range with no lowest version, or one that does not include it.
 string LowestVersionOf(string range)
 {
     var text = range.Trim();
@@ -1162,13 +1172,7 @@ string LowestVersionOf(string range)
         text = string.Empty;
     }
 
-    if (text.Length == 0)
-    {
-        throw new Exception(
-            $"The range '{range}' has no lowest version that it includes, so there is no version to look for.");
-    }
-
-    return text;
+    return text.Length == 0 ? null : text;
 }
 
 // True when the feed has the version of a package. For nuget.org, that is true only after it
