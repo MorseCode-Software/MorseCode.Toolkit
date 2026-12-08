@@ -306,66 +306,81 @@ internal sealed class LocalValues
             : Find(graph: root, function: function, span: syntax.Span, cancellationToken: cancellationToken);
     }
 
+    // The search keeps the values that it must follow in a stack of its own, and does not call itself.
+    // Thus, a long sequence of variables that each get the variable before does not use all of the stack of
+    // the thread. The values of one capture or of one read go on the stack in the opposite order. Thus, the
+    // search follows them, and finds the values, in the order of the code.
     private void Follow(FunctionGraph graph, IOperation value, Search search)
     {
-        search.CancellationToken.ThrowIfCancellationRequested();
+        Stack<(FunctionGraph Graph, IOperation Value)> pending = new();
+        pending.Push(item: (graph, value));
 
-        switch (OperationTree.Unwrap(operation: value))
+        while (pending.Count > 0)
         {
-            // A conditional, a null coalescing, and a switch expression put each of their values in one
-            // capture.
-            case IFlowCaptureReferenceOperation capture:
-                if (search.Captures.Add(item: (graph, capture.Id)))
-                {
-                    foreach (IFlowCaptureOperation write in graph.Values(id: capture.Id))
+            search.CancellationToken.ThrowIfCancellationRequested();
+
+            (FunctionGraph current, IOperation next) = pending.Pop();
+
+            switch (OperationTree.Unwrap(operation: next))
+            {
+                // A conditional, a null coalescing, and a switch expression put each of their values in one
+                // capture.
+                case IFlowCaptureReferenceOperation capture:
+                    if (search.Captures.Add(item: (current, capture.Id)))
                     {
-                        this.Follow(graph: graph, value: write.Value, search: search);
+                        foreach (IFlowCaptureOperation write in current.Values(id: capture.Id).Reverse())
+                        {
+                            pending.Push(item: (current, write.Value));
+                        }
                     }
-                }
 
-                return;
-            case ILocalReferenceOperation read:
-                if (!search.Reads.Add(item: read))
-                {
-                    return;
-                }
+                    break;
+                case ILocalReferenceOperation read:
+                    if (!search.Reads.Add(item: read))
+                    {
+                        break;
+                    }
 
-                // No write at all, or a write with a value that the analyzer cannot know, leaves a value out.
-                if (this.Reaching(graph: graph, read: read, cancellationToken: search.CancellationToken) is not
-                    { Definitions.Count: > 0 } reaching)
-                {
-                    search.IsComplete = false;
+                    // No write at all, or a write with a value that the analyzer cannot know, leaves a value
+                    // out.
+                    if (this.Reaching(graph: current, read: read, cancellationToken: search.CancellationToken)
+                        is not { Definitions.Count: > 0 } reaching)
+                    {
+                        search.IsComplete = false;
 
-                    return;
-                }
+                        break;
+                    }
 
-                foreach (Definition definition in reaching.Definitions)
-                {
-                    if (definition.Value is null)
+                    foreach (Definition definition in reaching.Definitions.Reverse())
+                    {
+                        if (definition.Value is null)
+                        {
+                            search.IsComplete = false;
+                        }
+                        else
+                        {
+                            pending.Push(item: (reaching.Graph, definition.Value));
+                        }
+                    }
+
+                    break;
+                case { } leaf:
+                    OperationKind kind =
+                        leaf.Kind == OperationKind.FlowAnonymousFunction
+                            ? OperationKind.AnonymousFunction
+                            : leaf.Kind;
+
+                    if (!this.tree.TryGetValue(key: (leaf.Syntax, kind), value: out IOperation? operation))
                     {
                         search.IsComplete = false;
                     }
-                    else
+                    else if (search.Seen.Add(item: operation))
                     {
-                        this.Follow(graph: reaching.Graph, value: definition.Value, search: search);
+                        search.Found.Add(item: operation);
                     }
-                }
 
-                return;
-            case { } leaf:
-                OperationKind kind =
-                    leaf.Kind == OperationKind.FlowAnonymousFunction ? OperationKind.AnonymousFunction : leaf.Kind;
-
-                if (!this.tree.TryGetValue(key: (leaf.Syntax, kind), value: out IOperation? operation))
-                {
-                    search.IsComplete = false;
-                }
-                else if (search.Seen.Add(item: operation))
-                {
-                    search.Found.Add(item: operation);
-                }
-
-                return;
+                    break;
+            }
         }
     }
 
