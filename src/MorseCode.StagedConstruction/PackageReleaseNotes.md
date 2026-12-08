@@ -36,7 +36,7 @@ pattern declares for the value it tests, such as is var next, gets that value. A
 the handle at a read only when each value that can reach the read is the handle. The analyzer
 decides that for all the reads of a continuation in one pass, so a variable that many branches of a
 loop write, or a long sequence of Select calls on one variable, does not slow the compile or stop
-the compiler. A declaration
+the compiler. A declaration or an assignment
 whose value is a conditional gives the variable each branch. MC1005 reports a
 function for Construct, or for Select on the handle, that does not read the values of the base.
 MC1006 reports a continuation
