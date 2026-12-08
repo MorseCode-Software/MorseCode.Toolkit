@@ -72,8 +72,8 @@ also keeps its view, so the return builds no new ones.
 
 `CreateVirtualItemsSource` makes the source from a `ReactiveCollection`. It slices the collection
 with the range that the control wants rows for, builds the rows with `Map`, and counts the keys. It
-is an extension method of the `IOutput` that `ViewModelBase` gives your constructor, in
-`MorseCode.Controls.ViewModels`:
+is an extension method of the `IOutput` that `ViewModelBase.CreateBase` gives your `Create` method,
+in `MorseCode.Controls.ViewModels`:
 
 ```csharp
 StreamSink<int> scrollTo = Stream.CreateSink<int>();
@@ -290,6 +290,25 @@ does to any `ICommand`.
 The request is a position and not an item, because the control has a row only for the positions
 that are on screen. The scroll brings the position into view, as `ScrollIntoView` does.
 
+These rules hold for every request:
+
+- A request for a position beyond the `TotalCount` of `Rows` waits until the count grows, and it
+  stays until then.
+  If the list is reloaded later and is long enough by then, the control scrolls to the old position
+  at that point, which can surprise the user. Withdraw a request that has gone stale with the
+  `clears` stream. A negative position can never apply, so the control reports it at once and does
+  not scroll.
+- A request made while the list or one of its parents is hidden, such as in a collapsed `Expander`
+  or under a panel bound to `IsVisible`, waits until the list shows, then scrolls. As with a
+  request beyond the count, withdraw it with `clears` if it should not apply by then.
+- A new request replaces one that is waiting. The last request wins.
+- A request that the view model makes while a report is on its way is kept. The report names the
+  request it handled, position and number, and the view model clears the request only if it is
+  still that one. A new request for the same position has a new number, so the report does not
+  clear it.
+- The control scrolls once for each request. A change of the `TotalCount` of `Rows` before the view
+  model has cleared the request does not scroll again.
+
 ### Scroll to a key
 
 A view model usually knows the key of the item it wants to show, not its position, and positions
@@ -311,25 +330,6 @@ A key that the collection doesn't have once those edits are applied makes no req
 else is the same as with positions: the request waits for the control, the control reports it, and
 `clears` withdraw it. The method has its own name rather than being an overload, because a
 collection keyed by `int` would make the two overloads indistinguishable.
-
-- A request for a position beyond the `TotalCount` of `Rows` waits until the count grows, and it
-  stays until then.
-  If the list is reloaded later and is long enough by then, the control scrolls to the old position
-  at that point, which can surprise the user. Withdraw a request that has gone stale with the
-  `clears` stream. A negative position can never apply, so the control reports it at once and does
-  not scroll.
-- A request made while the list or one of its parents is hidden, such as in a collapsed `Expander`
-  or under a panel bound to `IsVisible`, waits until the list shows, then scrolls. As with a
-  request beyond the count, withdraw it with `clears` if it should not apply by then.
-- A new request replaces one that is waiting. The last request wins.
-- A request that the view model makes while a report is on its way is kept. The report names the
-  request it handled, position and number, and the view model clears the request only if it is
-  still that one. A new request for the same position has a new number, so the report does not
-  clear it.
-- The control scrolls once for each request. A change of the `TotalCount` of `Rows` before the view
-  model has cleared the request does not scroll again.
-- The tests of the control use these methods with a real SodaFlow graph, including a request made
-  before the view binds. The graph of the request has tests of its own.
 
 ### Bind the row view to its row
 
