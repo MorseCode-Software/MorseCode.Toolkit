@@ -248,9 +248,6 @@ internal sealed class ShownVirtual : IDisposable
     }
 
     /// <summary>
-    ///     Puts the control back into the window, and runs the layout.
-    /// </summary>
-    /// <summary>
     ///     Puts the control in a border, and runs the layout. A test hides the border to hide the control
     ///     and keep the visible value of the control.
     /// </summary>
@@ -266,6 +263,9 @@ internal sealed class ShownVirtual : IDisposable
         return parent;
     }
 
+    /// <summary>
+    ///     Puts the control back into the window, and runs the layout.
+    /// </summary>
     public void Return()
     {
         this.window.Content = this.List;
