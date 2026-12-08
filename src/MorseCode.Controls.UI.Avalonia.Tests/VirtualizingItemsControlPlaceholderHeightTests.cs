@@ -65,6 +65,42 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(model.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
             });
 
+    // The view model is late, and a request far down a longer list shows placeholders there. The count
+    // then drops, and the list goes to its end, where the last position has a placeholder. Avalonia puts
+    // the end in its place from the last position back, and the rows are higher than the placeholder.
+    // Thus, the first container starts before the panel, and the panel puts each position before it there
+    // too. A random test of the control found this sequence with the seed 135.
+    [Test]
+    [Arguments(40)]
+    [Arguments(90)]
+    public Task ARequestAfterTheCountDropsToTheEndShowsItsRow(int rowHeight) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 12);
+                using ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: rowHeight);
+
+                model.Hold();
+                model.Resize(total: 1000);
+                model.Request(position: 416);
+                shown.Settle();
+
+                model.Resize(total: 13);
+                shown.Settle();
+
+                model.Resize(total: 14);
+                model.Release();
+                shown.Settle();
+
+                model.Request(position: 6);
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: 6);
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [6], ordering: CollectionOrdering.Matching);
+            });
+
     // The second scroll, after the row came, moves nothing when the heights are equal.
     [Test]
     public Task ARequestWithAPlaceholderAsHighAsARowMovesTheListOneTime() =>
