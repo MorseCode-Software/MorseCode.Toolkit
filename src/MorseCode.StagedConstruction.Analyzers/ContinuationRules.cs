@@ -90,21 +90,22 @@ internal static class ContinuationRules
             helpLinkUri: HelpLink + "#mc1004");
 
     /// <summary>
-    ///     The function given to <c>Construct</c> does not read its parameter.
+    ///     The function given to <c>Construct</c> or <c>Select</c> does not read its
+    ///     parameter.
     /// </summary>
     public static readonly DiagnosticDescriptor BaseValuesNotUsed =
         // ReSharper disable once ArrangeObjectCreationWhenTypeEvident - The release tracking of the Roslyn 4.4 rules (RS2002) finds a rule only where the new names its type.
         new DiagnosticDescriptor(
             id: "MC1005",
-            title: "The function given to Construct does not use the values of the base",
+            title: "The function given to Construct or Select does not use the values of the base",
             messageFormat:
-            "The function given to Construct does not read its parameter {0}, so its result does not hold the values of the base",
+            "The function given to {0} does not read its parameter {1}, so its result does not hold the values of the base",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             description:
-            "Construct gives the values of the base to its function, and the handle is their only source. A "
-            + "function that does not read them returns a value that the base did not help to make.",
+            "Construct and Select give the values of the base to their function, and the handle is their only "
+            + "source. A function that does not read them returns a value that the base did not help to make.",
             helpLinkUri: HelpLink + "#mc1005");
 
     /// <summary>

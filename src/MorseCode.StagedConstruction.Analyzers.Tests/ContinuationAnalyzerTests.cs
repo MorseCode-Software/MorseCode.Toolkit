@@ -1294,6 +1294,108 @@ internal sealed class ContinuationAnalyzerTests
                 + "values of the base");
     }
 
+    // MC1005. A Select on the handle gets the values of the base as Construct does. In the first three
+    // samples, the function for Select does not read them. The Select is on the handle, on a Select of the
+    // handle, and on a variable that holds the handle. In the fourth sample, the function of the Select and
+    // the function of Construct do not read them. The last three give no report: a Select on a handle from
+    // Constructor.From, a function that only throws, and a method group.
+    [Test]
+    public async Task ASelectThatDoesNotReadTheValuesOfTheBaseIsReported()
+    {
+        IReadOnlyList<Diagnostic> onTheHandle =
+            await AnalyzeBody(
+                    statements:
+                    $"return construct.Select(selector: static _ => new Values()).Construct({Samples.Make});")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> onASelect =
+            await AnalyzeBody(
+                    statements: $"""
+                                 return construct.Select(selector: static values => values)
+                                     .Select(selector: static unused => new Values())
+                                     .Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> onAVariable =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = construct;
+                                 next = next.Select(selector: static _ => new Values());
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> both =
+            await AnalyzeBody(
+                    statements: """
+                                return construct.Select(selector: static first => new Values())
+                                    .Construct(constructor: static second => new Thing(values: new Values()));
+                                """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> foreign =
+            await AnalyzeBody(
+                    statements: $"""
+                                 _ = Constructor.From(values: 1).Select(selector: static _ => 2);
+
+                                 return construct.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> onlyThrows =
+            await AnalyzeBody(
+                    statements: $"""
+                                 return construct
+                                     .Select<Values>(selector: static _ => throw new InvalidOperationException())
+                                     .Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> methodGroup =
+            await AnalyzeBody(
+                    statements: $"""
+                                 return construct.Select(selector: Fresh).Construct({Samples.Make});
+
+                                 static Values Fresh(Values values) => new();
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: onTheHandle))
+            .IsEquivalentTo(expected: ["MC1005"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: onTheHandle))
+            .IsEquivalentTo(expected: ["_"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(onTheHandle[0].GetMessage())
+            .IsEqualTo(
+                expected:
+                "The function given to Select does not read its parameter _, so its result does not hold the values "
+                + "of the base");
+
+        await Assert.That(Ids(found: onASelect))
+            .IsEquivalentTo(expected: ["MC1005"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: onASelect))
+            .IsEquivalentTo(expected: ["unused"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: onAVariable))
+            .IsEquivalentTo(expected: ["MC1005"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: both))
+            .IsEquivalentTo(expected: ["MC1005", "MC1005"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: both))
+            .IsEquivalentTo(expected: ["first", "second"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(both[0].GetMessage()).Contains(expected: "The function given to Select");
+        await Assert.That(both[1].GetMessage()).Contains(expected: "The function given to Construct");
+        await Assert.That(foreign).IsEmpty();
+        await Assert.That(onlyThrows).IsEmpty();
+        await Assert.That(methodGroup).IsEmpty();
+    }
+
     // MC1006. The handle as a discard, and the handle with a name that the continuation does not read.
     // The second sample also returns the result of Constructor.From, which is MC1004.
     [Test]

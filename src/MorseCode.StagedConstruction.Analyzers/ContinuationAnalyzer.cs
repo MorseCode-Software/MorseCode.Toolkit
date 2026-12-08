@@ -313,49 +313,66 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // MC1001, MC1002, and MC1005, for each call to Construct or Advance on the handle.
+    // MC1001 and MC1002, for each call to Construct or Advance on the handle. MC1005, for each call to
+    // Construct or Select on the handle.
     private static IEnumerable<Diagnostic> Calls(Continuation continuation) =>
         from call in continuation.Operations.OfType<IInvocationOperation>()
-        let isConstruct = continuation.Symbols.IsConstruct(method: call.TargetMethod)
-        where isConstruct || continuation.Symbols.IsAdvance(method: call.TargetMethod)
+        let givesResult =
+            continuation.Symbols.IsConstruct(method: call.TargetMethod)
+            || continuation.Symbols.IsAdvance(method: call.TargetMethod)
+        let getsBaseValues =
+            continuation.Symbols.IsConstruct(method: call.TargetMethod)
+            || continuation.Symbols.IsSelect(method: call.TargetMethod)
+        where givesResult || getsBaseValues
         where continuation.IsHandle(operation: call.Instance)
-        from diagnostic in Call(continuation: continuation, call: call, isConstruct: isConstruct)
+        from diagnostic in
+            (givesResult ? Result(continuation: continuation, call: call) : [])
+            .Concat(second: getsBaseValues ? BaseValues(call: call) : [])
         select diagnostic;
 
-    private static IEnumerable<Diagnostic> Call(Continuation continuation, IInvocationOperation call, bool isConstruct)
-    {
-        switch (OperationTree.User(operation: call))
+    // MC1001 and MC1002, for the Constructed that the call gives.
+    private static IEnumerable<Diagnostic> Result(Continuation continuation, IInvocationOperation call) =>
+        OperationTree.User(operation: call) switch
         {
-            case IPropertyReferenceOperation property
-                when continuation.Symbols.IsConstructedValue(property: property.Property):
-                yield return Diagnostic.Create(
+            IPropertyReferenceOperation property
+                when continuation.Symbols.IsConstructedValue(property: property.Property) =>
+            [
+                Diagnostic.Create(
                     descriptor: ContinuationRules.ValueReadFromCall,
                     location: OperationTree.NameLocation(operation: property),
-                    messageArgs: [call.TargetMethod.Name]);
-
-                break;
+                    messageArgs: [call.TargetMethod.Name])
+            ],
 
             // A statement that is only the call, and an assignment of the call to a discard.
-            case IExpressionStatementOperation or ISimpleAssignmentOperation { Target: IDiscardOperation }:
-                yield return Diagnostic.Create(
+            IExpressionStatementOperation or ISimpleAssignmentOperation { Target: IDiscardOperation } =>
+            [
+                Diagnostic.Create(
                     descriptor: ContinuationRules.ResultNotUsed,
                     location: OperationTree.NameLocation(operation: call),
-                    messageArgs: [call.TargetMethod.Name]);
+                    messageArgs: [call.TargetMethod.Name])
+            ],
+            _ => []
+        };
 
-                break;
+    // MC1005, for the function that the call gives the values of the base.
+    private static IEnumerable<Diagnostic> BaseValues(IInvocationOperation call)
+    {
+        if (UnusedBaseValues(call: call) is not { } parameter)
+        {
+            return [];
         }
 
-        if (isConstruct && UnusedBaseValues(call: call) is { } parameter)
-        {
-            yield return Diagnostic.Create(
+        return
+        [
+            Diagnostic.Create(
                 descriptor: ContinuationRules.BaseValuesNotUsed,
                 location: parameter.Locations.FirstOrDefault() ?? call.Syntax.GetLocation(),
-                messageArgs: [parameter.Name]);
-        }
+                messageArgs: [call.TargetMethod.Name, parameter.Name])
+        ];
     }
 
-    // The parameter of the lambda that Construct gets, if that lambda returns a value and does not read
-    // the parameter. A method group, and a lambda that only throws, give null.
+    // The parameter of the lambda that Construct or Select gets, if that lambda returns a value and does
+    // not read the parameter. A method group, and a lambda that only throws, give null.
     private static IParameterSymbol? UnusedBaseValues(IInvocationOperation call)
     {
         if (call.Arguments.Length != 1
