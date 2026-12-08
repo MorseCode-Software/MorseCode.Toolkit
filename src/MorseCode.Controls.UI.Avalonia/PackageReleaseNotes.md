@@ -67,8 +67,19 @@ once, then. While a request waits for its row, the control does not scroll, unle
 leaves the screen. A scroll by the user, or a call of ScrollIntoView, ends that wait: the control
 does not scroll back and does not report the request, which stays in the source until the view
 model clears it or makes a new one. A request for a position that already has its row is reported
-as before, after one scroll. A control of your own that reads an IVirtualItemsSource must do the
-same, and the remarks of IVirtualItemsSource.ScrollRequest now say so.
+as before, after one scroll, except in the case of the next paragraph. A control of your own that
+reads an IVirtualItemsSource must do the same, and the remarks of IVirtualItemsSource.ScrollRequest
+now say so.
+
+Fixed: a scroll request for a position that already had its row could be reported as handled while
+that row was partly above the screen. When the count dropped while the list was far down, so that
+the list went to its end, Avalonia's VirtualizingStackPanel laid out the end from the last position
+back. Rows higher than its estimate then put the first row it showed, and every position before
+that row, before the start of the list, where no scroll reaches. With no PlaceholderTemplate, a
+request for position 6 of 14 was reported with that row 7 pixels above the screen for rows of 40,
+and 52 pixels for rows of 90. The control now checks, after it scrolls, whether the panel put the
+row before its start. If it did, the control has the panel lay out again from the first position,
+scrolls again after that layout, and reports the request only then.
 
 New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
 position arrives, as the control does for a request. It hides the method of ItemsControl, which is
