@@ -761,8 +761,13 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
         .ToList();
 
 // The last tag of a package: the highest version with its prefix, of the tags in the history of this
-// commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here. A tag whose
-// version IsReleaseVersion refuses is not a release of the package, thus it does not count.
+// commit. A tag whose version IsReleaseVersion refuses is not a release of the package, thus it does
+// not count.
+//
+// This is not always the version that MinVer gives the package. MinVer goes back from the commit on
+// each path, and stops at the first commit with a tag of the package. It takes the highest version on
+// those commits. Thus, the two are different when a later commit has a lower version, for example
+// 0.2.5 after 0.3.0.
 //
 // The order is that of CompareReleaseVersions, and not that of git. With --sort=-v:refname, git puts
 // 0.3.0-rc.1 before 0.3.0, and the check then compares a package with its release candidate.
