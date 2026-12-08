@@ -1576,8 +1576,8 @@ internal sealed class ContinuationAnalyzerTests
     }
 
     // The target of a ??= is a test of the variable for null, and then a write to it. These two do not move
-    // the handle, thus MC1007 does not report the target. The declaration stores the handle in a variable that
-    // can then hold a different handle. MC1007 reports that store, and MC1004 reports the result.
+    // the handle, thus MC1007 does not report the target. The target is the handle, which is never null. Thus,
+    // the variable never gets the handle from Constructor.From, and the declaration keeps the handle.
     [Test]
     public async Task TheTargetOfACoalescingAssignmentIsNotAUseOfTheHandle()
     {
@@ -1591,16 +1591,7 @@ internal sealed class ContinuationAnalyzerTests
                                  """)
                 .ConfigureAwait(continueOnCapturedContext: false);
 
-        await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
-
-        await Assert.That(Covered(found: found))
-            .IsEquivalentTo(
-                expected: ["construct", $"next.Construct({Samples.Make})"],
-                ordering: CollectionOrdering.Matching);
-
-        await Assert.That(found[0].GetMessage())
-            .IsEqualTo(expected: "The handle construct is stored in next, and the analyzer cannot follow it there");
+        await Assert.That(found).IsEmpty();
     }
 
     // A ??= stores its value in the variable, as an assignment does. In the first sample, each value of
@@ -1653,6 +1644,51 @@ internal sealed class ContinuationAnalyzerTests
                 [
                     "MC1007 on construct: The handle construct is stored in next, and the analyzer cannot follow "
                     + "it there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A ??= writes only when its target is null. A target whose values are all the handle is never null.
+    // Thus, the value of the ??= is not a value of the variable, also in a loop. A target that can be null
+    // gets the value, and the variable can hold the handle from Constructor.From.
+    [Test]
+    public async Task ACoalescingAssignmentToTheHandleDoesNotWrite()
+    {
+        const string other = "Constructor.From(values: new Values())";
+
+        string[] kept =
+        [
+            $"Constructor<Values>? next = construct.Select(selector: static values => values); next ??= {other};",
+            $"Constructor<Values>? next = construct; for (int i = 0; i < output.Length; i++) {{ next ??= {other}; }}"
+        ];
+
+        foreach (string write in kept)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: $"{write} return next.Construct({Samples.Make});")
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: write);
+        }
+
+        IReadOnlyList<Diagnostic> canBeNull =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values>? next = Use.Flag ? construct : null;
+                                 next ??= {other};
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: canBeNull))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct is stored in next, and the analyzer cannot follow "
+                    + "it there",
+                    $"MC1004 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
+                    + "from Constructor.From, and not the result of its handle construct"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
@@ -2599,8 +2635,8 @@ internal sealed class ContinuationAnalyzerTests
         [
             $"Constructor<Values> next = output.Length switch {{ 0 => construct, _ => {other} }};",
             $"Constructor<Values> next; next = output.Length switch {{ 0 => construct, _ => {other} }};",
-            $"Constructor<Values> next = (Constructor<Values>?)construct ?? {other};",
-            $"Constructor<Values> next; next = (Constructor<Values>?)construct ?? {other};"
+            $"Constructor<Values> next = (Use.Flag ? {other} : null) ?? construct;",
+            $"Constructor<Values> next; next = (Use.Flag ? {other} : null) ?? construct;"
         ];
 
         await Assert.That(Ids(found: conditional))
@@ -2627,6 +2663,63 @@ internal sealed class ContinuationAnalyzerTests
                 [
                     "The handle construct is used in an expression, and the analyzer cannot follow it there",
                     "The handle construct is used in an expression, and the analyzer cannot follow it there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A handle is never null. Thus, a ?? whose left side is the handle always gives that side, and its right
+    // side is not a value of the variable. The left side is the parameter, a Select of it, a cast of it, or
+    // a variable whose values are all the handle. The right side can be a conditional.
+    [Test]
+    public async Task TheRightSideOfACoalescingIsNotAValueWhenTheLeftSideIsTheHandle()
+    {
+        const string other = "Constructor.From(values: new Values())";
+
+        string[] kept =
+        [
+            $"Constructor<Values> next = construct ?? {other};",
+            $"Constructor<Values> next; next = construct ?? {other};",
+            $"Constructor<Values> next = construct.Select(selector: static values => values) ?? {other};",
+            $"Constructor<Values> next = (Constructor<Values>?)construct ?? {other};",
+            $"Constructor<Values> next = construct ?? (Use.Flag ? {other} : {other});",
+            $"Constructor<Values> next = construct; next = next ?? {other};",
+            "Constructor<Values> next = construct; "
+            + $"for (int i = 0; i < output.Length; i++) {{ next = next ?? {other}; }}"
+        ];
+
+        foreach (string write in kept)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: $"{write} return next.Construct({Samples.Make});")
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: write);
+        }
+    }
+
+    // When the left side of a ?? can be null, the right side is a value of the variable. Here the left side
+    // is a variable that is null on one path. Thus, next can hold the handle from Constructor.From.
+    [Test]
+    public async Task TheRightSideOfACoalescingIsAValueWhenTheLeftSideCanBeNull()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values>? first = Use.Flag ? construct : null;
+                                 Constructor<Values> next = first ?? Constructor.From(values: new Values());
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct is stored in first, and the analyzer cannot follow "
+                    + "it there",
+                    $"MC1004 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
+                    + "from Constructor.From, and not the result of its handle construct"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
