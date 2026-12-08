@@ -4,6 +4,11 @@ Each package in this repository releases on its own, from a tag. The tag is the 
 `MinVerTagPrefix` followed by the version, such as `morsecode-mvvm-0.3.0`. Pushing the tag starts
 the Build workflow. Its Publish job pushes that one package to nuget.org, and only that package.
 
+The version in a tag is three numbers, such as `0.3.0`, and can end with a prerelease part, such as
+`0.3.0-rc.1`. The package takes its version from the tag only when the tag has that form. A tag such
+as `morsecode-mvvm-0.3` or `morsecode-mvvm-0.3.0.0` would leave the package at the version of an
+earlier tag, so the build refuses it before it builds anything.
+
 A version on nuget.org can't be replaced or deleted. So the order of the tags matters, and so does
 the way they're pushed.
 
@@ -18,6 +23,9 @@ the way they're pushed.
 
    If a package that it compiles against changed after its own last tag, the check fails and lists
    those packages in the order to release them. Release them first, starting at the top of the list.
+
+   The check also fails for a tag that names no package, and for a tag whose version doesn't have
+   the form above. The message says what it expected.
 
 2. **Tag the commit**, on `main`:
 
@@ -53,6 +61,11 @@ Once nuget.org lists the dependency, open the failed run and choose **Re-run fai
 runs the Publish job again, and the job pushes the package that the run already built. If the new
 attempt can't download that package, **Re-run all jobs** builds it again from the same tag, at the
 same version.
+
+The same step fails, and so does the push itself, when the version of the package isn't the version
+in the tag. That happens when the tagged commit already has a tag of the same package with a higher
+version, because the package takes the highest one. Running the job again doesn't help: delete the
+tag, and push one with the version you mean to release.
 
 ## Rehearse a release
 
