@@ -372,10 +372,7 @@ internal sealed class LocalValues
 
                         foreach (IOperation held in kept.Values)
                         {
-                            if (search.Seen.Add(item: held))
-                            {
-                                search.Found.Add(item: held);
-                            }
+                            search.Add(value: held);
                         }
 
                         break;
@@ -414,9 +411,9 @@ internal sealed class LocalValues
                     {
                         search.IsComplete = false;
                     }
-                    else if (search.Seen.Add(item: operation))
+                    else
                     {
-                        search.Found.Add(item: operation);
+                        search.Add(value: operation);
                     }
 
                     break;
@@ -456,13 +453,13 @@ internal sealed class LocalValues
     // ends.
     private sealed class Search(in CancellationToken cancellationToken)
     {
+        private readonly HashSet<IOperation> seen = [];
+
         public CancellationToken CancellationToken { get; } = cancellationToken;
 
         public HashSet<(FunctionGraph Graph, CaptureId Id)> Captures { get; } = [];
 
         public HashSet<IOperation> Reads { get; } = [];
-
-        public HashSet<IOperation> Seen { get; } = [];
 
         public List<IOperation> Found { get; } = [];
 
@@ -472,6 +469,15 @@ internal sealed class LocalValues
         // True when the search came to a capture or to a read that it found before. Only then can the values
         // that it follows make a loop.
         public bool HasRepeat { get; set; }
+
+        // Adds a value of the code, if the search did not find it before.
+        public void Add(IOperation value)
+        {
+            if (this.seen.Add(item: value))
+            {
+                this.Found.Add(item: value);
+            }
+        }
     }
 
     // One write of a local variable. A null value is a write whose value the analyzer cannot know.
