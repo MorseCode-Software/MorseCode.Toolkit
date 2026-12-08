@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -133,7 +132,7 @@ internal static class CodeFixHarness
                         outputKind: OutputKind.DynamicallyLinkedLibrary,
                         nullableContextOptions: NullableContextOptions.Enable),
                     parseOptions: new CSharpParseOptions(languageVersion: LanguageVersion.Preview),
-                    metadataReferences: PlatformReferences()));
+                    metadataReferences: AnalyzerHarness.Platform));
 
         Document sample = project.AddDocument(name: "Sample.cs", text: SourceText.From(text: source));
         project = sample.Project;
@@ -202,12 +201,6 @@ internal static class CodeFixHarness
             throw new InvalidOperationException(message: $"{what} does not compile: {error}");
         }
     }
-
-    // The assemblies of the runtime that runs the tests, which the samples compile against.
-    private static IEnumerable<MetadataReference> PlatformReferences() =>
-        (AppContext.GetData(name: "TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
-        .Split(separator: Path.PathSeparator, options: StringSplitOptions.RemoveEmptyEntries)
-        .Select(selector: static path => MetadataReference.CreateFromFile(path: path));
 
     /// <summary>A fix that a provider offers for one report.</summary>
     /// <param name="title">The title that an editor shows.</param>
