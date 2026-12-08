@@ -1958,6 +1958,87 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1006"], ordering: CollectionOrdering.Matching);
     }
 
+    // Each case of a switch in a loop gives the variable a Select of its own value. Thus, each write can get
+    // to each read, and each value of a read is a Select of a different read. The analyzer must find out if
+    // each read is the handle without a search of each order of the writes. With the larger number of cases,
+    // a search of each order does not end in the time limit. The smaller number is the shape of the
+    // measurements, and a search of each order can end in the time limit for it. The variable is the handle
+    // at each read, thus no rule reports.
+    [Test]
+    [Timeout(timeoutInMilliseconds: 60_000)]
+    [Arguments(10)]
+    [Arguments(16)]
+    public async Task AVariableThatEachCaseOfASwitchInALoopSelectsEndsTheAnalysis(
+        int cases,
+        CancellationToken cancellationToken)
+    {
+        string writes =
+            string.Join(
+                separator: "\n",
+                values: Enumerable.Range(start: 0, count: cases)
+                    .Select(
+                        selector: static index =>
+                            $"case {index}: next = next.Select(selector: static values => values); break;"));
+
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  Constructor<Values> next = construct;
+
+                                  for (int step = 0; step < output.Length; step++)
+                                  {
+                                      switch (step)
+                                      {
+                                          {{writes}}
+                                      }
+                                  }
+
+                                  return next.Construct({{Samples.Make}});
+                                  """,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
+    // Each branch of each if statement gives the variable a Select of its own value. Thus, two writes can
+    // get to each read after the first if statement. A search that follows each path through the if
+    // statements takes two times as long for each added statement. It does not end in the time limit.
+    [Test]
+    [Timeout(timeoutInMilliseconds: 60_000)]
+    public async Task AVariableThatEachBranchOfManyIfStatementsSelectsEndsTheAnalysis(
+        CancellationToken cancellationToken)
+    {
+        string writes =
+            string.Join(
+                separator: "\n",
+                values: Enumerable.Repeat(
+                    element: """
+                             if (Use.Flag)
+                             {
+                                 next = next.Select(selector: static values => values);
+                             }
+                             else
+                             {
+                                 next = next.Select(selector: static values => new Values());
+                             }
+                             """,
+                    count: 40));
+
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = construct;
+                                 {writes}
+
+                                 return next.Construct({Samples.Make});
+                                 """,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
     // A stage whose continuation advances it. Through the function of Transaction.Run, the continuation of
     // the stage returns the result of its own handle on one path. On the other path, it returns the given
     // value.
@@ -1970,12 +2051,21 @@ internal sealed class ContinuationAnalyzerTests
                      Transaction.Run(f: () => second.Length > 0 ? construct.Construct({Samples.Make}) : {otherPath}))
          """;
 
-    private static Task<IReadOnlyList<Diagnostic>> Analyze(string source) =>
-        AnalyzerHarness.Analyze(analyzer: new ContinuationAnalyzer(), source: source);
+    private static Task<IReadOnlyList<Diagnostic>> Analyze(
+        string source,
+        CancellationToken cancellationToken = default) =>
+        AnalyzerHarness.Analyze(
+            analyzer: new ContinuationAnalyzer(),
+            source: source,
+            cancellationToken: cancellationToken);
 
-    // A continuation of a base whose body is the statements.
-    private static Task<IReadOnlyList<Diagnostic>> AnalyzeBody(string statements) =>
-        Analyze(source: Samples.OfBase(continuation: $"(output, construct) =>\n{{\n{statements}\n}}"));
+    // A continuation of a base whose body is the statements. A test with a time limit gives its own token.
+    private static Task<IReadOnlyList<Diagnostic>> AnalyzeBody(
+        string statements,
+        CancellationToken cancellationToken = default) =>
+        Analyze(
+            source: Samples.OfBase(continuation: $"(output, construct) =>\n{{\n{statements}\n}}"),
+            cancellationToken: cancellationToken);
 
     private static List<string> Ids(IEnumerable<Diagnostic> found) =>
     [
