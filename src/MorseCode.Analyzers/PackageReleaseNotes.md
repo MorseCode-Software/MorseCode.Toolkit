@@ -59,6 +59,18 @@ cast. A cast from dynamic no longer says it is not needed at all: the cast runs 
 conversion when the code runs and the code without it an implicit one, so a long in a dynamic
 converts to int with the cast and throws without it. The rule still reports every cast.
 
+Fixed: MC0002 gave the advice for a reference cast to a conversion that the user wrote between two
+classes, such as (string)element for an XElement, or a cast to a class with an explicit operator. It
+said to match the type with a pattern, and in a foreach or a query to filter with OfType. A pattern
+never matches there, and OfType gives no element, so the advice changed what the code does. Such a
+conversion now gets the advice to call a method that converts the value, as a conversion to or from
+a struct already did. A cast from a nullable value to its value, such as (int)maybe for an int?, got
+the advice to keep the value in a type of the right size. It now says to match the value with a
+pattern, or to give it a default with ??, and a foreach over nullable values says the same for each
+element. The message also said that a cast into a discard is not needed when the value has no type,
+as in _ = (string?)null, where _ = null does not compile. It now says to put the value in a variable
+of that type. The rule reports the same casts, and only these message texts changed.
+
 Changed: MC0002 now also reports a foreach, and a range variable of a query, with a type that each
 element converts to explicitly: foreach (string text in objects) over an IEnumerable<object>,
 foreach (int number in longs) over an IEnumerable<long>, and from string text in objects, which
@@ -70,25 +82,53 @@ the IEnumerable that is not generic, so from byte number in both is reported and
 from object value in both is not. Because the rule now reports more, a build with -warnaserror can
 fail where it passed with 0.1.2.
 
+Changed: MC0002 now also reports a compound assignment that converts its result explicitly, with no
+cast in the source. On a byte, an sbyte, a short, a ushort, or a char, and on the nullable form of
+each, an operator such as + calculates an int, so count += 100 on a byte runs as
+count = (byte)(count + 100), and a byte of 200 becomes 44 with no error. That holds for each
+compound operator, also |= and <<=. The report marks the operator, and the message says to keep the
+value in a type of the right size, or to write the assignment in full and convert the result in one
+place with a name. A compound assignment on an int or a larger number, a string, an enum, a
+delegate, or an event gives no report, and neither does one with an operator that the user wrote,
+nor ++ and --. A compound assignment with a dynamic value gives no report, because the conversion
+that it makes is chosen when the code runs. A build with -warnaserror can now fail on such an
+assignment where it passed with 0.1.2: bit operations on bytes and shorts are where to look first.
+
 New: code fixes for MC0001 and MC0003, in a second assembly, MorseCode.Analyzers.CodeFixes, beside
 the analyzer under analyzers/dotnet/cs. An editor loads it, and the compiler does not, because a
 code fix needs the Roslyn workspaces. For MC0001, the fix puts the arguments in the order of the
-parameters, and each position of the list keeps its line. C# evaluates arguments in the order of
-the source, thus a new order can change what runs first. Where it cannot, because no argument has
-an effect, or one has and each other argument is a constant, the title of the fix says only that it
+parameters, and each position of the list keeps its line. C# evaluates arguments in the order of the
+source, thus a new order can change what runs first. Where it cannot, because no argument has an
+effect, or one has and each other argument is a constant, the title of the fix says only that it
 puts the arguments in order. In each other case, the title says that it changes the order in which
 they run, and the fix has a different equivalence key, so a fix of all reports with the first key
-never moves an effect. The fix is not offered when one argument declares a variable that a
-different argument names. For MC0003, the fix writes in before the type, or scoped in on a parameter of a ref struct. It first
-compiles each part of the type with the change, and is offered only when that adds no error, so it
-is not offered for a parameter that a member captures, that a lambda uses, or that code writes. It
-does not change a ref, out, or ref readonly parameter. Each fix has a fix of all reports for a
+never moves an effect. The fix is not offered when one argument declares a variable that a different
+argument names, or writes one, as count = 5, count++, and out count do, because the new order can
+put the read first, and the code then does not compile when the variable has no value before the
+call. A write to a field of a struct local or a struct parameter, such as point.X = 5, counts as a
+write to point, also through a field that is itself a struct, because the compiler tracks each field
+of such a variable. For MC0003, the fix writes in before the type, or scoped in on a parameter of a
+ref struct. It first compiles each part of the type with the change, and is offered only when that
+adds no error, so it is not offered for a parameter that a member captures, that a lambda uses, or
+that code writes. It does not change a ref, out, or ref readonly parameter. Where code in a
+different assembly can call the constructor, because it and each type around it are public or
+protected, the title says that the fix changes the public signature of the constructor, and the fix
+has a different equivalence key. A fix of all reports with the first key never changes such a
+constructor, and one with the second key changes only those. Each fix has a fix of all reports for a
 document, a project, and a solution.
 
-In the MC0001 fix, each argument takes its comments with it while each position keeps its line. The
-fix is not offered where a directive such as #if is between the arguments, or where a comment to the
-end of a line would come to rest before a closing parenthesis on its line. For its title, an
-explicit cast that can throw, such as an unbox, counts as an effect. So does a delegate from a
+The MC0003 page now says what in changes for callers, which neither the rule nor its fix can check.
+In changes the signature of the constructor, so a caller in a different assembly that is not built
+again fails with MissingMethodException, a dynamic argument fails with RuntimeBinderException, and
+System.Text.Json refuses to deserialize through the constructor. For a public constructor of a
+published package, the change that the rule asks for is thus a binary breaking change.
+
+In the MC0001 fix, each argument takes its comments with it while each position keeps its line. A
+// comment ends up after the comma of the new position of its argument, so a list with one argument
+and one // comment on each line keeps each comment beside its argument. The fix is not offered where
+a directive such as #if is between the arguments, or where a // comment would have something after
+it on its line: a closing parenthesis, a different argument, or a second // comment. For its title,
+an explicit cast that can throw, such as an unbox, counts as an effect. So does a delegate from a
 method of an instance that can be null, also when it is written with new or a cast, because it
 throws ArgumentException where a field read would throw NullReferenceException. A delegate from a
 static method, from this, or from a value does not count, also as a method group.

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The program of MorseCode.Analyzers.RoslynFloor a second time, on Roslyn 4.8. C# 11, the language
+        of Roslyn 4.4, has no primary constructor on a class or a struct. Thus, MC0003 has nothing to
+        report on 4.4, and Roslyn 4.8, which brought C# 12, is the oldest Roslyn that runs MC0003 and
+        its fix on a report. The program and the sample are those of the first project, and this
+        project adds a part of the sample in C# 12. The Verify-Roslyn-Floor target of build.cake runs
+        both programs.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <AssemblyName>MorseCode.Analyzers.RoslynFloor.CSharp12</AssemblyName>
+        <RootNamespace>MorseCode.Analyzers.RoslynFloor</RootNamespace>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <!--
+        The first Roslyn with C# 12, and not a later one. Floor.cs names the same version, and the
+        program fails when a different Roslyn runs.
+    -->
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.8.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\MorseCode.Analyzers.RoslynFloor\Program.cs" Link="Program.cs"/>
+        <Compile Include="..\MorseCode.Analyzers.RoslynFloor\Sample.cs" Link="Sample.cs"/>
+        <Compile Include="Floor.cs"/>
+        <Compile Include="SampleCSharp12.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Analyzers\MorseCode.Analyzers.csproj"/>
+        <ProjectReference Include="..\MorseCode.Analyzers.CodeFixes\MorseCode.Analyzers.CodeFixes.csproj"/>
+    </ItemGroup>
+
+</Project>

@@ -16,6 +16,13 @@ namespace MorseCode.Analyzers.Tests;
 /// </summary>
 internal sealed class PrimaryConstructorParameterCodeFixTests
 {
+    private const string PlainKey = "MC0003";
+
+    private const string ChangesPublicSignatureKey = "MC0003.ChangesPublicSignature";
+
+    // The end of the title of a fix on a constructor that code in a different assembly can call.
+    private const string ChangesPublicSignature = ", which changes the public signature of the constructor";
+
     private const string Mark =
         """
         [System.AttributeUsage(System.AttributeTargets.Parameter)]
@@ -26,7 +33,8 @@ internal sealed class PrimaryConstructorParameterCodeFixTests
     // A parameter with no modifier, one after an attribute, and one on a line of its own. Each gets in at the
     // position that C# wants, and the layout of the list does not change. A by-value scoped parameter has no
     // report, thus no fix. Before, the fix wrote scoped in, which limits the reference and not the value. A
-    // caller in a different type that returns the result then did not compile.
+    // caller in a different type that returns the result then did not compile. Each type of the sample is
+    // public, thus each title says that the fix changes the public signature.
     [Test]
     public async Task TheFixWritesInBeforeTheTypeAndNotOnAScopedParameter()
     {
@@ -64,7 +72,12 @@ internal sealed class PrimaryConstructorParameterCodeFixTests
 
         await Assert.That(offers.Select(selector: static offer => offer.Title))
             .IsEquivalentTo(
-                expected: ["Make the parameter in", "Make the parameter in", "Make the parameter in"],
+                expected:
+                [
+                    "Make the parameter in" + ChangesPublicSignature,
+                    "Make the parameter in" + ChangesPublicSignature,
+                    "Make the parameter in" + ChangesPublicSignature
+                ],
                 ordering: CollectionOrdering.Matching);
 
         await Assert.That(offers.Select(selector: static offer => offer.Result))
@@ -118,7 +131,11 @@ internal sealed class PrimaryConstructorParameterCodeFixTests
 
         await Assert.That(offers.Select(selector: static offer => offer.Title))
             .IsEquivalentTo(
-                expected: ["Make the parameter scoped in", "Make the parameter scoped in"],
+                expected:
+                [
+                    "Make the parameter scoped in" + ChangesPublicSignature,
+                    "Make the parameter scoped in" + ChangesPublicSignature
+                ],
                 ordering: CollectionOrdering.Matching);
 
         await Assert.That(offers.Select(selector: static offer => offer.Result))
@@ -192,6 +209,7 @@ internal sealed class PrimaryConstructorParameterCodeFixTests
     }
 
     // A fix of all reports in the document writes in where it compiles, and does not change the other parameters.
+    // Each type of the sample is public, thus the fix of all reports has the key for a public signature.
     [Test]
     public async Task AFixOfAllReportsWritesInWhereItCompiles()
     {
@@ -218,7 +236,7 @@ internal sealed class PrimaryConstructorParameterCodeFixTests
                     analyzer: new PrimaryConstructorParameterAnalyzer(),
                     provider: new PrimaryConstructorParameterCodeFixProvider(),
                     source: source,
-                    equivalenceKey: "MC0003")
+                    equivalenceKey: ChangesPublicSignatureKey)
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(result)
@@ -232,5 +250,165 @@ internal sealed class PrimaryConstructorParameterCodeFixTests
             .IsEquivalentTo(
                 expected: [FixAllScope.Document, FixAllScope.Project, FixAllScope.Solution],
                 ordering: CollectionOrdering.Any);
+    }
+
+    // In changes the signature of the constructor from a value to a reference. A caller in a different assembly
+    // that is not built again then fails when the code runs. Thus, the fix has a second title and a second key
+    // where code in a different assembly can call the constructor. The constructor is public or protected
+    // there, and so is each type around it. An abstract class has a protected constructor. A type that is
+    // internal, private, private protected, or local to a file keeps the first title and key. So does a type in
+    // such a type.
+    [Test]
+    public async Task TheTitleSaysWhenTheConstructorIsVisibleOutsideTheAssembly()
+    {
+        const string source =
+            """
+            internal sealed class Hidden(int value)
+            {
+                public int Value { get; } = value;
+            }
+
+            public sealed class Shown(int value)
+            {
+                public int Value { get; } = value;
+            }
+
+            public abstract class Root(int value)
+            {
+                public int Value { get; } = value;
+            }
+
+            public struct Point(int x)
+            {
+                public int X { get; } = x;
+            }
+
+            public class Outer
+            {
+                public sealed class Nested(int value)
+                {
+                    public int Value { get; } = value;
+                }
+
+                protected sealed class ForDerived(int value)
+                {
+                    public int Value { get; } = value;
+                }
+
+                protected internal sealed class ForEither(int value)
+                {
+                    public int Value { get; } = value;
+                }
+
+                internal sealed class Inside(int value)
+                {
+                    public int Value { get; } = value;
+                }
+
+                private protected sealed class ForBoth(int value)
+                {
+                    public int Value { get; } = value;
+                }
+
+                private sealed class Own(int value)
+                {
+                    public int Value { get; } = value;
+                }
+            }
+
+            internal static class Box
+            {
+                public sealed class Covered(int value)
+                {
+                    public int Value { get; } = value;
+                }
+            }
+
+            file sealed class Local(int value)
+            {
+                public int Value { get; } = value;
+            }
+            """;
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new PrimaryConstructorParameterAnalyzer(),
+                    provider: new PrimaryConstructorParameterCodeFixProvider(),
+                    source: source)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        const string plain = "Make the parameter in";
+        const string warns = plain + ChangesPublicSignature;
+
+        await Assert.That(offers.Select(selector: static offer => offer.Title))
+            .IsEquivalentTo(
+                expected: [plain, warns, warns, warns, warns, warns, warns, plain, plain, plain, plain, plain],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Key ?? string.Empty))
+            .IsEquivalentTo(
+                expected:
+                [
+                    PlainKey, ChangesPublicSignatureKey, ChangesPublicSignatureKey, ChangesPublicSignatureKey,
+                    ChangesPublicSignatureKey, ChangesPublicSignatureKey, ChangesPublicSignatureKey, PlainKey, PlainKey,
+                    PlainKey, PlainKey, PlainKey
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A fix of all reports takes the reports of the key of the fix that the person chose. With the first key, it
+    // never changes a constructor that code in a different assembly can call. With the second key, it changes
+    // only those. Before, the fix had one key, and a fix of all reports changed each constructor.
+    [Test]
+    public async Task AFixOfAllReportsTakesTheReportsOfItsKey()
+    {
+        const string source =
+            """
+            internal sealed class Hidden(int value)
+            {
+                public int Value { get; } = value;
+            }
+
+            public sealed class Shown(int value)
+            {
+                public int Value { get; } = value;
+            }
+
+            public sealed class Pair(int first, int second)
+            {
+                public int Sum { get; } = first + second;
+            }
+
+            public ref struct Window(int length)
+            {
+                public int Length { get; } = length;
+            }
+            """;
+
+        string plain =
+            await CodeFixHarness.FixAll(
+                    analyzer: new PrimaryConstructorParameterAnalyzer(),
+                    provider: new PrimaryConstructorParameterCodeFixProvider(),
+                    source: source,
+                    equivalenceKey: PlainKey)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        string changing =
+            await CodeFixHarness.FixAll(
+                    analyzer: new PrimaryConstructorParameterAnalyzer(),
+                    provider: new PrimaryConstructorParameterCodeFixProvider(),
+                    source: source,
+                    equivalenceKey: ChangesPublicSignatureKey)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(plain)
+            .IsEqualTo(expected: source.Replace(oldValue: "Hidden(int value)", newValue: "Hidden(in int value)"));
+
+        await Assert.That(changing)
+            .IsEqualTo(
+                expected: source
+                    .Replace(oldValue: "Shown(int value)", newValue: "Shown(in int value)")
+                    .Replace(oldValue: "Pair(int first, int second)", newValue: "Pair(in int first, in int second)")
+                    .Replace(oldValue: "Window(int length)", newValue: "Window(scoped in int length)"));
     }
 }
