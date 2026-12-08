@@ -434,7 +434,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
 
     // MC1001 and MC1002, for the Constructed that the call gives.
     private static IEnumerable<Diagnostic> Result(Continuation continuation, IInvocationOperation call) =>
-        OperationTree.User(operation: call) switch
+        ResultUser(call: call) switch
         {
             IPropertyReferenceOperation property
                 when continuation.Symbols.IsConstructedValue(property: property.Property) =>
@@ -455,6 +455,18 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             ],
             _ => []
         };
+
+    // The operation that uses the result of the call. A conditional access gives the result to the first
+    // member after it, thus call?.Value reads Value from the call as call.Value does. That member has the
+    // first operand in the second part of the conditional access.
+    private static IOperation? ResultUser(IOperation call) =>
+        OperationTree.User(operation: call) is IConditionalAccessOperation access
+        && OperationTree.Same(first: access.Operation, second: call)
+            ? access.WhenNotNull.DescendantsAndSelf()
+                .OfType<IConditionalAccessInstanceOperation>()
+                .Select(selector: OperationTree.User)
+                .FirstOrDefault()
+            : OperationTree.User(operation: call);
 
     // MC1005, for the function that the call gives the values of the base.
     private static IEnumerable<Diagnostic> BaseValues(IInvocationOperation call)

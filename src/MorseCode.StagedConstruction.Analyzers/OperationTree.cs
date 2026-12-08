@@ -149,6 +149,7 @@ internal static class OperationTree
         {
             InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } => access.Name.GetLocation(),
             MemberAccessExpressionSyntax access => access.Name.GetLocation(),
+            MemberBindingExpressionSyntax binding => binding.Name.GetLocation(),
             var syntax => syntax.GetLocation()
         };
 }

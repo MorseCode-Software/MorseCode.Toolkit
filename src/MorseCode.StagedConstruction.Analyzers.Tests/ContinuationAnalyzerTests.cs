@@ -714,6 +714,55 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(advance[0].GetMessage()).Contains(expected: "the call to Advance");
     }
 
+    // MC1001. A conditional access reads Value from the call as a member access does. In the second
+    // sample, more members follow Value. In the third, a variable keeps the Constructed, thus the read is
+    // correct.
+    [Test]
+    public async Task ValueReadFromTheCallByAConditionalAccessIsReported()
+    {
+        IReadOnlyList<Diagnostic> direct =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Thing? thing = construct.Construct({Samples.Make})?.Value;
+
+                                 return Done.Of(value: thing!);
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> longer =
+            await AnalyzeBody(
+                    statements: $"""
+                                 string? text = construct.Construct({Samples.Make})?.Value.Values?.ToString();
+
+                                 return Done.Of(value: new Thing(values: new Values()));
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> kept =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing>? made = construct.Construct({Samples.Make});
+                                 Thing? thing = made?.Value;
+
+                                 return made!;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: direct))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1001 on Value: Value is read directly from the call to Construct, so the continuation cannot "
+                    + "return the result of that call: return the result, or keep it in a variable and return that"
+                ],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: longer))
+            .IsEquivalentTo(expected: Reports(found: direct), ordering: CollectionOrdering.Matching);
+
+        await Assert.That(kept).IsEmpty();
+    }
+
     // MC1002. A statement that is only the call, and an assignment of the call to a discard.
     [Test]
     public async Task AResultThatIsNotUsedIsReported()
