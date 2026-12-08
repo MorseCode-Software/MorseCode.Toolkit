@@ -120,9 +120,8 @@ single-file analyzers and fails on any warning, so code that needs reflection ca
 unnoticed. The .NET Framework, .NET 6, and .NET Standard builds aren't marked, because those
 analyzers don't exist for them.
 
-The mark covers the code of these packages, not SodaFlow's. A native AOT publish of an app that uses
-them reports a few warnings from inside `SodaFlow.Core` 5, where it passes a value factory to
-`Lazy<T>`. They come from SodaFlow, and this repository can't fix them.
+The mark covers the code of these packages. `SodaFlow.Core` 6, which they depend on, carries the
+same mark on its .NET 8 build.
 
 ## Version ranges
 

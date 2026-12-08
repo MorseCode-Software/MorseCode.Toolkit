@@ -1,5 +1,16 @@
 0.3.0
 
+Breaking: this version needs the SodaFlow 6.0 release, through SodaFlow.Bindable.ObjectModel 5.0.0,
+and IOutput follows it. AddListener takes an IListener, where it took an IWeakListener, which
+SodaFlow 6.0 removes. Dispose of the view model disposes the listener, where it called Unlisten.
+The view model holds each listener that it registers, so the listener runs until that Dispose.
+BindableFactory no longer has CreateOneWayToSource, because SodaFlow.Bindable.ObjectModel 5.0.0
+removes the one-way-to-source value. Use CreateTwoWay, or CreateBindableAction for a value that the
+view only sends. Each method that took an optional comparer or an optional enablement cell is now
+two overloads, one without it and one that requires it, as IBindableFactory now has them. A call
+that passed null for one of them leaves the argument out. The SodaFlow upgrade page lists the other
+changes of that release: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html
+
 Breaking: BindableFactoryExtensions.CreateScrollRequest is no longer in this package, and the type
 BindableFactoryExtensions is gone. It served only VirtualizingItemsControl, so it moved into
 MorseCode.Controls.ViewModels 0.3.0, where it is not public. Use CreateVirtualItemsSource there to
@@ -54,13 +65,13 @@ needs reflection cannot be released by mistake. The assembly carries the metadat
 IsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now
 trims this one too. The net472, net6.0, and netstandard2.0 builds are not marked, because the SDK
 has no such analyzers for them. A native AOT publish that roots the assembly reports nothing in its
-code. It reports IL2091 inside SodaFlow.Core 5, which this package depends on, where SodaFlow.Core
-gives a value factory to Lazy<T>. That is SodaFlow code, which the mark of this package does not
-cover.
+code. SodaFlow.Core 6, which this package depends on, has the same mark on its net8.0 build. With
+it, a trimmed publish that roots this assembly reports no warning, where SodaFlow.Core 5 reported
+IL2091.
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[4.0.0, 5.0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
+[5.0.0, 6.0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
 ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could fail at run
 time. A SodaFlow major therefore needs a release of this package, even when nothing here changes.
 

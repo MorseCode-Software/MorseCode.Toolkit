@@ -27,8 +27,8 @@ all of them when Source is set, so none of them can be left unbound. The two pai
 and request with report, are made together.
 
 The control reports through the two actions and writes no value. No member of
-IVirtualItemsSource is an IOneWayToSourceBindableValue, a type that the next major version of
-SodaFlow.Bindable.ObjectModel no longer has. An action also does nothing once its view model is
+IVirtualItemsSource is an IOneWayToSourceBindableValue, a type that SodaFlow.Bindable.ObjectModel
+5.0.0 no longer has. An action also does nothing once its view model is
 disposed, so a view that outlives its view model can go on reporting. A two-way value would throw
 ObjectDisposedException there.
 
@@ -178,7 +178,7 @@ Before, they kept the old look until Avalonia used their containers for other po
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[4.0.0, 5.0.0) and SodaFlow.Functional [3.0.2, 4.0.0). Before, the one on SodaFlow.Functional was a
+[5.0.0, 6.0.0) and SodaFlow.Functional [4.0.0, 5.0.0). Before, the one on SodaFlow.Functional was a
 floor only. The dependency on Avalonia is still a floor. A project that asks for a SodaFlow major
 past the ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could
 fail at run time. A SodaFlow major therefore needs a release of this package, even when nothing
@@ -189,10 +189,10 @@ of the package runs the trim, AOT, and single-file analyzers on them and fails o
 that needs reflection cannot be released by mistake. The assembly carries the metadata IsTrimmable
 and IsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now
 trims this one too. A native AOT publish that roots the assembly reports nothing in its code or in
-Avalonia. It reports IL2091 inside SodaFlow.Core 5, which this package depends on, where
-SodaFlow.Core gives a value factory to Lazy<T>. That is SodaFlow code, which the mark of this
-package does not cover. That publish ran when the control and the methods that build a source
-were one assembly.
+Avalonia. That publish ran when the control and the methods that build a source were one
+assembly. SodaFlow.Core 6, which this package depends on, has the same mark on its net8.0 build.
+With it, a trimmed publish that roots this assembly, MorseCode.Controls.ViewModels, and
+MorseCode.Mvvm reports no warning, where SodaFlow.Core 5 reported IL2091.
 
 New: the control keeps the view of a row that leaves the screen, and gives it to the next row that
 comes on the screen. Thus, a scroll builds no row view. Avalonia uses the container of such a row
