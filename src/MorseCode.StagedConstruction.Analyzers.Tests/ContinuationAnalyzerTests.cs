@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -3415,13 +3414,6 @@ internal sealed class ContinuationAnalyzerTests
     // compiled assembly. Each compilation must have no error.
     private static async Task<IReadOnlyList<Diagnostic>> AnalyzeFiles(IEnumerable<string> files, string? project)
     {
-        MetadataReference[] platform =
-        [
-            .. (AppContext.GetData(name: "TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
-            .Split(separator: Path.PathSeparator, options: StringSplitOptions.RemoveEmptyEntries)
-            .Select(selector: static path => MetadataReference.CreateFromFile(path: path))
-        ];
-
         CSharpCompilation? referenced = project is null ? null : Compile(name: "Project", files: [project]);
 
         CSharpCompilation compilation =
@@ -3443,7 +3435,9 @@ internal sealed class ContinuationAnalyzerTests
                         selector: static text => CSharpSyntaxTree.ParseText(
                             text: text,
                             options: new CSharpParseOptions(languageVersion: LanguageVersion.Preview))),
-                    references: referenced is null ? platform : platform.Append(element: referenced),
+                    references: referenced is null
+                        ? AnalyzerHarness.Platform
+                        : AnalyzerHarness.Platform.Add(item: referenced),
                     options: new CSharpCompilationOptions(
                         outputKind: OutputKind.DynamicallyLinkedLibrary,
                         nullableContextOptions: NullableContextOptions.Enable));
