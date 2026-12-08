@@ -311,8 +311,10 @@ Code in the view can call `ScrollIntoView(int)` of the control instead. It scrol
 scrolls again when the row arrives, as the control does for a request. The method hides the one
 of `ItemsControl`, which Avalonia does not make virtual, so call it on a variable of the type
 `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls once,
-and rows that are higher than their placeholders can leave the position off the screen. A request
-that is waiting has priority: while there is one, `ScrollIntoView` scrolls once only.
+and rows that are higher than their placeholders can leave the position off the screen. A call while
+a request is waiting ends the wait of the request, as a scroll by the user does: the list stays at
+the position of `ScrollIntoView` and scrolls again for its row, and the control does not report the
+request.
 
 ### Scroll to a key
 
