@@ -206,6 +206,8 @@ has returned. These run it before returning, and aren't reported:
 - `ForwardReference<T>.WithCaptures` and `WithoutCaptures`.
 - The `WithCaptures` and `WithoutCaptures` blocks of `Cell.Loop`, `Stream.Loop`, and
   `Behavior.Loop`.
+- `Match`, `MatchSome`, and `MatchNone` of `Maybe<T>`, and `Match` of each `Either`, from
+  `SodaFlow.Functional`.
 - The function given to `Construct`, and any continuation.
 - A parameter marked `[InstantHandle]`, from `JetBrains.Annotations`.
 
@@ -245,7 +247,8 @@ return Build(construct.Construct<Thing>);   // MC1007: Build gets the method gro
 `[InstantHandle]` works on a method in the same project as the continuation. It usually doesn't
 work on a method from a compiled library: the attribute is conditional, and a library that doesn't
 define `JETBRAINS_ANNOTATIONS` doesn't carry it in its assembly. That is why the analyzer knows the
-SodaFlow members above by name.
+SodaFlow members above by name. An asynchronous member such as `MatchAsync` isn't one of them: the
+function it gets can go on after the member has returned.
 
 ## Turning a rule off or up
 
