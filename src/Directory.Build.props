@@ -157,11 +157,18 @@
         and GenerateNuspec, which reads them.
 
         The next breaking version is the next major, except below 1.0.0, where it is the next
-        minor: 1.4.2 gets [1.4.2, 2.0.0), and 0.2.0 gets [0.2.0, 0.3.0). A 0.x package takes its
-        breaking changes in the minor version, so a ceiling at 1.0.0 would let MorseCode.Mvvm 0.2.0
-        resolve against a MorseCode.StagedConstruction 0.3.0 that it does not compile against.
+        minor: 1.4.2 gets [1.4.2, 2.0.0-0.0), and 0.2.0 gets [0.2.0, 0.3.0-0.0). A 0.x package takes
+        its breaking changes in the minor version, so a ceiling at 1.0.0 would let MorseCode.Mvvm
+        0.2.0 resolve against a MorseCode.StagedConstruction 0.3.0 that it does not compile against.
         MorseCode.Mvvm 0.1.0 was released with [0.1.0, 1.0.0), before this rule, and that range
         cannot be changed now.
+
+        The ceiling ends in -0.0. NuGet puts a prerelease before its release, thus 0.3.0-rc.1 is in
+        the range [0.2.0, 0.3.0), and a restore takes it with no warning. The ceiling is not the
+        lower 0.3.0-0, because nuget.org refuses a package with that version in its nuspec. The cost
+        is a SemVer 2.0.0 package, which a NuGet client before 4.3.0 does not see. SodaFlow's
+        src/Directory.Build.props gives the rule of nuget.org. The packages before 0.3.0 have a
+        ceiling with no -0.0.
     -->
     <Target Name="AddUpperBoundToProjectReferenceVersions"
             AfterTargets="_GetProjectReferenceVersions"
@@ -173,11 +180,11 @@
             </_ProjectReferencesWithVersions>
 
             <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" Condition="'%(_Major)' == '0'">
-                <_Ceiling>0.$([MSBuild]::Add(%(_Minor), 1)).0</_Ceiling>
+                <_Ceiling>0.$([MSBuild]::Add(%(_Minor), 1)).0-0.0</_Ceiling>
             </_ProjectReferencesWithVersions>
 
             <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" Condition="'%(_Major)' != '0'">
-                <_Ceiling>$([MSBuild]::Add(%(_Major), 1)).0.0</_Ceiling>
+                <_Ceiling>$([MSBuild]::Add(%(_Major), 1)).0.0-0.0</_Ceiling>
             </_ProjectReferencesWithVersions>
 
             <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
@@ -211,11 +218,11 @@
             </_SodaFlowPackageReference>
 
             <_SodaFlowPackageReference Update="@(_SodaFlowPackageReference)" Condition="'%(_Major)' == '0'">
-                <_Ceiling>0.$([MSBuild]::Add(%(_Minor), 1)).0</_Ceiling>
+                <_Ceiling>0.$([MSBuild]::Add(%(_Minor), 1)).0-0.0</_Ceiling>
             </_SodaFlowPackageReference>
 
             <_SodaFlowPackageReference Update="@(_SodaFlowPackageReference)" Condition="'%(_Major)' != '0'">
-                <_Ceiling>$([MSBuild]::Add(%(_Major), 1)).0.0</_Ceiling>
+                <_Ceiling>$([MSBuild]::Add(%(_Major), 1)).0.0-0.0</_Ceiling>
             </_SodaFlowPackageReference>
 
             <PackageReference Remove="@(_SodaFlowPackageReference)"/>
@@ -223,6 +230,18 @@
             <_SodaFlowPackageReference Remove="@(_SodaFlowPackageReference)"/>
         </ItemGroup>
     </Target>
+
+    <!--
+        NU5104 says that a stable package has a prerelease dependency. NuGet gives it for a range
+        whose ceiling is a prerelease, and each ceiling of the two targets above is one. The Pack
+        task of build.cake makes each warning an error, thus with NU5104 on, the pack of each stable
+        version fails. NU5104 also reports a range that starts at a prerelease, which is a mistake
+        in a stable package. The Pack task makes that check itself. See PrereleaseFloorsOf in
+        build.cake.
+    -->
+    <PropertyGroup>
+        <NoWarn>$(NoWarn);NU5104</NoWarn>
+    </PropertyGroup>
 
     <!--
         Release notes come from a PackageReleaseNotes.md beside the project, so a release edits one
