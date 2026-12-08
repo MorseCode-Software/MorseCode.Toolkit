@@ -27,7 +27,7 @@ something that isn't a handle, and no rule applies to that continuation.
 | [MC1002](#mc1002) | Warning | The result of the call on the handle isn't used |
 | [MC1003](#mc1003) | Warning | The continuation returns null |
 | [MC1004](#mc1004) | Warning | The continuation returns the result of a handle it made with `Constructor.From` |
-| [MC1005](#mc1005) | Warning | The function given to `Construct` doesn't read the values of the base |
+| [MC1005](#mc1005) | Warning | The function given to `Construct` or `Select` doesn't read the values of the base |
 | [MC1006](#mc1006) | Warning | The continuation doesn't use its handle |
 | [MC1007](#mc1007) | Info | The handle goes to code the analyzer can't follow |
 
@@ -133,16 +133,24 @@ each value is reported once and names the right handle.
 
 ## MC1005
 
-**The function given to `Construct` doesn't read the values of the base.** The handle is the only
-source of those values, so a function that ignores them returns something the base didn't help to
-make.
+**The function given to `Construct` or `Select` doesn't read the values of the base.** The handle
+is the only source of those values, so a function that ignores them returns something the base
+didn't help to make.
 
 ```csharp
 construct.Construct(_ => new ClockViewModel())               // MC1005 on _
 construct.Construct(viewModelBase => new ClockViewModel())   // MC1005 on viewModelBase
 ```
 
-A function that only throws returns nothing, and isn't reported.
+`Select` hands the same values to its function, so a `Select` on the handle that drops them is the
+same mistake one call earlier. Whatever `Construct` builds after it holds nothing of the base:
+
+```csharp
+construct.Select(_ => new Values()).Construct(values => new ClockViewModel(values))   // MC1005 on _
+```
+
+A function that only throws returns nothing, and isn't reported. Neither is a method group, because
+the rule reads only a lambda.
 
 ## MC1006
 

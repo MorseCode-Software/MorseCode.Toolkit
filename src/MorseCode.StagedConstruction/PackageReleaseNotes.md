@@ -26,7 +26,8 @@ handle. MC1004 follows a local variable to each value that
 can reach the read, across assignments, branches, loops, and try statements. A variable that a
 pattern declares for the value it tests, such as is var next, gets that value. A local variable is
 the handle at a read only when each value that can reach the read is the handle. MC1005 reports a
-function for Construct that does not read the values of the base. MC1006 reports a continuation
+function for Construct, or for Select on the handle, that does not read the values of the base.
+MC1006 reports a continuation
 that does not use its handle. These six are warnings, and each reports only what it can prove.
 MC1007 is information: it reports where the handle goes to code that the analyzer cannot follow,
 such as a helper method, a field, or a lambda that can run after the continuation returns. It
