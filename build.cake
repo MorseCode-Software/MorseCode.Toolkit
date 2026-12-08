@@ -191,11 +191,24 @@ Task("Pack")
             MSBuildSettings = WarningsAsErrors(),
         });
 
+    var refused = new List<string>();
     var prereleaseFloors = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
+        refused.AddRange(
+            VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
         prereleaseFloors.AddRange(PrereleaseFloorsOf(package).Select(floor => $"  {package.GetFilename()}: {floor}"));
+    }
+
+    // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses
+    // the push. Thus, this check finds it before a tag.
+    if (refused.Count > 0)
+    {
+        throw new Exception(
+            "nuget.org refuses a package whose nuspec has one of these versions:" + Environment.NewLine +
+            string.Join(Environment.NewLine, refused) + Environment.NewLine +
+            "It takes a prerelease part only when that part starts with a letter or has a dot.");
     }
 
     // The part of NU5104 that src/Directory.Build.props still needs. See PrereleaseFloorsOf.
@@ -223,6 +236,52 @@ List<string> PrereleaseFloorsOf(FilePath package) =>
 
 // True for a version with a prerelease part. Build metadata can hold a hyphen, and it is not one.
 bool IsPrerelease(string version) => version.Split('+')[0].Contains('-');
+
+// The versions in the nuspec of a package that nuget.org refuses: the version of the package, and each
+// bound of each dependency range. See IsVersionThatNuGetOrgAccepts.
+List<string> VersionsThatNuGetOrgRefuses(FilePath package)
+{
+    var nuspec = NuspecOf(package);
+    var dependencyBounds = nuspec
+        .Descendants()
+        .Where(element => element.Name.LocalName == "dependency")
+        .SelectMany(element => (element.Attribute("version")?.Value ?? string.Empty)
+            .Trim()
+            .Trim('[', ']', '(', ')')
+            .Split(',')
+            .Select(bound => bound.Trim())
+            .Where(bound => bound.Length > 0));
+
+    return new[] { VersionOf(package) }
+        .Concat(dependencyBounds)
+        .Where(version => !IsVersionThatNuGetOrgAccepts(version))
+        .Distinct()
+        .ToList();
+}
+
+// True for a version that nuget.org takes in a nuspec. The rule is in ManifestValidator.cs of
+// NuGet/NuGetGallery. A version must be SemVer 2.0.0, or a version that NuGet 2.x clients can read. For
+// NuGet, a SemVer 2.0.0 version has build metadata, or a prerelease part with a dot. A NuGet 2.x
+// version matches the expression below, with its case ignored: its prerelease part starts with a
+// letter. Thus, nuget.org refuses 0.3.0-0, and it takes 0.3.0-0.0 and 0.3.0-rc1.
+bool IsVersionThatNuGetOrgAccepts(string version)
+{
+    if (version.Contains('+'))
+    {
+        return true;
+    }
+
+    var dash = version.IndexOf('-');
+    if (dash >= 0 && version.Substring(dash + 1).Contains('.'))
+    {
+        return true;
+    }
+
+    return Regex.IsMatch(
+        version,
+        @"^\d+(\s*\.\s*\d+){0,3}(-[a-z][0-9a-z-]*)?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+}
 
 // compiler(line): RuleId: text - the shape an editor, a log reader and a person already scan.
 string Describe(IIssue issue) =>
@@ -564,15 +623,19 @@ List<string> PrefixesOf(string tag, IEnumerable<string> prefixes) =>
 bool IsTagOf(string tag, string prefix) =>
     tag.StartsWith(prefix, StringComparison.Ordinal) && tag.Length > prefix.Length && char.IsDigit(tag[prefix.Length]);
 
-// True for a version that a release tag can name: three numbers and an optional prerelease part, as
-// SemVer 2.0.0 writes them. MinVer reads only such a tag. It ignores each other tag, and the package
-// then keeps the version of an earlier tag, or gets 0.0.0-alpha.0 when it has none. Measured with
-// MinVer 8.0.0 on 2026-12-08: it reads 0.3.0, 0.3.0-rc.1, and 0.3.0-0, and it ignores 0.3, 0.3.0.0,
-// 0.03.0, 0.3.0-01, and 0.3.0-rc_1.
+// True for a version that a release tag can name: MinVer reads it from the tag, and nuget.org takes
+// a package that has it. MinVer reads 0.3.0-0 and nuget.org refuses it, thus a tag with that version
+// builds a package that the push cannot publish.
+bool IsReleaseVersion(string text) => IsVersionThatMinVerReads(text) && IsVersionThatNuGetOrgAccepts(text);
+
+// True for three numbers and an optional prerelease part, as SemVer 2.0.0 writes them. MinVer reads
+// only such a tag. It ignores each other tag, and the package then keeps the version of an earlier
+// tag, or gets 0.0.0-alpha.0 when it has none. Measured with MinVer 8.0.0 on 2026-12-08: it reads
+// 0.3.0, 0.3.0-rc.1, and 0.3.0-0, and it ignores 0.3, 0.3.0.0, 0.03.0, 0.3.0-01, and 0.3.0-rc_1.
 //
 // MinVer also reads build metadata, as in 0.3.0+build. A release tag must not have it. nuget.org
 // compares versions without it, thus two such tags can name one version.
-bool IsReleaseVersion(string text) =>
+bool IsVersionThatMinVerReads(string text) =>
     Regex.IsMatch(
         text,
         @"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)" +
@@ -587,7 +650,7 @@ bool IsReleaseVersion(string text) =>
 // prefixes that the projects declare now.
 //
 // It also throws for a tag whose version IsReleaseVersion refuses. Such a tag publishes the package at
-// a version that the tag does not name.
+// a version that the tag does not name, or builds a package that nuget.org refuses.
 (string Id, FilePath Project, string Version) PackageOfTag(
     string tag,
     Dictionary<string, (string Id, FilePath Project)> packages)
@@ -615,7 +678,7 @@ bool IsReleaseVersion(string text) =>
     var (id, project) = packages[prefix];
     var version = tag.Substring(prefix.Length);
 
-    if (!IsReleaseVersion(version))
+    if (!IsVersionThatMinVerReads(version))
     {
         throw new Exception(
             $"Tag '{tag}' names {id}, but '{version}' is not a version that a release tag can have. After " +
@@ -624,6 +687,15 @@ bool IsReleaseVersion(string text) =>
             $"and no build metadata. A tag of a different form publishes {id} at a version that the tag " +
             "does not name, such as the version of an earlier tag. Delete the tag, and push one with such " +
             "a version.");
+    }
+
+    if (!IsVersionThatNuGetOrgAccepts(version))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names {id}, but nuget.org refuses a package with the version '{version}', so the " +
+            "tag can release nothing. nuget.org takes a prerelease part only when that part starts with a " +
+            $"letter, such as {prefix}1.2.3-rc1, or has a dot, such as {prefix}1.2.3-rc.1. Delete the tag, " +
+            "and push one with such a version.");
     }
 
     return (id, project, version);
@@ -795,8 +867,8 @@ void RequireCommitOnMain(string tag)
 // main. See RequireCommitOnMain.
 Task("Verify-Release-Order")
     .Description(
-        "Fails when the tag names no package or no version that MinVer reads, when the commit is not on " +
-        "main, or when the tagged package compiles against a package here that changed after its last tag.")
+        "Fails when the tag names no package or no version that a release can have, when the commit is not " +
+        "on main, or when the tagged package compiles against a package here that changed after its last tag.")
     .Does(() =>
 {
     // With --tag, the check runs for a tag before the push.
