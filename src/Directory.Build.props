@@ -236,8 +236,8 @@
         whose ceiling is a prerelease, and each ceiling of the two targets above is one. The Pack
         task of build.cake makes each warning an error, thus with NU5104 on, the pack of each stable
         version fails. NU5104 also reports a range that starts at a prerelease, which is a mistake
-        in a stable package. The Pack task makes that check itself. See PrereleaseFloorsOf in
-        build.cake.
+        in a stable package. The Pack task makes that check itself, for the package that a tag
+        releases. See PrereleaseFloorsOf in build.cake.
     -->
     <PropertyGroup>
         <NoWarn>$(NoWarn);NU5104</NoWarn>

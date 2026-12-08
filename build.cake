@@ -192,13 +192,11 @@ Task("Pack")
         });
 
     var refused = new List<string>();
-    var prereleaseFloors = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
         refused.AddRange(
             VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
-        prereleaseFloors.AddRange(PrereleaseFloorsOf(package).Select(floor => $"  {package.GetFilename()}: {floor}"));
     }
 
     // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses
@@ -211,13 +209,23 @@ Task("Pack")
             "It takes a prerelease part only when that part starts with a letter or has a dot.");
     }
 
-    // The part of NU5104 that src/Directory.Build.props still needs. See PrereleaseFloorsOf.
+    // The part of NU5104 that src/Directory.Build.props still needs, for the package of the tag only.
+    // See PrereleaseFloorsOf.
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - no dependency is compared with a prerelease.");
+        return;
+    }
+
+    var released = PackageFileOf(PackageOfTag(tag, PackagesByPrefix()).Id);
+    var prereleaseFloors = PrereleaseFloorsOf(released);
     if (prereleaseFloors.Count > 0)
     {
         throw new Exception(
-            "A stable package must not depend on a prerelease. These dependencies start at one:" +
-            Environment.NewLine +
-            string.Join(Environment.NewLine, prereleaseFloors) + Environment.NewLine +
+            $"Tag '{tag}' releases {released.GetFilename()}, a stable package, and it must not depend on a " +
+            "prerelease. These dependencies start at one:" + Environment.NewLine +
+            string.Join(Environment.NewLine, prereleaseFloors.Select(floor => "  " + floor)) + Environment.NewLine +
             "Release the stable version of each dependency first, or give the package a prerelease version.");
     }
 });
@@ -226,6 +234,12 @@ Task("Pack")
 // NU5104, and the pack made that warning an error. NU5104 also reports a range that ends at a
 // prerelease, as each ceiling of src/Directory.Build.props does. Thus, that file turns NU5104 off, and
 // this keeps the half of it that finds a mistake.
+//
+// Pack applies this to the package that a tag releases, and to no other package. Each build packs all
+// packages. A package with no new tag keeps the stable version of its last tag. Thus, after a tag of a
+// release candidate, a package that depends on it is stable and starts at that prerelease. That
+// package is not released, and a check of it stops each build until it gets a tag. A build with no tag
+// releases no package.
 List<string> PrereleaseFloorsOf(FilePath package) =>
     IsPrerelease(VersionOf(package))
         ? new List<string>()
