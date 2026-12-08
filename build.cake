@@ -638,7 +638,9 @@ string LastTag(string prefix)
     return tags.FirstOrDefault(tag => IsTagOf(tag, prefix) && IsReleaseVersion(tag.Substring(prefix.Length)));
 }
 
-// True when a folder is different at this commit and at a tag.
+// True when a folder is different at this commit and at a tag. A Markdown file does not count. The
+// release notes and the readme of a package are in its folder, and a change to them does not change
+// what the build compiles.
 bool ChangedSince(string tag, DirectoryPath folder)
 {
     // git diff --quiet gives 1 for a difference and 0 for none. A larger code is a failure of git.
@@ -648,7 +650,9 @@ bool ChangedSince(string tag, DirectoryPath folder)
         {
             Arguments = new ProcessArgumentBuilder()
                 .Append("diff").Append("--quiet").Append(tag).Append("HEAD")
-                .Append("--").AppendQuoted(folder.FullPath),
+                .Append("--")
+                .AppendQuoted(folder.FullPath)
+                .AppendQuoted($":(exclude,glob){folder.FullPath}/**/*.md"),
         });
 
     if (exitCode > 1)
@@ -718,7 +722,8 @@ List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string I
 //
 // The check compares the folder of each project that the tagged project references, directly or
 // through a different project, with the last tag of that project. It does not see a change that is
-// not in those folders, for example in src/Directory.Build.props.
+// not in those folders, for example in src/Directory.Build.props. It also does not see a change to a
+// Markdown file in a folder. See ChangedSince.
 Task("Verify-Release-Order")
     .Description(
         "Fails when the tag names no package or no version that MinVer reads, or when the tagged package " +

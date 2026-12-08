@@ -23,6 +23,8 @@ the way they're pushed.
 
    If a package that it compiles against changed after its own last tag, the check fails and lists
    those packages in the order to release them. Release them first, starting at the top of the list.
+   A change to a Markdown file in a package's folder, such as its README or its release notes,
+   doesn't count, because it doesn't change what the other packages compile against.
 
    The check also fails for a tag that names no package, and for a tag whose version doesn't have
    the form above. The message says what it expected.
