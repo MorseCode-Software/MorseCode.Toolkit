@@ -275,10 +275,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     }
 
     // The functions that give a value: the local function that a call names, and the lambdas that a call
-    // gets. Each lambda is an argument that is a lambda, or a local variable that can hold a lambda. Each
-    // returns a Constructed and is not a continuation. For a local variable that holds the value, the
-    // search reads each value that the variable can hold. No such value is a local variable, thus the
-    // search ends.
+    // gets or runs. A call gets a lambda as an argument, and a call of a delegate runs the lambda in the
+    // delegate. Each is a lambda itself, or a local variable that can hold a lambda. Each returns a
+    // Constructed and is not a continuation. For a local variable that holds the value, the search reads
+    // each value that the variable can hold. No such value is a local variable, thus the search ends.
     private static IEnumerable<IOperation> FunctionsOfTheValue(
         Continuation continuation,
         IOperation value,
@@ -304,8 +304,9 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                         predicate: function => SymbolEqualityComparer.Default.Equals(
                             x: function.Symbol,
                             y: call.TargetMethod.OriginalDefinition)),
-                .. from argument in call.Arguments
-                from lambda in Lambdas(continuation: continuation, argument: argument.Value)
+                .. from source in call.Arguments.Select(selector: static argument => argument.Value)
+                    .Concat(second: CalledDelegate(call: call))
+                from lambda in Lambdas(continuation: continuation, value: source)
                 where continuation.Symbols.IsConstructed(type: lambda.Symbol.ReturnType)
                       && !continuation.IsContinuation(function: lambda)
                 select lambda
@@ -314,16 +315,20 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    // The lambdas that an argument gives: the lambda itself, or each lambda that a local variable can hold.
-    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(Continuation continuation, IOperation? argument) =>
-        OperationTree.Unwrap(operation: argument) switch
+    // The delegate that the call runs: make in make() and in make.Invoke().
+    private static IEnumerable<IOperation> CalledDelegate(IInvocationOperation call) =>
+        call is { TargetMethod.MethodKind: MethodKind.DelegateInvoke, Instance: { } called } ? [called] : [];
+
+    // The lambdas that a value gives: the lambda itself, or each lambda that a local variable can hold.
+    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(Continuation continuation, IOperation? value) =>
+        OperationTree.Unwrap(operation: value) switch
         {
             IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } => [lambda],
             IAnonymousFunctionOperation lambda => [lambda],
             ILocalReferenceOperation local =>
                 continuation.ValuesOf(read: local)
                     .SelectMany(
-                        selector: held => Lambdas(continuation: continuation, argument: held)),
+                        selector: held => Lambdas(continuation: continuation, value: held)),
             _ => []
         };
 

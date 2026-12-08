@@ -1596,6 +1596,73 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1003"], ordering: CollectionOrdering.Matching);
     }
 
+    // A call of a local variable that holds a lambda gives the value of that lambda, as Transaction.Run
+    // does when it gets the variable. The first sample calls the variable by its name. The second calls
+    // it with Invoke. In the third, a second variable holds the value of the call. In the fourth, the
+    // variable can hold two lambdas. In the fifth, a helper method makes the delegate, thus the analyzer
+    // has no lambda to read.
+    [Test]
+    public async Task ALambdaInAVariableThatTheResultCallsIsExamined()
+    {
+        const string foreign = $"Func<Constructed<Thing>> make = () => {Samples.Foreign};";
+
+        IReadOnlyList<Diagnostic> called =
+            await AnalyzeBody(statements: foreign + " return make();")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> invoked =
+            await AnalyzeBody(statements: foreign + " return make.Invoke();")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> kept =
+            await AnalyzeBody(statements: foreign + " Constructed<Thing> made = make(); return made;")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> twoLambdas =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  Func<Constructed<Thing>> make = () => construct.Construct({{Samples.Make}});
+
+                                  if (Use.Flag)
+                                  {
+                                      make = () => null!;
+                                  }
+
+                                  return make();
+                                  """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> fromAHelper =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Func<Constructed<Thing>> make =
+                                     Helpers.Now(f: () => (Func<Constructed<Thing>>)(() => {Samples.Foreign}));
+
+                                 return make();
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: called))
+            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: called)[1]).IsEqualTo(expected: Samples.Foreign);
+
+        await Assert.That(Reports(found: invoked))
+            .IsEquivalentTo(expected: Reports(found: called), ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: kept))
+            .IsEquivalentTo(expected: Reports(found: called), ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: twoLambdas))
+            .IsEquivalentTo(expected: ["MC1007", "MC1003"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: twoLambdas))
+            .IsEquivalentTo(expected: ["construct", "null"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: fromAHelper))
+            .IsEquivalentTo(expected: ["MC1006"], ordering: CollectionOrdering.Matching);
+    }
+
     // A helper method makes the Constructed here. The analyzer cannot prove where it comes from, thus
     // MC1004 does not report it. The continuation does not use its handle, which is MC1006.
     [Test]
