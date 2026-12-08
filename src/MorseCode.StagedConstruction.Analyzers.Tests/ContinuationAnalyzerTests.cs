@@ -1453,8 +1453,8 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
     }
 
-    // The target of a ??= is a test of the variable for null, and then a write to it. Neither moves the
-    // handle, thus MC1007 does not report the target. The declaration stores the handle in a variable that
+    // The target of a ??= is a test of the variable for null, and then a write to it. These two do not move
+    // the handle, thus MC1007 does not report the target. The declaration stores the handle in a variable that
     // can then hold a different handle. MC1007 reports that store, and MC1004 reports the result.
     [Test]
     public async Task TheTargetOfACoalescingAssignmentIsNotAUseOfTheHandle()
@@ -1479,6 +1479,60 @@ internal sealed class ContinuationAnalyzerTests
 
         await Assert.That(found[0].GetMessage())
             .IsEqualTo(expected: "The handle construct is stored in next, and the analyzer cannot follow it there");
+    }
+
+    // A ??= stores its value in the variable, as an assignment does. In the first sample, each value of
+    // the variable is the handle, and the variable keeps it. In the second, the variable can hold a
+    // different handle. In the third, the variable can hold null, which is not the handle.
+    [Test]
+    public async Task ACoalescingAssignmentStoresTheHandleAsAnAssignmentDoes()
+    {
+        IReadOnlyList<Diagnostic> kept =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values>? next = construct.Select(selector: static values => values);
+                                 next ??= construct;
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> different =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values>? next = Constructor.From(values: new Values());
+                                 next ??= construct;
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> afterNull =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values>? next = null;
+                                 next ??= construct;
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(kept).IsEmpty();
+
+        await Assert.That(Ids(found: different))
+            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(different[0].GetMessage())
+            .IsEqualTo(expected: "The handle construct is stored in next, and the analyzer cannot follow it there");
+
+        await Assert.That(Reports(found: afterNull))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct is stored in next, and the analyzer cannot follow "
+                    + "it there"
+                ],
+                ordering: CollectionOrdering.Matching);
     }
 
     // The graph also puts the target of a different write in a capture when a subsequent operand holds
