@@ -138,7 +138,7 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
     /// <param name="key">The key of the item.</param>
     public void Add(int key) =>
         this.edits.Send(
-            a: CollectionEdit<int, RecipeId, RecipeState>.Add(
+            value: CollectionEdit<int, RecipeId, RecipeState>.Add(
                 new Item<RecipeId, RecipeState>(
                     identity: new RecipeId(Value: key),
                     state: new RecipeState(Revision: 0))));
@@ -147,7 +147,7 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
     ///     Removes an item from the collection.
     /// </summary>
     /// <param name="key">The key of the item.</param>
-    public void Remove(int key) => this.edits.Send(a: CollectionEdit<int, RecipeId, RecipeState>.Remove(key));
+    public void Remove(int key) => this.edits.Send(value: CollectionEdit<int, RecipeId, RecipeState>.Remove(key));
 
     /// <summary>
     ///     Changes the state of an item. The key and the position of the item stay.
@@ -155,14 +155,14 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
     /// <param name="key">The key of the item.</param>
     public void Update(int key) =>
         this.edits.Send(
-            a: CollectionEdit<int, RecipeId, RecipeState>.Update(
+            value: CollectionEdit<int, RecipeId, RecipeState>.Update(
                 key: key,
                 transform: static state => new RecipeState(Revision: state.Revision + 1)));
 
     /// <inheritdoc />
     public void Dispose()
     {
-        this.rowsListener.Unlisten();
+        this.rowsListener.Dispose();
         this.viewModel.Dispose();
     }
 

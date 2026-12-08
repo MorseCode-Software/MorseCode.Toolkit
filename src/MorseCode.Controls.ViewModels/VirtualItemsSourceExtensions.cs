@@ -99,21 +99,27 @@ public static class VirtualItemsSourceExtensions
                 Cell<int> limit =
                     range.Map(f: static reported => reported.Constructed.Count + reported.Ahead).Calm();
 
-                // The output releases the rows with the view model. A caller cannot forget it.
+                ReactiveCollection<TKey, TIdentity, TState> slice =
+                    collection.Slice(offsetCell: offset, limitCell: limit);
+
+                // The output releases the rows with the view model. A caller cannot forget it. The map
+                // that takes onEvicted does not accept null. Thus, without onEvicted, use the map that
+                // has no such parameter.
                 MappedItems<TRow> mapped =
                     output.AddDisposable(
-                        disposable: collection.Slice(offsetCell: offset, limitCell: limit)
-                            .Map(
+                        disposable: onEvicted is null
+                            ? slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView)
+                            : slice.Map(
                                 project: project,
-                                retainedBeyondTheView: retainedBeyondTheView,
-                                onEvicted: onEvicted));
+                                onEvicted: onEvicted,
+                                retainedBeyondTheView: retainedBeyondTheView));
 
                 // The count, the offset, and the rows are one value. Thus, they always agree, and the
                 // control applies them in one update.
                 Cell<VirtualRows> rows =
                     offset.Lift(
-                        c2: mapped.Items,
-                        c3: collection.KeysCell,
+                        cell2: mapped.Items,
+                        cell3: collection.KeysCell,
                         f: static (first, items, keys) =>
                             new VirtualRows(TotalCount: keys.Count, Offset: first, Items: items));
 
@@ -209,7 +215,7 @@ public static class VirtualItemsSourceExtensions
                 // no loop. A key that is not in the collection gives none, and the filter drops it.
                 Stream<int> positions =
                     scrollRequests.SnapshotLatest(
-                            c: collection.KeysCell,
+                            cell: collection.KeysCell,
                             f: static (key, keys) => keys.IndexOf(key: key))
                         .FilterSome();
 
@@ -349,7 +355,7 @@ public static class VirtualItemsSourceExtensions
     private static Cell<IReadOnlyList<TRow>> RowsAt<TRow>(Cell<IReadOnlyList<TRow>> items, Cell<ItemRange> place)
         where TRow : class =>
         place.Calm()
-            .Lift(c2: items, f: static IReadOnlyList<TRow> (range, list) => RowsAt(items: list, place: range))
+            .Lift(cell2: items, f: static IReadOnlyList<TRow> (range, list) => RowsAt(items: list, place: range))
             .Calm(areEqual: static (left, right) => HaveTheSameRows(left: left, right: right));
 
     // The two lists have the same objects in the same sequence. ReferenceEqualityComparer does not exist

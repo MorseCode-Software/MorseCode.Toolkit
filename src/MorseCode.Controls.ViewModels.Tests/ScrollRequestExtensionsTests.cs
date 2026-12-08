@@ -32,7 +32,7 @@ public sealed class ScrollRequestExtensionsTests
         StreamSink<int> requests = Stream.CreateSink<int>();
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
 
-        requests.Send(a: 700);
+        requests.Send(value: 700);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 0));
     }
@@ -43,8 +43,8 @@ public sealed class ScrollRequestExtensionsTests
         StreamSink<int> requests = Stream.CreateSink<int>();
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
 
-        requests.Send(a: 300);
-        requests.Send(a: 700);
+        requests.Send(value: 300);
+        requests.Send(value: 700);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 1));
     }
@@ -56,7 +56,7 @@ public sealed class ScrollRequestExtensionsTests
         StreamSink<int> requests = Stream.CreateSink<int>();
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
 
-        requests.Send(a: 700);
+        requests.Send(value: 700);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
@@ -69,8 +69,8 @@ public sealed class ScrollRequestExtensionsTests
         StreamSink<int> requests = Stream.CreateSink<int>();
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
 
-        requests.Send(a: 700);
-        requests.Send(a: 800);
+        requests.Send(value: 700);
+        requests.Send(value: 800);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 800, number: 1));
@@ -86,8 +86,8 @@ public sealed class ScrollRequestExtensionsTests
         List<Maybe<ScrollRequest>> seen = [];
         scroll.Request.PropertyChanged += (_, _) => seen.Add(item: scroll.Request.Value);
 
-        requests.Send(a: 700);
-        requests.Send(a: 700);
+        requests.Send(value: 700);
+        requests.Send(value: 700);
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -103,8 +103,8 @@ public sealed class ScrollRequestExtensionsTests
         StreamSink<int> requests = Stream.CreateSink<int>();
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
 
-        requests.Send(a: 700);
-        requests.Send(a: 700);
+        requests.Send(value: 700);
+        requests.Send(value: 700);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 1));
@@ -120,9 +120,9 @@ public sealed class ScrollRequestExtensionsTests
 
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests, clears: clears);
 
-        requests.Send(a: 700);
-        clears.Send(a: Unit.Value);
-        requests.Send(a: 700);
+        requests.Send(value: 700);
+        clears.Send(value: Unit.Value);
+        requests.Send(value: 700);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 1));
     }
@@ -135,9 +135,9 @@ public sealed class ScrollRequestExtensionsTests
         List<Maybe<ScrollRequest>> seen = [];
         scroll.Request.PropertyChanged += (_, _) => seen.Add(item: scroll.Request.Value);
 
-        requests.Send(a: 700);
+        requests.Send(value: 700);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
-        requests.Send(a: 700);
+        requests.Send(value: 700);
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -156,8 +156,8 @@ public sealed class ScrollRequestExtensionsTests
 
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests, clears: clears);
 
-        requests.Send(a: 700);
-        clears.Send(a: Unit.Value);
+        requests.Send(value: 700);
+        clears.Send(value: Unit.Value);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -173,8 +173,8 @@ public sealed class ScrollRequestExtensionsTests
         Transaction.RunVoid(
             action: () =>
             {
-                clears.Send(a: Unit.Value);
-                requests.Send(a: 700);
+                clears.Send(value: Unit.Value);
+                requests.Send(value: 700);
             });
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 0));
@@ -200,11 +200,11 @@ public sealed class ScrollRequestExtensionsTests
         int notifications = 0;
         made[0].Request.PropertyChanged += (_, _) => notifications++;
 
-        requests.Send(a: 1);
+        requests.Send(value: 1);
         int notificationsBeforeDispose = notifications;
 
         viewModel.Dispose();
-        requests.Send(a: 2);
+        requests.Send(value: 2);
 
         await Assert.That(notificationsBeforeDispose).IsEqualTo(expected: 1);
         await Assert.That(notifications).IsEqualTo(expected: 1);

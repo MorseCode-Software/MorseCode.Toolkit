@@ -83,7 +83,7 @@ public sealed class VirtualizingItemsControlTests
                 await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Text))
                     .IsEquivalentTo(expected: Texts(shown: shown), ordering: CollectionOrdering.Matching);
 
-                requests.Send(a: 300);
+                requests.Send(value: 300);
                 shown.Settle();
 
                 await Assert.That(Texts(shown: shown)).Contains(expected: "Row 300");

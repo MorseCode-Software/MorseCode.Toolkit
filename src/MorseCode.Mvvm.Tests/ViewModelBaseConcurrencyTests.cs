@@ -210,7 +210,7 @@ public sealed class ViewModelBaseConcurrencyTests
             bool factoryCallEnded = factoryCalls[0].Join(timeout: TimeSpan.FromSeconds(value: 30));
 
             postsBeforeTheChange = scheduler.Posts;
-            source.Send(a: 2);
+            source.Send(value: 2);
             postsAfterTheChange = scheduler.Posts;
 
             await Assert.That(factoryCallEnded).IsTrue();

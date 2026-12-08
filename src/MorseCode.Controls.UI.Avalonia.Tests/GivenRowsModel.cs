@@ -45,5 +45,5 @@ internal sealed class GivenRowsModel : IVirtualItemsSource
     ///     Gives the rows to the control.
     /// </summary>
     /// <param name="value">The rows, with the number of positions in the whole list.</param>
-    public void Give(VirtualRows value) => this.rows.Send(a: value);
+    public void Give(VirtualRows value) => this.rows.Send(value: value);
 }

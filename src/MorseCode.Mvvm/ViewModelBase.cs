@@ -374,8 +374,7 @@ public class ViewModelBase : IViewModel
         /// </summary>
         /// <remarks>
         ///     The view model keeps a reference to the listener. Thus, the garbage
-        ///     collector does not remove a weak listener before the view model releases
-        ///     it.
+        ///     collector does not remove the listener before the view model releases it.
         /// </remarks>
         /// <param name="listener">The listener.</param>
         /// <typeparam name="T">The type of the listener.</typeparam>
@@ -386,7 +385,7 @@ public class ViewModelBase : IViewModel
         /// <exception cref="ArgumentNullException"><paramref name="listener" /> is null.</exception>
         /// <exception cref="InvalidOperationException">The registrations are closed.</exception>
         T AddListener<T>(T listener)
-            where T : IWeakListener;
+            where T : IListener;
 
         /// <summary>
         ///     Adds <paramref name="disposable" /> to the registrations.
@@ -441,7 +440,7 @@ public class ViewModelBase : IViewModel
 
         /// <inheritdoc />
         public T AddListener<T>(T listener)
-            where T : IWeakListener
+            where T : IListener
         {
             // The null check occurs here, where the caller is on the stack. A null entry that gets to
             // Dispose stops the disposal of all of the entries.
@@ -450,9 +449,8 @@ public class ViewModelBase : IViewModel
                 throw new ArgumentNullException(paramName: nameof(listener));
             }
 
-            // The delegate refers to the listener. Thus, the list keeps a weak listener alive for the
-            // life of the view model.
-            this.Add(registration: Disposable.FromAction(onDispose: listener.Unlisten));
+            // The list keeps the listener alive for the life of the view model.
+            this.Add(registration: listener);
             return listener;
         }
 
@@ -503,14 +501,22 @@ public class ViewModelBase : IViewModel
         }
 
         /// <inheritdoc />
-        public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T>? comparer = null) =>
+        public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell) =>
+            this.Make(make: () => this.bindableFactory.CreateOneWay(cell: cell));
+
+        /// <inheritdoc />
+        public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T> comparer) =>
             this.Make(make: () => this.bindableFactory.CreateOneWay(cell: cell, comparer: comparer));
+
+        /// <inheritdoc />
+        public ITwoWayBindableValue<T> CreateTwoWay<T>(Cell<T> cell, StreamSink<T> editsStreamSink) =>
+            this.Make(make: () => this.bindableFactory.CreateTwoWay(cell: cell, editsStreamSink: editsStreamSink));
 
         /// <inheritdoc />
         public ITwoWayBindableValue<T> CreateTwoWay<T>(
             Cell<T> cell,
             StreamSink<T> editsStreamSink,
-            IEqualityComparer<T>? comparer = null) =>
+            IEqualityComparer<T> comparer) =>
             this.Make(
                 make: () =>
                     this.bindableFactory.CreateTwoWay(
@@ -519,31 +525,20 @@ public class ViewModelBase : IViewModel
                         comparer: comparer));
 
         /// <inheritdoc />
-        public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T>? comparer = null) =>
+        public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink) =>
+            this.Make(make: () => this.bindableFactory.CreateTwoWay(sink: sink));
+
+        /// <inheritdoc />
+        public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T> comparer) =>
             this.Make(make: () => this.bindableFactory.CreateTwoWay(sink: sink, comparer: comparer));
 
         /// <inheritdoc />
-        public IOneWayToSourceBindableValue<T> CreateOneWayToSource<T>(
-            StreamSink<T> editsStreamSink,
-            T initialValue,
-            IEqualityComparer<T>? comparer = null) =>
-            this.Make(
-                make: () =>
-                    this.bindableFactory.CreateOneWayToSource(
-                        editsStreamSink: editsStreamSink,
-                        initialValue: initialValue,
-                        comparer: comparer));
+        public IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink)
+            where T : notnull =>
+            this.Make(make: () => this.bindableFactory.CreateBindableAction(firingsStreamSink: firingsStreamSink));
 
         /// <inheritdoc />
-        public IOneWayToSourceBindableValue<T> CreateOneWayToSource<T>(
-            CellSink<T> sink,
-            IEqualityComparer<T>? comparer = null) =>
-            this.Make(make: () => this.bindableFactory.CreateOneWayToSource(sink: sink, comparer: comparer));
-
-        /// <inheritdoc />
-        public IBindableAction<T> CreateBindableAction<T>(
-            StreamSink<T> firingsStreamSink,
-            Cell<bool>? isEnabledCell = null)
+        public IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink, Cell<bool> isEnabledCell)
             where T : notnull =>
             this.Make(
                 make: () =>
@@ -552,9 +547,11 @@ public class ViewModelBase : IViewModel
                         isEnabledCell: isEnabledCell));
 
         /// <inheritdoc />
-        public IBindableAction CreateBindableAction(
-            StreamSink<Unit> firingsStreamSink,
-            Cell<bool>? isEnabledCell = null) =>
+        public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink) =>
+            this.Make(make: () => this.bindableFactory.CreateBindableAction(firingsStreamSink: firingsStreamSink));
+
+        /// <inheritdoc />
+        public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink, Cell<bool> isEnabledCell) =>
             this.Make(
                 make: () =>
                     this.bindableFactory.CreateBindableAction(
@@ -562,9 +559,14 @@ public class ViewModelBase : IViewModel
                         isEnabledCell: isEnabledCell));
 
         /// <inheritdoc />
+        public IBindableAction<Maybe<T>> CreateBindableAction<T>(StreamSink<Maybe<T>> firingsStreamSink)
+            where T : notnull =>
+            this.Make(make: () => this.bindableFactory.CreateBindableAction(firingsStreamSink: firingsStreamSink));
+
+        /// <inheritdoc />
         public IBindableAction<Maybe<T>> CreateBindableAction<T>(
             StreamSink<Maybe<T>> firingsStreamSink,
-            Cell<bool>? isEnabledCell = null)
+            Cell<bool> isEnabledCell)
             where T : notnull =>
             this.Make(
                 make: () =>

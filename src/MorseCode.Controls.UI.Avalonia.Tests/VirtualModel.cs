@@ -51,8 +51,8 @@ internal sealed class VirtualModel : IVirtualItemsSource
 
         Cell<VirtualRows> rowsCell =
             range.Lift(
-                c2: this.totalCount,
-                c3: released,
+                cell2: this.totalCount,
+                cell3: released,
                 f: (reported, count, _) => this.Answer(reported: reported, count: count));
 
         // Each request gets the next number, as in the source of a view model. A report of the request
@@ -67,7 +67,7 @@ internal sealed class VirtualModel : IVirtualItemsSource
                                         value: new ScrollRequest(Position: position, Number: held.Next)),
                                     Next: held.Next + 1)))
                 .OrElse(
-                    s2: handledReports.Map(
+                    stream2: handledReports.Map(
                         f: handled =>
                             Change(
                                 f: held =>
@@ -158,21 +158,21 @@ internal sealed class VirtualModel : IVirtualItemsSource
     public void Release()
     {
         this.isHeld = false;
-        this.releases.Send(a: Unit.Value);
+        this.releases.Send(value: Unit.Value);
     }
 
     /// <summary>
     ///     Changes the number of positions in the whole list, and answers again.
     /// </summary>
     /// <param name="total">The new number of positions.</param>
-    public void Resize(int total) => this.totalCount.Send(a: total);
+    public void Resize(int total) => this.totalCount.Send(value: total);
 
     /// <summary>
     ///     Asks the view to scroll to a position, as a view model does. It does not count as a report
     ///     of the view.
     /// </summary>
     /// <param name="position">The position.</param>
-    public void Request(int position) => this.requests.Send(a: position);
+    public void Request(int position) => this.requests.Send(value: position);
 
     // Names the type once, so that a lambda that changes the request reads as a value.
     private static Func<Held, Held> Change(Func<Held, Held> f) => f;

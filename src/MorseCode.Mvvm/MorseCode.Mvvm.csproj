@@ -24,7 +24,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="4.0.0"/>
+        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.0.0"/>
     </ItemGroup>
 
     <ItemGroup>

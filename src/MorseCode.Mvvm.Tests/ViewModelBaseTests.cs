@@ -69,7 +69,7 @@ public sealed class ViewModelBaseTests
             Create(
                 register: output =>
                     // ReSharper disable once NullableWarningSuppressionIsUsed - The null entry is the input under test: AddListener must refuse it at run time.
-                    caught = Catch(action: () => output.AddListener<IWeakListener>(listener: null!)));
+                    caught = Catch(action: () => output.AddListener<IListener>(listener: null!)));
 
         await Assert.That(caught).IsTypeOf<ArgumentNullException>();
     }
@@ -1038,15 +1038,12 @@ public sealed class ViewModelBaseTests
         }
     }
 
-    private sealed class RecordingListener(in ICollection<string> log, in string name) : IWeakListener
+    private sealed class RecordingListener(in ICollection<string> log, in string name) : IListener
     {
         private ICollection<string> Log { get; } = log;
 
         private string Name { get; } = name;
 
-        public void Unlisten() => this.Log.Add(this.Name);
-
-        public IListenerWithWeakReference GetListenerWithWeakReference() =>
-            throw new NotSupportedException(message: "ViewModelBase does not ask for this view.");
+        public void Dispose() => this.Log.Add(this.Name);
     }
 }
