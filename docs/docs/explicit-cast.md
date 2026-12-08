@@ -37,16 +37,17 @@ Every cast expression, whatever the conversion is:
 - A cast that an implicit conversion would also do: `(object)big`. Where the value goes straight to
   a destination of that type, as in `object boxed = (object)big;`, the message says the cast isn't
   needed. Elsewhere the cast can still choose something: `(double)sum / count` divides doubles, and
-  `(object)a == (object)b` compares references. There the message says to put the value in a
-  variable of that type in place of the cast. A discard takes any type, so `_ = (object)big;` counts
-  as a destination of that type, unless the cast runs a conversion that you wrote. From version
-  0.1.3, it doesn't count either when the value has no type of its own, as in `_ = (string?)null;`,
-  because `_ = null;` doesn't compile.
+  `(object)a == (object)b` compares references. A discard takes any type, so `_ = (object)big;`
+  counts as a destination of that type. From version 0.1.3, where the cast can still choose
+  something, the message says to put the value in a variable of that type in place of the cast,
+  and a discard doesn't count as a destination when the cast runs a conversion that you wrote, or
+  when the value has no type of its own, as in `_ = (string?)null;`, because `_ = null;` doesn't
+  compile.
 - A cast to a tuple type, `((int, int))boxed`, a pointer, `(byte*)pointer`, or from `dynamic`.
   The compiler treats a conversion from `dynamic` as implicit, but the cast still matters: it runs
   an explicit conversion when the code runs, and the code without it runs an implicit one, so a
-  `long` inside a `dynamic` converts to `int` with the cast and throws without it. The message
-  doesn't say the cast isn't needed there.
+  `long` inside a `dynamic` converts to `int` with the cast and throws without it. From version
+  0.1.3, the message doesn't say the cast isn't needed there.
 - From version 0.1.3, a `foreach` or a query that converts each element explicitly, with no cast in
   the source: `foreach (string text in objects)` over an `IEnumerable<object>`,
   `foreach (int number in longs)` over an `IEnumerable<long>`, and `from string text in objects`,
@@ -76,8 +77,8 @@ Every cast expression, whatever the conversion is:
   can't see it.
 
 The warning marks the type in parentheses, such as `(int)`, and not the value after it. A cast on
-a long expression doesn't underline the expression. For a `foreach` or a query, it marks the type
-of the variable, and for a compound assignment, the operator, such as `+=`.
+a long expression doesn't underline the expression. From version 0.1.3, for a `foreach` or a query,
+it marks the type of the variable, and for a compound assignment, the operator, such as `+=`.
 
 It doesn't report `as`, `is`, a pattern, an implicit conversion the compiler makes without a cast,
 a parenthesized expression such as `(big) + 1`, or code in a generated file.

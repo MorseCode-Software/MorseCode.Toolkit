@@ -4,6 +4,9 @@ title: View models
 
 # View models
 
+> [!NOTE]
+> This page describes version 0.3.0, which is not yet on nuget.org.
+
 A view model that SodaFlow builds holds subscriptions into the graph: one for each bindable value,
 command, and listener that it exposes. It must release all of them when it is disposed, and it must
 not read a part of itself before that part exists. `MorseCode.Mvvm` does both, with

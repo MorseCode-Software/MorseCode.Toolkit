@@ -4,6 +4,9 @@ title: Bases with several stages
 
 # Bases with several stages
 
+> [!NOTE]
+> This page describes version 0.3.0, which is not yet on nuget.org.
+
 The [basic pattern](staged-construction.md) has one exchange: the base gives output, and the
 subclass builds. Two things need more: a base whose subclass must give it input, and a base that
 has a base of its own.

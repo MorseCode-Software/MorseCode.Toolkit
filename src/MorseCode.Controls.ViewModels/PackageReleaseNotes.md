@@ -22,11 +22,14 @@ rows for, maps each key in the slice to a row, and counts the keys. It returns a
 IVirtualItemsSource, and it registers the rows with the output, so disposing of the view model
 releases them. Another overload is for a view model that makes its own rows. It takes a Cell of
 VirtualRows, which carries their count, a StreamSink that receives each report of the control, and
-a Stream of scroll positions. Each takes an optional Stream of clears that withdraw a scroll
-request. The overload for a collection is a pair, as Map of SodaFlow.Collections 3.0.0 is. One
-takes onEvicted after the function that builds a row, and calls it with each row that the map
-removes, so that the row can release what it holds. It does not accept null. The other has no
-onEvicted, for rows that hold nothing to release.
+a Stream of scroll positions. A report is a ReportedRange, and its Ahead is the number of positions
+past the end of the list that the control also wants rows for: such a view model can also build rows
+for those of them that its count covers, as the overload for a collection does, so that a row added
+at the end arrives together with the new count. Each overload takes an optional Stream of clears
+that withdraw a scroll request. The overload for a collection is a pair, as Map of
+SodaFlow.Collections 3.0.0 is. One takes onEvicted after the function that builds a row, and calls
+it with each row that the map removes, so that the row can release what it holds. It does not accept
+null. The other has no onEvicted, for rows that hold nothing to release.
 
 New: CreateVirtualItemsSourceByKey, which takes a Stream of keys instead of a Stream of positions.
 It finds the position of a key in the collection in the transaction of the request, after the edits
@@ -86,6 +89,10 @@ package runs the trim, AOT, and single-file analyzers on it and fails on a repor
 needs reflection cannot be released by mistake. The other builds are not marked, because those
 analyzers do not exist for them.
 
+New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
+debugger can step into the source with no symbol server, and a stack trace on .NET shows line
+numbers. The package has a readme, and its metadata gives the URL of the repository.
+
 This package is pre-1.0. Its API can change in a minor version until 1.0.0.
 
 ---
@@ -95,10 +102,6 @@ About this package
 What a view model on SodaFlow gives to a control of the MorseCode toolkit, and the methods that
 build it, with no dependency on a UI framework. It is part of the MorseCode toolkit, which holds
 the conventions that MorseCode Software builds its own applications with.
-
-New: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A
-debugger can step into the source with no symbol server, and a stack trace on .NET shows line
-numbers. The package has a readme, and its metadata gives the URL of the repository.
 
 Targets net472, net6.0, net8.0, and netstandard2.0. Depends on MorseCode.Mvvm, SodaFlow,
 SodaFlow.Bindable.ObjectModel, SodaFlow.Collections, and SodaFlow.Functional.

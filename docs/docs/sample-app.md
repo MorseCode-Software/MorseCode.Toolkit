@@ -4,7 +4,7 @@ title: Sample application
 
 # Sample application
 
-`samples/Workbench` is a small Avalonia app that uses three parts of this toolkit
+`samples/Workbench` is a small Avalonia app that uses several parts of this toolkit
 together. It shows a list of 500,000 items. Each row has a view model that is costly to build, and
 the app builds one only for a row that you can see.
 

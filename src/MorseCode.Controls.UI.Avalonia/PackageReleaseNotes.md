@@ -7,8 +7,8 @@ can sit beside this one. To move from 0.2.x: reference this package in place of 
 change each using of MorseCode.Avalonia.Controls in a view to MorseCode.Controls.UI.Avalonia, and
 change the XAML namespace to
 clr-namespace:MorseCode.Controls.UI.Avalonia;assembly=MorseCode.Controls.UI.Avalonia. The old
-package id stays on nuget.org at 0.2.1. The notes below this entry are those of the old package,
-and they name it as it was.
+package id stays on nuget.org at 0.2.1. The notes of the versions before 0.3.0 are those of the
+old package, and they name it as it was.
 
 Breaking: what a view model uses is now in a second package, MorseCode.Controls.ViewModels, which
 has no dependency on a UI framework. That is IVirtualItemsSource, VirtualRows, ReportedRange,
@@ -16,8 +16,8 @@ ItemRange, ScrollRequest, CreateVirtualItemsSource, and CreateVirtualItemsSource
 namespace MorseCode.Controls.ViewModels. This package depends on that one, so a project of views
 gets both. A project of view models references that one alone, and gets no Avalonia. Before, a view
 model that named VirtualRows or ItemRange had to reference this package. The notes of
-MorseCode.Controls.ViewModels 0.3.0 say what is new in the methods that build a source. The entries
-below say what changed in the control, and in the values that it reads and writes.
+MorseCode.Controls.ViewModels 0.3.0 say what is new in the methods that build a source. The
+paragraphs below say what changed in the control, and in the values that it reads and writes.
 
 Breaking: VirtualizingItemsControl is now bound through one property, Source, and the
 public properties TotalCount, Rows, VisibleRange, and ScrollRequest are gone. The type of
@@ -151,7 +151,21 @@ affected. The focus stays in its container, at the position, where before it lef
 ContainerPrepared is raised when Avalonia makes a container for a position, and no longer when
 the row of a position changes. An item that is a Control, and a container that is not a
 ContentPresenter or a ContentControl, are replaced through the panel as before. A change of more
-than 512 rows is no longer a reset. Only a change of the count by more than 512 positions is.
+than 512 rows is no longer a reset, as it was in 0.2.1. Only a change of the count by more than 512
+positions is one, as the next paragraph says.
+
+Changed: a change of the count by more than 512 positions now raises one reset of the list, where
+0.2.1 raised an add or remove event that held one item for each position. In 0.2.1, a change of 0
+to 500,000 positions took about 9 ms and allocated about 8 MB. A change of 512 positions or fewer
+raises the same add or remove event as in 0.2.1.
+
+Changed: the control no longer forces a layout pass each time it reports, as 0.2.1 did each time it
+reported VisibleRange. The reported ranges do not change because of that. Neither this change nor
+the reset changes a type or a member.
+
+Changed: the documentation of VirtualRows now says that Items must not change after it is handed
+over. The documentation page now says that the control uses the style of ListBox, and what happens
+to a scroll request that is beyond the count when the count grows later.
 
 Fixed: a row that is itself a ContentControl, such as a Button or a UserControl, lost its own
 content. Such an item is its own container, and the control set the row template as the
@@ -172,8 +186,12 @@ where 0.2.1 wrote an ItemRange to its own property VisibleRange. A ReportedRange
 from the same instant. Visible is the positions on screen, where a row that is only partly on
 screen counts, so a view model can now tell what the user sees. Constructed is the positions that
 the control wants rows for. Both stay inside the list. A view model with its own rows builds them
-for Constructed. It gets the reports from a StreamSink of ReportedRange that it passes to
-CreateVirtualItemsSource, which the notes of MorseCode.Controls.ViewModels describe.
+for Constructed. The Ahead of a ReportedRange is the number of positions past the end of the list
+that the control also wants rows for, and a view model with its own rows can also build rows for
+those of them that its count covers, as the source of a collection does, so that a row added at the
+end arrives together with the new count. Such a view model gets the reports from a StreamSink of
+ReportedRange that it passes to CreateVirtualItemsSource, which the notes of
+MorseCode.Controls.ViewModels describe.
 
 A row that is added at an end of the list that is on screen no longer shows as a placeholder first.
 A source made from a collection slices past the end of the list by the positions that the control
@@ -253,19 +271,6 @@ numbers. The package has a readme, and its metadata gives the URL of the reposit
 Changed: the release notes in the package are the notes of this version only, and they end with a
 link to the file that has the notes of each earlier version. Before, the package carried the notes
 of every version.
-
-0.2.2
-
-Changed: a large change of TotalCount now raises one reset of the list, where it raised an
-add or remove event that held one item for each position. A change of 0 to 500,000 positions
-took about 9 ms and allocated about 8 MB before. A change of 512 positions or fewer raises the
-same events as before. VirtualizingItemsControl also no longer forces a layout pass each time
-it reports VisibleRange. The reported ranges do not change.
-
-The documentation of VirtualRows now says that Items must not change after it is handed over.
-The documentation page says that the control uses the style of ListBox, and what happens to a
-scroll request that is beyond TotalCount when the count grows later. No type or member changed,
-and the package has no new dependency.
 
 0.2.1
 
