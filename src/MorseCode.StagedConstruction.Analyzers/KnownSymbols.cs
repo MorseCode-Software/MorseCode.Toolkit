@@ -19,7 +19,9 @@ internal sealed class KnownSymbols
     // InstantHandle attribute says the same thing, but SodaFlow does not compile the attribute into
     // its assemblies, thus the analyzer cannot read it there. An asynchronous member such as MatchAsync
     // is not on the list, because its function can continue after the member returns. A call through
-    // IMaybe or through the interface of an Either runs the code of Maybe or of that Either.
+    // IMaybe or through the interface of an Either is on the list too. Other code can implement these
+    // interfaces. The analyzer does not read that code, and it accepts the InstantHandle that the source
+    // of the interface puts on each function parameter.
     private static readonly ImmutableArray<(string Type, string Member)> InstantMembers =
         ImmutableArray.Create(
             ("SodaFlow.Transaction", "Run"),
