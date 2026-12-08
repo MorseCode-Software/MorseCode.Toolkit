@@ -818,6 +818,15 @@ public class VirtualizingItemsControl : ItemsControl
 
             this.ScrollTo(position: position);
 
+            // A scroll cannot show a row that the panel put before its start. A new measure puts the rows
+            // in their places again, and its layout brings the next try.
+            if (this.IsBeforeThePanel(position: position))
+            {
+                this.ItemsPanelRoot?.InvalidateMeasure();
+
+                return false;
+            }
+
             return true;
         }
 
@@ -833,6 +842,24 @@ public class VirtualizingItemsControl : ItemsControl
         // A panel that makes no container for the position cannot show it. Without this result, the
         // control scrolls for the position again at each layout.
         return this.ContainerFromIndex(index: position) is null;
+    }
+
+    // True when the panel put the container of the position before the start of the panel. The
+    // VirtualizingStackPanel of Avalonia can put the end of the list in its place from the last position
+    // back. When the rows are higher than its estimate, the first container then starts before the panel.
+    // The panel also puts each position before that container there. The scroll stops at the start of the
+    // scroll area, thus the position stays off the screen. Only a measure at that start puts the rows in
+    // their places again from the first position.
+    private bool IsBeforeThePanel(int position)
+    {
+        if (this.ItemsPanelRoot is not VirtualizingStackPanel panel
+            || this.ContainerFromIndex(index: position) is not { } container
+            || LayoutInformation.GetPreviousArrangeBounds(control: container) is not { } slot)
+        {
+            return false;
+        }
+
+        return panel.Orientation == Orientation.Horizontal ? slot.Left < 0 : slot.Top < 0;
     }
 
     // True when a scroll for the position can help now: its row is there, or its placeholder is not on
