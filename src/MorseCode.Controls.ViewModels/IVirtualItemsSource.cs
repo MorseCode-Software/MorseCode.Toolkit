@@ -113,6 +113,13 @@ public interface IVirtualItemsSource
     ///         and does not report the value, because its row did not show. The value stays until the
     ///         view model clears or replaces it.
     ///     </para>
+    ///     <para>
+    ///         A source that <c>CreateVirtualItemsSourceByKey</c> makes moves a request that waits
+    ///         to the new position of its key, and keeps the number. That is a different value.
+    ///         Thus, the control scrolls to the position of the value that it has. After a report
+    ///         with a position that the key left, the request has a new number. That is a
+    ///         different value too, and the control scrolls and reports again.
+    ///     </para>
     /// </remarks>
     IOneWayBindableValue<Maybe<ScrollRequest>> ScrollRequest { get; }
 
@@ -120,10 +127,20 @@ public interface IVirtualItemsSource
     ///     Gets the action that the control runs with a request that it handled.
     /// </summary>
     /// <remarks>
-    ///     The control runs the action one time for each request whose row it shows, when that row
-    ///     is on the screen. The view model clears the request only if the request is still that one.
-    ///     The view model can clear or change the request while the action runs. Thus, the control
-    ///     records that it handled the request before it runs the action.
+    ///     <para>
+    ///         The control runs the action one time for each request whose row it shows, when
+    ///         that row is on the screen. The view model clears the request only if the request is
+    ///         still that one. The view model can clear or change the request while the action
+    ///         runs. Thus, the control records that it handled the request before it runs the
+    ///         action.
+    ///     </para>
+    ///     <para>
+    ///         The request of a source that <c>CreateVirtualItemsSourceByKey</c> makes can move
+    ///         before the report arrives. The report then has the number of the request and a
+    ///         position that the key left. Such a report does not clear the request. The request
+    ///         gets a new number, and the control handles it as a new request. Thus, a request
+    ///         never has a number that the control reported.
+    ///     </para>
     /// </remarks>
     IBindableAction<ScrollRequest> ScrollHandled { get; }
 }

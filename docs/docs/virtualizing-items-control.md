@@ -320,8 +320,8 @@ request.
 
 A view model usually knows the key of the item it wants to show, not its position, and positions
 move when the collection changes. `CreateVirtualItemsSourceByKey` takes a `Stream<TKey>` instead of
-a `Stream<int>`, and looks the position up in the collection inside the transaction of the request,
-after that transaction's edits. A view model can therefore add an item and scroll to it in one step:
+a `Stream<int>`, and looks the key up in the collection inside the transaction of the request, after
+that transaction's edits. A view model can therefore add an item and scroll to it in one step:
 
 ```csharp
 StreamSink<OrderId> scrollTo = Stream.CreateSink<OrderId>();
@@ -333,10 +333,24 @@ IVirtualItemsSource source = output.CreateVirtualItemsSourceByKey(
     scrollRequests: scrollTo);
 ```
 
-A key that the collection doesn't have once those edits are applied makes no request. Everything
-else is the same as with positions: the request waits for the control, the control reports it, and
-`clears` withdraw it. The method has its own name rather than being an overload, because a
-collection keyed by `int` would make the two overloads indistinguishable.
+The source keeps the key of the request, not a position. While the request waits for the control,
+its position follows the key: an edit that moves the item changes the `ScrollRequest` to the new
+position and keeps its number, so the control scrolls to where the item is by the time it can
+scroll. While the collection doesn't have the key, the request is `None`, and it comes back if the
+key does.
+
+The report of the control clears the request only if it names the request's number and the position
+the key has when the report arrives. A report that names the position from before an edit means the
+control scrolled to where the item was, so the source keeps the request and gives it the next
+number. That is a new value, so the control scrolls to where the item is and reports again. The
+same goes for a report that arrives while the collection doesn't have the key: the request stays
+`None`, and it comes back with a new number if the key does.
+
+A key that the collection doesn't have once the edits of the request's transaction are applied
+makes no request, even if the collection gets the key later. Everything else is the same as with
+positions: the request waits for the control, the control reports it, and `clears` withdraw it. The
+method has its own name rather than being an overload, because a collection keyed by `int` would
+make the two overloads indistinguishable.
 
 - A request for a position beyond the `TotalCount` of `Rows` waits until the count grows, and it
   stays until then.
@@ -351,7 +365,8 @@ collection keyed by `int` would make the two overloads indistinguishable.
 - A request that the view model makes while a report is on its way is kept. The report names the
   request it handled, position and number, and the view model clears the request only if it is
   still that one. A new request for the same position has a new number, so the report does not
-  clear it.
+  clear it. A source that scrolls by key treats a request that moved the same way: a report that
+  names the old position does not clear it, and the request gets a new number.
 - The control reports each request once, and does not scroll for it after that. A change of the
   `TotalCount` of `Rows` before the view model has cleared the request does not scroll again.
 - The tests of the control use these methods with a real SodaFlow graph, including a request made
@@ -552,7 +567,11 @@ Scrolling:
 
 - Scroll to the position of each `ScrollRequest` value until its row is in view, then run
   `ScrollHandled` once with that value. Each request has a number of its own, so two requests for
-  the same position are different values.
+  the same position are different values. A source that scrolls by key can move a waiting request
+  to a new position and keep its number. That is a new value too, so scroll to the position of the
+  value you have each time you scroll, and report that value. If your report names a position the
+  key has left, that source keeps the request and gives it a new number. Treat it as any new value:
+  scroll for it and report it.
 - Do not report a request while its position shows a placeholder. The rows that arrive can have
   another size and move the position off the screen, so scroll again after the row is there and
   laid out, and report then. While you wait for the row, scroll again only if the position has
