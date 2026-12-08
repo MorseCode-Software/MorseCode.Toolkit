@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        A program, and not a test project. It runs the analyzers and the code fixes of
+        MorseCode.Analyzers on Roslyn 4.4, the oldest Roslyn that the package supports. The analyzer
+        tests run on a later Roslyn, and one process loads one Roslyn, thus the floor has a program of
+        its own. dotnet test does not run it. The Verify-Roslyn-Floor target of build.cake does.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <AssemblyName>MorseCode.Analyzers.RoslynFloor</AssemblyName>
+        <RootNamespace>MorseCode.Analyzers.RoslynFloor</RootNamespace>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <!--
+        The Roslyn that MorseCode.Analyzers.csproj and MorseCode.Analyzers.CodeFixes.csproj compile
+        against, and not a later one. A change of the floor there is a change here. The program reads
+        the versions that those two assemblies reference, and fails when a different Roslyn runs.
+    -->
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.4.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="Program.cs"/>
+        <Compile Include="Sample.cs"/>
+    </ItemGroup>
+
+    <!--
+        The two assemblies that the package ships, which the program runs. src/Directory.Build.props
+        also gives this project MorseCode.Analyzers as an analyzer, as it does for each project. Thus,
+        the build holds the program to the rules too.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Analyzers\MorseCode.Analyzers.csproj"/>
+        <ProjectReference Include="..\MorseCode.Analyzers.CodeFixes\MorseCode.Analyzers.CodeFixes.csproj"/>
+    </ItemGroup>
+
+</Project>
