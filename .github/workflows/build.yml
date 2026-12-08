@@ -87,10 +87,11 @@ jobs:
       - name: Restore tools
         run: dotnet tool restore
 
-      # A tag build stops here when its tag names no package, which would release nothing, and when
-      # its package compiles against a package of this repository that changed after its last tag,
-      # because that release would depend on a version without the change. It runs here and not in
-      # the publish job, which has no history to read tags from. A failure skips the publish job.
+      # A tag build stops here when its tag names no package, which would release nothing, when its
+      # tag has a version that MinVer does not read, which would release a different version, and
+      # when its package compiles against a package of this repository that changed after its last
+      # tag, because that release would depend on a version without the change. It runs here and not
+      # in the publish job, which has no history to read tags from. A failure skips the publish job.
       # See Verify-Release-Order in build.cake.
       - name: Verify release order
         if: startsWith(github.ref, 'refs/tags/')
@@ -255,8 +256,8 @@ jobs:
 
       # A package must not reach nuget.org before a package of this repository that it depends on.
       # This step fails, and pushes nothing, when such a dependency is not on nuget.org yet. When it
-      # is, run the failed jobs again. See Verify-Published-Dependencies in build.cake, and
-      # RELEASING.md.
+      # is, run the failed jobs again. The step also fails when the package does not have the version
+      # that the tag names. See Verify-Published-Dependencies in build.cake, and RELEASING.md.
       - name: Verify dependencies are published
         run: dotnet cake --target=Verify-Published-Dependencies --exclusive --configuration=${{ env.CONFIGURATION }}
 
