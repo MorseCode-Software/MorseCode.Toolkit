@@ -1787,6 +1787,69 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(field[0].GetMessage()).Contains(expected: "is stored in Helpers.Kept");
     }
 
+    // A conditional in a declaration gives one of its branches to the variable. Thus, the declaration
+    // stores a handle that is a branch, and MC1007 examines that store. In the first two samples, each
+    // branch is the handle, and the variable keeps it. In the third, one branch is a different handle.
+    // In the fourth, the conditional is an argument, and the analyzer does not follow the handle there.
+    [Test]
+    public async Task AConditionalThatADeclarationStoresIsExaminedAsThatStore()
+    {
+        const string select = "construct.Select(selector: static values => values)";
+
+        IReadOnlyList<Diagnostic> each =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next = Use.Flag ? construct : {select};
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> nested =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next =
+                                     Use.Flag ? construct : output.Length > 1 ? {select} : (construct);
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> different =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructor<Values> next =
+                                     Use.Flag ? construct : Constructor.From(values: new Values());
+
+                                 return next.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> argument =
+            await AnalyzeBody(statements: "return Helpers.Finish(handle: Use.Flag ? construct : construct);")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(each).IsEmpty();
+        await Assert.That(nested).IsEmpty();
+
+        await Assert.That(Ids(found: different))
+            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(different[0].GetMessage())
+            .IsEqualTo(expected: "The handle construct is stored in next, and the analyzer cannot follow it there");
+
+        await Assert.That(Reports(found: argument))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct is used in an expression, and the analyzer cannot "
+                    + "follow it there",
+                    "MC1007 on construct: The handle construct is used in an expression, and the analyzer cannot "
+                    + "follow it there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // MC1007. A tuple that holds the handle is not a return, thus the message names the tuple. The first
     // sample makes the tuple for a deconstruction, and the second keeps the tuple in a variable. A
     // lambda that returns the handle keeps the message of a return.
