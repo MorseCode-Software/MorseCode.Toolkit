@@ -20,9 +20,12 @@ the way they're pushed.
 
 A package carries the release notes of its own version only. The pack takes the top section of the
 `PackageReleaseNotes.md` beside the project, from the first line to the next line that holds a
-version and nothing else, and adds a link to the file for the earlier versions. The build doesn't
-compare the heading of that section with the tag, so check before you tag that the top section is
-the one for the version you release.
+version and nothing else, and adds a link to the file for the earlier versions.
+
+So write the section for a version before you tag it. The first line of the file must be the
+version in the tag, such as `0.3.0`, and the release-order check fails before the build when it
+isn't. A prerelease takes the section of its release: the tag `morsecode-mvvm-0.3.0-rc.1` needs the
+first line `0.3.0`.
 
 nuget.org refuses a package whose release notes are longer than 35,000 characters. The pack fails
 when the top section and the link are over that, counted with two characters for each line end.
@@ -46,8 +49,9 @@ Every package needs that file. The pack also fails for a project that packs and 
    A change to a Markdown file in a package's folder, such as its README or its release notes,
    doesn't count, because it doesn't change what the other packages compile against.
 
-   The check also fails for a tag that names no package, and for a tag whose version doesn't have
-   the form above. The message says what it expected.
+   The check also fails for a tag that names no package, for a tag whose version doesn't have the
+   form above, and when the first line of the package's `PackageReleaseNotes.md` isn't the version
+   in the tag. The message says what it expected.
 
    It fails too when the commit isn't in the history of `origin/main`. It reads `origin/main` as
    your clone has it, so fetch first.
