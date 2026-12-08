@@ -424,8 +424,8 @@ public sealed class VirtualItemsSourceExtensionsTests
             .IsEquivalentTo(expected: [10, 11, 12, 13, 14, 15, 16], ordering: CollectionOrdering.Matching);
     }
 
-    // The position of a key comes from the collection at the instant of the request. The keys here are not
-    // the positions, thus the test can tell the two apart.
+    // The position of a key comes from the collection. The keys here are not the positions, thus the test
+    // can tell the two apart.
     [Test]
     public async Task ARequestByKeyBecomesARequestForThePositionOfTheKey()
     {
@@ -527,6 +527,205 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 2);
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 1, number: 0));
+    }
+
+    // A request waits until the control reports it, and edits of the collection can come first. The
+    // request keeps its key. Thus, its position follows the key with the same number, and the removal of
+    // the key leaves no request.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ARequestByKeyThatWaitsFollowsItsKey(bool withOnEvicted)
+    {
+        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requests = Stream.CreateSink<int>();
+
+        ReactiveCollection<int, int, int> collection =
+            Collection(keys: Enumerable.Range(start: 0, count: 100), edits: edits);
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    withOnEvicted
+                        ? output.CreateVirtualItemsSourceByKey(
+                            collection: collection,
+                            project: static key => new VirtualRow(Position: key),
+                            onEvicted: static _ => { },
+                            scrollRequests: requests)
+                        : output.CreateVirtualItemsSourceByKey(
+                            collection: collection,
+                            project: static key => new VirtualRow(Position: key),
+                            scrollRequests: requests));
+
+        using ViewModelBase owner = viewModel;
+
+        requests.Send(value: 50);
+        Maybe<ScrollRequest> atTheRequest = source.ScrollRequest.Value;
+
+        foreach (int key in Enumerable.Range(start: 0, count: 10))
+        {
+            edits.Send(value: CollectionEdit<int, int, int>.Remove(key));
+        }
+
+        Maybe<ScrollRequest> afterTheRemovalsBeforeTheKey = source.ScrollRequest.Value;
+
+        edits.Send(value: CollectionEdit<int, int, int>.Remove(50));
+
+        await Assert.That(atTheRequest).IsEqualTo(expected: Asked(position: 50, number: 0));
+        await Assert.That(afterTheRemovalsBeforeTheKey).IsEqualTo(expected: Asked(position: 40, number: 0));
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+    }
+
+    // The request keeps its key while the collection does not have it. The key comes back at the end of the
+    // collection, and the request comes back with it.
+    [Test]
+    public async Task ARequestByKeyIsNoneOnlyWhileTheCollectionDoesNotHaveItsKey()
+    {
+        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requests = Stream.CreateSink<int>();
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSourceByKey(
+                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        project: static key => new VirtualRow(Position: key),
+                        scrollRequests: requests));
+
+        using ViewModelBase owner = viewModel;
+
+        requests.Send(value: 20);
+        edits.Send(value: CollectionEdit<int, int, int>.Remove(20));
+        Maybe<ScrollRequest> withoutTheKey = source.ScrollRequest.Value;
+
+        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 20, state: 0)));
+
+        await Assert.That(withoutTheKey).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 3, number: 0));
+    }
+
+    // The request reads the keys of the collection, and most edits do not change it. The source sends a
+    // value of the request only when the request changes. Each value posts a refresh to the binding thread.
+    [Test]
+    public async Task AnEditOfTheCollectionThatDoesNotChangeARequestByKeySendsNoValue()
+    {
+        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requests = Stream.CreateSink<int>();
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSourceByKey(
+                        collection: Collection(keys: [10, 20, 30, 40, 50], edits: edits),
+                        project: static key => new VirtualRow(Position: key),
+                        scrollRequests: requests));
+
+        using ViewModelBase owner = viewModel;
+
+        List<Maybe<ScrollRequest>> values = [];
+        using IListener listener = source.ScrollRequest.Cell.Updates().Listen(handler: values.Add);
+
+        // No request waits.
+        edits.Send(value: CollectionEdit<int, int, int>.Remove(50));
+        int withNoRequest = values.Count;
+
+        // The key of the request is before the key that leaves, and then after it.
+        requests.Send(value: 30);
+        edits.Send(value: CollectionEdit<int, int, int>.Remove(40));
+        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+
+        await Assert.That(withNoRequest).IsEqualTo(expected: 0);
+
+        await Assert.That(values)
+            .IsEquivalentTo(
+                expected: [Asked(position: 2, number: 0), Asked(position: 1, number: 0)],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The control reports the value that it handled, and an edit can move the key before the report
+    // arrives. The report has the number of the request and a position from before the edit. The number
+    // is the request, thus the report clears it.
+    [Test]
+    public async Task AReportWithTheNumberOfARequestByKeyClearsItAfterTheKeyMoved()
+    {
+        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requests = Stream.CreateSink<int>();
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSourceByKey(
+                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        project: static key => new VirtualRow(Position: key),
+                        scrollRequests: requests));
+
+        using ViewModelBase owner = viewModel;
+
+        requests.Send(value: 30);
+        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+        Maybe<ScrollRequest> afterTheEdit = source.ScrollRequest.Value;
+
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+
+        await Assert.That(afterTheEdit).IsEqualTo(expected: Asked(position: 1, number: 0));
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+    }
+
+    // A report that is on its way cannot clear a newer request, also when an edit gives the newer request
+    // the position of the report.
+    [Test]
+    public async Task AReportOfAnOlderRequestByKeyLeavesTheNewerRequest()
+    {
+        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requests = Stream.CreateSink<int>();
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSourceByKey(
+                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        project: static key => new VirtualRow(Position: key),
+                        scrollRequests: requests));
+
+        using ViewModelBase owner = viewModel;
+
+        requests.Send(value: 30);
+        requests.Send(value: 40);
+        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 1));
+    }
+
+    // Only a key that the collection has makes a request. The source drops a key that the collection does
+    // not have. Thus, the key makes no request when the collection gets it after the request. It takes no
+    // number, and it does not replace the request that is there.
+    [Test]
+    public async Task ARequestByAKeyThatTheCollectionDoesNotHaveIsDropped()
+    {
+        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requests = Stream.CreateSink<int>();
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSourceByKey(
+                        collection: Collection(keys: [10, 20, 30], edits: edits),
+                        project: static key => new VirtualRow(Position: key),
+                        scrollRequests: requests));
+
+        using ViewModelBase owner = viewModel;
+
+        requests.Send(value: 25);
+        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 25, state: 0)));
+        Maybe<ScrollRequest> afterTheKeyArrived = source.ScrollRequest.Value;
+
+        requests.Send(value: 30);
+        requests.Send(value: 35);
+
+        await Assert.That(afterTheKeyArrived).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 0));
     }
 
     [Test]

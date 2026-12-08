@@ -101,6 +101,11 @@ public interface IVirtualItemsSource
     ///         the count gets it. A negative position can never apply. Thus, the control reports it
     ///         and does not scroll.
     ///     </para>
+    ///     <para>
+    ///         A source that <c>CreateVirtualItemsSourceByKey</c> makes moves a request that waits
+    ///         to the new position of its key, and keeps the number. That is a different value.
+    ///         Thus, the control scrolls to the position of the value that it has.
+    ///     </para>
     /// </remarks>
     IOneWayBindableValue<Maybe<ScrollRequest>> ScrollRequest { get; }
 
@@ -109,9 +114,11 @@ public interface IVirtualItemsSource
     /// </summary>
     /// <remarks>
     ///     The control runs the action one time for each request that it handles. The view model
-    ///     clears the request only if the request is still that one. The view model can clear or
-    ///     change the request while the action runs. Thus, the control records that it handled the
-    ///     request before it runs the action.
+    ///     clears the request only if the request is still that one. A source that
+    ///     <c>CreateVirtualItemsSourceByKey</c> makes compares only the numbers, because the
+    ///     position of its request can change. The view model can clear or change the request
+    ///     while the action runs. Thus, the control records that it handled the request before it
+    ///     runs the action.
     /// </remarks>
     IBindableAction<ScrollRequest> ScrollHandled { get; }
 }
