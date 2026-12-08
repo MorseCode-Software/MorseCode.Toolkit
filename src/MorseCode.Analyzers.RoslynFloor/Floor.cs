@@ -1,9 +1,10 @@
 using System;
+using System.Collections.Immutable;
 
 namespace MorseCode.Analyzers.RoslynFloor;
 
 /// <summary>
-///     The Roslyn that this program must run, and the code that it compiles.
+///     The Roslyn that this program must run, and the suites that it runs.
 /// </summary>
 /// <remarks>
 ///     Each program of the floor has a different copy of this class. This program
@@ -18,6 +19,6 @@ internal static class Floor
     /// </summary>
     public static readonly Version Roslyn = new(major: 4, minor: 4, build: 0, revision: 0);
 
-    /// <summary>The source that the program compiles.</summary>
-    public const string Text = Sample.Text;
+    /// <summary>The suites that the program runs.</summary>
+    public static readonly ImmutableArray<Suite> Suites = [Suite.OfMorseCodeAnalyzers(text: Sample.Text)];
 }

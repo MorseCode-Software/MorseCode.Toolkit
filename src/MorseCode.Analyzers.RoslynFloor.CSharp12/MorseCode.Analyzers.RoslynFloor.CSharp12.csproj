@@ -32,6 +32,7 @@
     <ItemGroup>
         <Compile Include="..\MorseCode.Analyzers.RoslynFloor\Program.cs" Link="Program.cs"/>
         <Compile Include="..\MorseCode.Analyzers.RoslynFloor\Sample.cs" Link="Sample.cs"/>
+        <Compile Include="..\MorseCode.Analyzers.RoslynFloor\Suite.cs" Link="Suite.cs"/>
         <Compile Include="Floor.cs"/>
         <Compile Include="SampleCSharp12.cs"/>
     </ItemGroup>

@@ -32,6 +32,7 @@
         <Compile Include="Floor.cs"/>
         <Compile Include="Program.cs"/>
         <Compile Include="Sample.cs"/>
+        <Compile Include="Suite.cs"/>
     </ItemGroup>
 
     <!--
