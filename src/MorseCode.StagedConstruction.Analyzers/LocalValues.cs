@@ -317,7 +317,7 @@ internal sealed class LocalValues
             case IFlowCaptureReferenceOperation capture:
                 if (search.Captures.Add(item: (graph, capture.Id)))
                 {
-                    foreach (IFlowCaptureOperation write in graph.Captures(id: capture.Id))
+                    foreach (IFlowCaptureOperation write in graph.Values(id: capture.Id))
                     {
                         this.Follow(graph: graph, value: write.Value, search: search);
                     }
@@ -472,6 +472,12 @@ internal sealed class LocalValues
 
         public IEnumerable<IFlowCaptureOperation> Captures(CaptureId id) =>
             this.captures.TryGetValue(key: id, value: out List<IFlowCaptureOperation>? found) ? found : [];
+
+        // The writes of a capture that can run. For an arm of a switch expression that throws, the graph
+        // keeps a write in a block that cannot run. That write has no value of the code.
+        public IEnumerable<IFlowCaptureOperation> Values(CaptureId id) =>
+            this.Captures(id: id)
+                .Where(predicate: capture => this.graph.Blocks[index: this.places[key: capture].Block].IsReachable);
 
         public ILocalReferenceOperation? Read(SyntaxNode syntax, ISymbol local) =>
             this.reads.TryGetValue(key: syntax, value: out List<ILocalReferenceOperation>? found)

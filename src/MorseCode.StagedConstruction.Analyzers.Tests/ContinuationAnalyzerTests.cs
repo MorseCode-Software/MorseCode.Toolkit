@@ -2509,6 +2509,90 @@ internal sealed class ContinuationAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // An arm of a switch expression that throws gives no value. The graph of the compiler keeps a write
+    // for that arm in a block that cannot run, and the analyzer does not read that write. Thus, the reports
+    // are the reports of a conditional with the same values. The samples are the handle and a different
+    // handle.
+    [Test]
+    public async Task AnArmOfASwitchExpressionThatThrowsGivesNoValue()
+    {
+        const string fail = "throw new System.InvalidOperationException()";
+
+        string[] values = ["construct", "Constructor.From(values: new Values())"];
+
+        foreach (string value in values)
+        {
+            IReadOnlyList<Diagnostic> conditional =
+                await AnalyzeBody(
+                        statements: $"""
+                                     Constructor<Values> next = output.Length == 0 ? {value} : {fail};
+
+                                     return next.Construct({Samples.Make});
+                                     """)
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            string[] writes =
+            [
+                $"Constructor<Values> next = output.Length switch {{ 0 => {value}, _ => {fail} }};",
+                $"Constructor<Values> next; next = output.Length switch {{ 0 => {value}, _ => {fail} }};"
+            ];
+
+            foreach (string write in writes)
+            {
+                IReadOnlyList<Diagnostic> found =
+                    await AnalyzeBody(statements: $"{write} return next.Construct({Samples.Make});")
+                        .ConfigureAwait(continueOnCapturedContext: false);
+
+                await Assert.That(Reports(found: found))
+                    .IsEquivalentTo(expected: Reports(found: conditional), ordering: CollectionOrdering.Matching)
+                    .Because(message: write);
+            }
+        }
+
+        IReadOnlyList<Diagnostic> kept =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  Constructor<Values> next = output.Length switch { 0 => construct, _ => {{fail}} };
+
+                                  return next.Construct({{Samples.Make}});
+                                  """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(kept).IsEmpty();
+    }
+
+    // The compiler knows that a branch of a conditional with a constant condition cannot run. The analyzer
+    // reads no value from that branch, as it reads no write of a variable after a constant condition.
+    [Test]
+    public async Task ABranchOfAConditionalThatCannotRunGivesNoValue()
+    {
+        const string other = "Constructor.From(values: new Values())";
+
+        string[] writes =
+        [
+            $"Constructor<Values> next = true ? construct : {other};",
+            $"Constructor<Values> next; next = false ? {other} : construct;"
+        ];
+
+        foreach (string write in writes)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: $"{write} return next.Construct({Samples.Make});")
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: write);
+        }
+
+        IReadOnlyList<Diagnostic> different =
+            await AnalyzeBody(
+                    statements:
+                    $"Constructor<Values> next = false ? construct : {other}; return next.Construct({Samples.Make});")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: different))
+            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+    }
+
     // MC1007. A tuple that holds the handle is not a return, thus the message names the tuple. The first
     // sample makes the tuple for a deconstruction, and the second keeps the tuple in a variable. A
     // lambda that returns the handle keeps the message of a return.
