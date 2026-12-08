@@ -9,6 +9,10 @@ The version in a tag is three numbers, such as `0.3.0`, and can end with a prere
 as `morsecode-mvvm-0.3` or `morsecode-mvvm-0.3.0.0` would leave the package at the version of an
 earlier tag, so the build refuses it before it builds anything.
 
+nuget.org accepts a prerelease part only when it starts with a letter or has a dot. So `0.3.0-rc1`
+and `0.3.0-rc.1` are fine, and `0.3.0-0` and `0.3.0-1` are not. The build refuses such a tag too,
+and the pack fails when a package, or the range of one of its dependencies, has such a version.
+
 A version on nuget.org can't be replaced or deleted. So the order of the tags matters, and so does
 the way they're pushed.
 
