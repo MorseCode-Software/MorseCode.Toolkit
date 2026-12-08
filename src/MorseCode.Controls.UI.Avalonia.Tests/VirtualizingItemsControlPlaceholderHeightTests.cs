@@ -255,6 +255,55 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                     .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
             });
 
+    // A request comes after the call of ScrollIntoView. Thus, the control scrolls for the request, and
+    // after it does not go back to the position of ScrollIntoView.
+    [Test]
+    public Task ARequestReplacesThePositionOfScrollIntoView() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 30, placeholderHeight: 20);
+
+                model.Hold();
+                shown.List.ScrollIntoView(index: 900);
+                shown.Settle();
+
+                model.Request(position: 100);
+                shown.Settle();
+                model.Release();
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: 100);
+                await Assert.That(TextAt(shown: shown, position: 900)).IsEqualTo(expected: "none");
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [100], ordering: CollectionOrdering.Matching);
+            });
+
+    // A control that leaves the tree, as a view in a closed tab does, drops the position of
+    // ScrollIntoView. After a return, the row that comes does not scroll the list.
+    [Test]
+    public Task AControlThatLeavesTheTreeDropsThePositionOfScrollIntoView() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 30, placeholderHeight: 20);
+
+                model.Hold();
+                shown.List.ScrollIntoView(index: 700);
+                shown.Settle();
+
+                shown.Remove();
+                shown.Return();
+
+                model.Release();
+                shown.Settle();
+
+                await Assert.That(TextAt(shown: shown, position: 700)).IsEqualTo(expected: "none");
+            });
+
     // ScrollIntoView of the control has no request to report. It also scrolls again when the row comes.
     [Test]
     [Arguments(40)]
