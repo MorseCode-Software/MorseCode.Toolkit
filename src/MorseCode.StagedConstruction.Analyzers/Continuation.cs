@@ -111,6 +111,39 @@ internal sealed class Continuation
     }
 
     /// <summary>
+    ///     Makes a continuation from a local function or a method that a method
+    ///     group names, if its last parameter is a handle.
+    /// </summary>
+    /// <param name="function">The local function, or the body of the method.</param>
+    /// <param name="symbol">The local function or the method, as the code declares it.</param>
+    /// <param name="symbols">The types of the library.</param>
+    /// <param name="graph">
+    ///     Gives the control flow graph of the method body or the initializer that
+    ///     holds the local function. For a method, gives the graph of its body.
+    /// </param>
+    /// <param name="cancellationToken">Stops the analysis when the compiler cancels it.</param>
+    /// <returns>
+    ///     The continuation, or null if the last parameter is not a handle. An
+    ///     extension method has the handle as its third parameter, thus the test is
+    ///     on the last one.
+    /// </returns>
+    public static Continuation? From(
+        IOperation function,
+        IMethodSymbol symbol,
+        KnownSymbols symbols,
+        Func<ControlFlowGraph> graph,
+        CancellationToken cancellationToken) =>
+        symbol.Parameters.LastOrDefault() is { } handle && symbols.IsHandle(type: handle.Type)
+            ? new Continuation(
+                function: function,
+                symbol: symbol,
+                handle: handle,
+                symbols: symbols,
+                graph: graph,
+                cancellationToken: cancellationToken)
+            : null;
+
+    /// <summary>
     ///     Gives true if <paramref name="operation" /> is the handle of this
     ///     continuation: the parameter, a read of a local variable whose values
     ///     are all the handle, or a <c>Select</c> of one of these.

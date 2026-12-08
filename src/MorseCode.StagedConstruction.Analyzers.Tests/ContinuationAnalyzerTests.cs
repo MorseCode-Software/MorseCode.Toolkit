@@ -1,8 +1,13 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using MorseCode.Analyzers.Tests;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -307,6 +312,303 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(found).IsEmpty();
+    }
+
+    // A continuation can be a local function or a method that a method group names. Each sample is the body
+    // of one continuation, with the parameters output and construct. The test puts the body in a lambda, in
+    // a local function, in a static method, and in a method of an instance. The analyzer gives the same
+    // reports, with the same text, for each. The samples are one or more for each rule. The last three
+    // follow the handle and the result through local variables. That needs the graph of the function.
+    [Test]
+    [Arguments("MC1001", "return Done.Of(value: construct.Construct(MAKE).Value);")]
+    [Arguments("MC1002", "_ = construct.Construct(MAKE); return Done.Of(value: new Thing(values: new Values()));")]
+    [Arguments("MC1003", "return Use.Flag ? construct.Construct(MAKE) : null!;")]
+    [Arguments("MC1004", "return Transaction.Run(f: () => Use.Flag ? construct.Construct(MAKE) : FOREIGN);")]
+    [Arguments("MC1005", "return construct.Construct(constructor: static _ => new Thing(values: new Values()));")]
+    [Arguments("MC1005", "return construct.Select(selector: static _ => new Values()).Construct(MAKE);")]
+    [Arguments("MC1006 MC1004", "return FOREIGN;")]
+    [Arguments("MC1006 MC1003", "return Inner(); static Constructed<Thing> Inner() => null!;")]
+    [Arguments("MC1007", "return Helpers.Finish(handle: construct);")]
+    [Arguments("MC1007", "return Helpers.Later(f: () => construct.Construct(MAKE));")]
+    [Arguments("MC1007", "return Helpers.MakeLater(make: construct.Construct<Thing>);")]
+    [Arguments(
+        "MC1007 MC1004",
+        "Constructor<Values> next = construct; if (Use.Flag) { next = Constructor.From(values: new Values()); } "
+        + "return next.Construct(MAKE);")]
+    [Arguments(
+        "MC1004",
+        "Constructed<Thing> made = construct.Construct(MAKE); if (Use.Flag) { made = FOREIGN; } return made;")]
+    [Arguments(
+        "",
+        "Constructor<Values> next = construct.Select(selector: static values => values); "
+        + "Constructed<Thing> made = next.Construct(MAKE); return made;")]
+    public async Task AContinuationThatAMethodGroupNamesGetsEachRuleAsALambdaDoes(string expected, string body)
+    {
+        const string parameters = "(string output, Constructor<Values> construct)";
+
+        string statements =
+            body.Replace(oldValue: "MAKE", newValue: Samples.Make)
+                .Replace(oldValue: "FOREIGN", newValue: Samples.Foreign);
+
+        string block = $"{{ {statements} }}";
+
+        IReadOnlyList<Diagnostic> lambda =
+            await Analyze(source: Samples.OfBase(continuation: $"(output, construct) => {block}"))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        string[] named =
+        [
+            $$"""
+              public static class Use
+              {
+                  public static bool Flag;
+
+                  public static Thing Go()
+                  {
+                      return Base.Create<Thing>(continuation: Build);
+
+                      Constructed<Thing> Build{{parameters}} {{block}}
+                  }
+              }
+              """,
+            $$"""
+              public static class Use
+              {
+                  public static bool Flag;
+
+                  public static Thing Go() => Base.Create<Thing>(continuation: Build);
+
+                  private static Constructed<Thing> Build{{parameters}} {{block}}
+              }
+              """,
+            $$"""
+              public static class Use
+              {
+                  public static bool Flag;
+              }
+
+              public sealed class Maker
+              {
+                  public Thing Go() => Base.Create<Thing>(continuation: this.Build);
+
+                  private Constructed<Thing> Build{{parameters}} {{block}}
+              }
+              """
+        ];
+
+        await Assert.That(Ids(found: lambda))
+            .IsEquivalentTo(
+                expected: expected.Split(separator: ' ', options: StringSplitOptions.RemoveEmptyEntries),
+                ordering: CollectionOrdering.Matching);
+
+        foreach (string code in named)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await Analyze(source: Samples.With(code: code)).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Reports(found: found))
+                .IsEquivalentTo(expected: Reports(found: lambda), ordering: CollectionOrdering.Matching)
+                .Because(message: code);
+        }
+    }
+
+    // The method group can name a method of a different type, or a method with a type parameter. It can
+    // also name the two parts of a partial method, or an extension method. The delegate can be a new that
+    // names its type. A local function can be static and have an expression for its body. Each sample
+    // returns null or the result of Constructor.From, and does not use its handle.
+    [Test]
+    [Arguments("Base.Create<Thing>(continuation: Named.Build)")]
+    [Arguments("Base.Create(continuation: new StageContinuation<string, Constructor<Values>, Thing>(Named.Build))")]
+    [Arguments("Base.Create<Thing>(continuation: Named.Generic<Thing>)")]
+    [Arguments("Base.Create<Thing>(continuation: Named.InTwoParts)")]
+    [Arguments("Base.Create<Thing>(continuation: new Values().Extended)")]
+    public async Task AMethodGroupCanNameEachKindOfMethodWithABody(string use)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await Analyze(
+                    source: Samples.With(
+                        code: $$"""
+                                public static partial class Named
+                                {
+                                    public static Constructed<Thing> Build(string output, Constructor<Values> next) =>
+                                        null!;
+
+                                    public static Constructed<T> Generic<T>(string output, Constructor<Values> next) =>
+                                        null!;
+
+                                    public static partial Constructed<Thing> InTwoParts(
+                                        string output,
+                                        Constructor<Values> next);
+
+                                    public static partial Constructed<Thing> InTwoParts(
+                                        string output,
+                                        Constructor<Values> next) =>
+                                        null!;
+
+                                    public static Constructed<Thing> Extended(
+                                        this Values values,
+                                        string output,
+                                        Constructor<Values> next) =>
+                                        null!;
+                                }
+
+                                public static class Use
+                                {
+                                    public static Thing Go() => {{use}};
+                                }
+                                """))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> local =
+            await Analyze(
+                    source: Samples.With(
+                        code: $$"""
+                                public static class Use
+                                {
+                                    public static Thing Go()
+                                    {
+                                        return Base.Create<Thing>(continuation: Build);
+
+                                        static Constructed<Thing> Build(string output, Constructor<Values> next) =>
+                                            {{Samples.Foreign}};
+                                    }
+                                }
+                                """))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: found))
+            .IsEquivalentTo(expected: ["next", "null"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: local))
+            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The analyzer examines a method for each delegate that names it. Two delegates give the same reports
+    // two times, and the compiler writes a report that it has two times only one time.
+    [Test]
+    public async Task AMethodThatTwoDelegatesNameGetsTheSameReportsForEach()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await Analyze(
+                    source: Samples.With(
+                        code: """
+                              public static class Use
+                              {
+                                  public static Thing First() => Base.Create<Thing>(continuation: Build);
+
+                                  public static Thing Second() => Base.Create<Thing>(continuation: Build);
+
+                                  private static Constructed<Thing> Build(string output, Constructor<Values> next) =>
+                                      null!;
+                              }
+                              """))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found).Distinct().Count()).IsEqualTo(expected: 2);
+
+        await Assert.That(Ids(found: found).Distinct())
+            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+    }
+
+    // A method can be in a different file from the delegate that names it. The analyzer reads the method
+    // there, with the model of that file. The method follows its handle through a variable, thus the
+    // analyzer also makes the graph of the method. The handle is the handle in the variable, thus the
+    // analyzer reports only the null result.
+    [Test]
+    public async Task AMethodInADifferentFileIsExamined()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeFiles(
+                    files:
+                    [
+                        Samples.With(
+                            code: """
+                                  public static class Use
+                                  {
+                                      public static bool Flag;
+
+                                      public static Thing Go() => Base.Create<Thing>(continuation: Named.Build);
+                                  }
+                                  """),
+                        $$"""
+                          using MorseCode.StagedConstruction;
+
+                          public static class Named
+                          {
+                              public static Constructed<Thing> Build(string output, Constructor<Values> construct)
+                              {
+                                  Constructor<Values> next = construct;
+
+                                  return Use.Flag ? next.Construct({{Samples.Make}}) : null!;
+                              }
+                          }
+                          """
+                    ],
+                    project: null)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1003"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: found))
+            .IsEquivalentTo(expected: ["null"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The analyzer reads a method only where the compilation has its body. A method of a compiled library
+    // has none, and an abstract method has none. A method of a different project has its body in the
+    // compilation of that project. Each sample names such a method, which returns null, and no rule reports
+    // it.
+    [Test]
+    public async Task AMethodWithNoBodyInTheCompilationIsNotExamined()
+    {
+        const string library =
+            """
+            using MorseCode.StagedConstruction;
+
+            public static class Library
+            {
+                public static Constructed<TResult> Build<TValues, TResult>(
+                    string output,
+                    Constructor<TValues> construct) =>
+                    null!;
+            }
+            """;
+
+        string use =
+            Samples.With(
+                code: """
+                      public static class Use
+                      {
+                          public static Thing Go() => Base.Create<Thing>(continuation: Library.Build<Values, Thing>);
+                      }
+                      """);
+
+        IReadOnlyList<Diagnostic> project =
+            await AnalyzeFiles(files: [use], project: library).ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> compiled =
+            await AnalyzerHarness.Analyze(analyzer: new ContinuationAnalyzer(), source: use, library: library)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> @abstract =
+            await Analyze(
+                    source: Samples.With(
+                        code: """
+                              public abstract class Maker
+                              {
+                                  public Thing Go() => Base.Create<Thing>(continuation: this.Build);
+
+                                  protected abstract Constructed<Thing> Build(string output, Constructor<Values> next);
+                              }
+                              """))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(project).IsEmpty();
+        await Assert.That(compiled).IsEmpty();
+        await Assert.That(@abstract).IsEmpty();
     }
 
     // A stage can give a value that is not a handle to its continuation. That continuation has no
@@ -2029,6 +2331,54 @@ internal sealed class ContinuationAnalyzerTests
     private static Task<IReadOnlyList<Diagnostic>> Analyze(string source) =>
         AnalyzerHarness.Analyze(analyzer: new ContinuationAnalyzer(), source: source);
 
+    // Compiles the files into one compilation, and gives what the analyzer reports. The harness compiles
+    // one file. With a project, the compilation references the compilation of that source, and not a
+    // compiled assembly. Each compilation must have no error.
+    private static async Task<IReadOnlyList<Diagnostic>> AnalyzeFiles(IEnumerable<string> files, string? project)
+    {
+        MetadataReference[] platform =
+        [
+            .. (AppContext.GetData(name: "TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
+            .Split(separator: Path.PathSeparator, options: StringSplitOptions.RemoveEmptyEntries)
+            .Select(selector: static path => MetadataReference.CreateFromFile(path: path))
+        ];
+
+        CSharpCompilation? referenced = project is null ? null : Compile(name: "Project", files: [project]);
+
+        CSharpCompilation compilation =
+            Compile(name: "Sample", files: files, referenced: referenced?.ToMetadataReference());
+
+        ImmutableArray<Diagnostic> found =
+            await compilation.WithAnalyzers(analyzers: [new ContinuationAnalyzer()])
+                .GetAnalyzerDiagnosticsAsync()
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        return [.. found.OrderBy(keySelector: static diagnostic => diagnostic.Location.SourceSpan.Start)];
+
+        CSharpCompilation Compile(string name, IEnumerable<string> files, MetadataReference? referenced = null)
+        {
+            CSharpCompilation compiled =
+                CSharpCompilation.Create(
+                    assemblyName: name,
+                    syntaxTrees: files.Select(
+                        selector: static text => CSharpSyntaxTree.ParseText(
+                            text: text,
+                            options: new CSharpParseOptions(languageVersion: LanguageVersion.Preview))),
+                    references: referenced is null ? platform : platform.Append(element: referenced),
+                    options: new CSharpCompilationOptions(
+                        outputKind: OutputKind.DynamicallyLinkedLibrary,
+                        nullableContextOptions: NullableContextOptions.Enable));
+
+            Diagnostic? error =
+                compiled.GetDiagnostics()
+                    .FirstOrDefault(predicate: static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+            return error is null
+                ? compiled
+                : throw new InvalidOperationException(message: $"{name} does not compile: {error}");
+        }
+    }
+
     // A continuation of a base whose body is the statements.
     private static Task<IReadOnlyList<Diagnostic>> AnalyzeBody(string statements) =>
         Analyze(source: Samples.OfBase(continuation: $"(output, construct) =>\n{{\n{statements}\n}}"));
@@ -2036,6 +2386,16 @@ internal sealed class ContinuationAnalyzerTests
     private static List<string> Ids(IEnumerable<Diagnostic> found) =>
     [
         .. found.Select(selector: static diagnostic => diagnostic.Id)
+    ];
+
+    // The rule, the covered text, and the message of each report, in the order of the source.
+    private static List<string> Reports(IReadOnlyList<Diagnostic> found) =>
+    [
+        .. Ids(found: found)
+            .Zip(second: Covered(found: found), resultSelector: static (id, covered) => $"{id} on {covered}: ")
+            .Zip(
+                second: found.Select(selector: static diagnostic => diagnostic.GetMessage()),
+                resultSelector: static (report, message) => report + message)
     ];
 
     // The text that each report covers, in the order of the source.

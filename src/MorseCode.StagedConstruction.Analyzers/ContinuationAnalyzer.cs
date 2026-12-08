@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace MorseCode.StagedConstruction.Analyzers;
@@ -20,11 +22,14 @@ namespace MorseCode.StagedConstruction.Analyzers;
 ///         These rules find the usual mistakes before the code runs.
 ///     </para>
 ///     <para>
-///         The analyzer examines each lambda that becomes a
+///         The analyzer examines each function that becomes a
 ///         <c>StageContinuation</c> and whose second parameter is a
-///         <c>Constructor</c> or a <c>Stage</c>. Six rules are warnings, and each
-///         reports only what it can prove. The seventh is information: it reports
-///         where the handle goes to code that the other rules cannot follow.
+///         <c>Constructor</c> or a <c>Stage</c>. The function is a lambda, or a
+///         local function or a method that a method group names. The analyzer
+///         reads a method only where the compilation has its body. Six rules are
+///         warnings, and each reports only what it can prove. The seventh is
+///         information: it reports where the handle goes to code that the other
+///         rules cannot follow.
 ///     </para>
 ///     <para>
 ///         The analyzer uses nullable types and not Maybe, because it runs in the
@@ -63,18 +68,15 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
 
                 start.RegisterOperationAction(
                     action: operationContext => Check(context: operationContext, symbols: symbols),
-                    operationKinds: ImmutableArray.Create(item: OperationKind.AnonymousFunction));
+                    operationKinds: ImmutableArray.Create(item: OperationKind.DelegateCreation));
             });
     }
 
     private static void Check(OperationAnalysisContext context, KnownSymbols symbols)
     {
-        if (context.Operation is not IAnonymousFunctionOperation lambda
-            || Continuation.From(
-                    lambda: lambda,
-                    symbols: symbols,
-                    graph: context.GetControlFlowGraph,
-                    cancellationToken: context.CancellationToken) is not { } continuation)
+        if (context.Operation is not IDelegateCreationOperation creation
+            || !symbols.IsContinuation(type: creation.Type)
+            || ContinuationOf(context: context, creation: creation, symbols: symbols) is not { } continuation)
         {
             return;
         }
@@ -90,6 +92,106 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         {
             context.ReportDiagnostic(diagnostic: diagnostic);
         }
+    }
+
+    // The function that the delegate holds, as a continuation. A lambda is in the delegate. A method group
+    // names a local function, which is in the same body as the delegate, or a method.
+    private static Continuation? ContinuationOf(
+        OperationAnalysisContext context,
+        IDelegateCreationOperation creation,
+        KnownSymbols symbols) =>
+        creation.Target switch
+        {
+            IAnonymousFunctionOperation lambda => Continuation.From(
+                lambda: lambda,
+                symbols: symbols,
+                graph: context.GetControlFlowGraph,
+                cancellationToken: context.CancellationToken),
+            IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } reference =>
+                LocalFunction(use: reference, local: reference.Method) is { } function
+                    ? Continuation.From(
+                        function: function,
+                        symbol: function.Symbol,
+                        symbols: symbols,
+                        graph: context.GetControlFlowGraph,
+                        cancellationToken: context.CancellationToken)
+                    : null,
+            IMethodReferenceOperation reference => FromMethod(
+                context: context,
+                method: Declared(method: reference.Method),
+                symbols: symbols),
+            _ => null
+        };
+
+    // The local function in the tree that holds a use of it.
+    private static ILocalFunctionOperation? LocalFunction(IOperation use, IMethodSymbol local)
+    {
+        IOperation root = use;
+
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        return root.Descendants()
+            .OfType<ILocalFunctionOperation>()
+            .FirstOrDefault(predicate: function => IsLocal(method: function.Symbol, local: local));
+    }
+
+    // The method as the code declares it, with the parameters that its body reads. A method group of an
+    // extension method names a method without its first parameter. A partial method has its body in its
+    // second part.
+    private static IMethodSymbol Declared(IMethodSymbol method)
+    {
+        IMethodSymbol definition = (method.ReducedFrom ?? method).OriginalDefinition;
+
+        return definition.PartialImplementationPart ?? definition;
+    }
+
+    // A method is a continuation only where this compilation has its body. A method of a different
+    // assembly, an abstract method, and an extern method have none.
+    private static Continuation? FromMethod(
+        OperationAnalysisContext context,
+        IMethodSymbol method,
+        KnownSymbols symbols)
+    {
+        if (!SymbolEqualityComparer.Default.Equals(x: method.ContainingAssembly, y: context.Compilation.Assembly)
+            || method.DeclaringSyntaxReferences.FirstOrDefault() is not { } declaration)
+        {
+            return null;
+        }
+
+        SyntaxNode syntax = declaration.GetSyntax(cancellationToken: context.CancellationToken);
+
+        // The model of the delegate reads only its own file. A method in a different file needs the model of
+        // that file.
+#pragma warning disable RS1030 // The compiler keeps one model for each file while analyzers run. This call gets it.
+        SemanticModel? model =
+            syntax.SyntaxTree == context.Operation.Syntax.SyntaxTree
+                ? context.Operation.SemanticModel
+                : context.Compilation.GetSemanticModel(syntaxTree: syntax.SyntaxTree);
+#pragma warning restore RS1030
+
+        if (model?.GetOperation(node: syntax, cancellationToken: context.CancellationToken) is not IMethodBodyOperation
+            body)
+        {
+            return null;
+        }
+
+        // The graph of the delegate does not hold the method, thus the method gets a graph of its own. Most
+        // continuations read no local variable, thus the analyzer makes the graph only at the first read.
+        Lazy<ControlFlowGraph> graph =
+            new(
+                valueFactory: () => ControlFlowGraph.Create(
+                    methodBody: body,
+                    cancellationToken: context.CancellationToken));
+
+        return Continuation.From(
+            function: body,
+            symbol: method,
+            symbols: symbols,
+            graph: () => graph.Value,
+            cancellationToken: context.CancellationToken);
     }
 
     // MC1006. A continuation that only throws returns no value, thus it has no result to get wrong.
