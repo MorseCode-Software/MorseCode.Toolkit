@@ -90,3 +90,11 @@ the version of the package that the page needs:
   `docs/docs/virtualizing-items-control.md`, `docs/docs/combo-box.md`, and
   `docs/docs/maybe-converter.md`. This package depends on the other libraries at 0.3.0, so they are
   listed by then, and `packages.md` describes all of them.
+
+The pages of the analyzers do this another way. They install `MorseCode.Analyzers` 0.1.2, the
+newest version on nuget.org, and mark each behavior that only 0.1.3 has with "From version 0.1.3".
+Once nuget.org lists `MorseCode.Analyzers` 0.1.3, in a pull request, change `Version="0.1.2"` to
+`Version="0.1.3"` in `docs/docs/named-argument-order.md`, `docs/docs/explicit-cast.md`, and
+`docs/docs/primary-constructor-parameter.md`. Then take out each mark of 0.1.3 on those pages and
+on `docs/docs/packages.md`, such as "From version 0.1.3" or "from 0.1.3", so that each sentence
+states the behavior as it is.
