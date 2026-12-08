@@ -151,8 +151,9 @@ public class VirtualizingItemsControl : ItemsControl
     // can take a moment.
     private bool isRequestDone;
 
-    // The position of the last call of ScrollIntoView that found a placeholder there. The control
-    // scrolls to it again when its row comes, as it does for a request, and has nothing to report.
+    // The position of the last call of ScrollIntoView that found a placeholder there, or a row before
+    // the start of the panel. The control scrolls to it again when its row comes or after a new measure,
+    // as for a request. It has nothing to report.
     private Maybe<int> positionToShow = Maybe<int>.None;
 
     // True from rows that came to the screen while the list was at its end until the next scroll.
@@ -340,7 +341,16 @@ public class VirtualizingItemsControl : ItemsControl
             && index < this.items.Count
             && this.items[index: index] is RowPlaceholder;
 
-        this.positionToShow = waitsForItsRow ? Maybe<int>.Some(value: index) : Maybe<int>.None;
+        // The control tries again after a new measure, as TryShowRow does for a request.
+        bool isBeforeThePanel = this.IsBeforeThePanel(position: index);
+
+        if (isBeforeThePanel)
+        {
+            this.ItemsPanelRoot?.InvalidateMeasure();
+        }
+
+        this.positionToShow =
+            waitsForItsRow || isBeforeThePanel ? Maybe<int>.Some(value: index) : Maybe<int>.None;
     }
 
     // The request of the view model to show a position. The control scrolls until the row of the
