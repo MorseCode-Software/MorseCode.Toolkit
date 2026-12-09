@@ -866,7 +866,9 @@ public class VirtualizingItemsControl : ItemsControl
     // back. When the rows are higher than its estimate, the first container then starts before the panel.
     // The panel also puts each position before that container there. The scroll stops at the start of the
     // scroll area, thus the position stays off the screen. Only a measure at that start puts the rows in
-    // their places again from the first position.
+    // their places again from the first position. The VirtualizingRowPanel puts each row at the sum of the
+    // heights before it, thus it never puts a row before its start. It puts its containers in the
+    // coordinates of the screen, thus a top below 0 there is only a row that the screen cuts.
     private bool IsBeforeThePanel(int position)
     {
         if (this.ItemsPanelRoot is not VirtualizingStackPanel panel

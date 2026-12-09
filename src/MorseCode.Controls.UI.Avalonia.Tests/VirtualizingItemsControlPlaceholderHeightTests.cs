@@ -126,16 +126,25 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
     // then drops, and the list goes to its end, where the last position has a placeholder. Avalonia puts
     // the end in its place from the last position back, and the rows are higher than the placeholder.
     // Thus, the first container starts before the panel, and the panel puts each position before it there
-    // too. A random test of the control found this sequence with the seed 135.
+    // too. A random test of the control found this sequence with the seed 135. The default panel puts each
+    // row at the sum of the heights before it, thus it never puts a row before its start. The sequence must
+    // also show the row with that panel.
     [Test]
-    [Arguments(40)]
-    [Arguments(90)]
-    public Task ARequestAfterTheCountDropsToTheEndShowsItsRow(int rowHeight) =>
+    [Arguments(40, true)]
+    [Arguments(90, true)]
+    [Arguments(40, false)]
+    [Arguments(90, false)]
+    public Task ARequestAfterTheCountDropsToTheEndShowsItsRow(int rowHeight, bool isStackPanel) =>
         TestApplication.Run(
             test: async () =>
             {
                 VirtualModel model = new(total: 12);
-                using ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: rowHeight);
+
+                using ShownVirtual shown =
+                    ShownVirtual.WithNoPlaceholderTemplate(
+                        model: model,
+                        rowHeight: rowHeight,
+                        panel: () => isStackPanel ? new VirtualizingStackPanel() : new VirtualizingRowPanel());
 
                 model.Hold();
                 model.Resize(total: 1000);

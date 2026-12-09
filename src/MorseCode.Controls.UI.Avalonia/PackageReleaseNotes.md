@@ -81,6 +81,8 @@ and 52 pixels for rows of 90. The control now checks, after it scrolls, whether 
 row before its start. If it did, the control has the panel lay out again from the first position,
 scrolls again after that layout, and reports the request only then. ScrollIntoView of the control
 left the row in the same place, and it now scrolls again after that layout in the same way.
+VirtualizingRowPanel, the default panel, puts each row at the sum of the heights before it and never
+puts a row before its start.
 
 New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
 position arrives, as the control does for a request. It hides the method of ItemsControl, which is
