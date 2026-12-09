@@ -191,6 +191,27 @@ public sealed class VirtualizingRowPanelSnapPointsTests
                 await Assert.That(shown.VerticalEvents).IsEqualTo(expected: 1);
             });
 
+    // The rows have their own lengths. Thus, the snap points of each direction are never regular. A flag accepts
+    // false, which changes nothing, and it throws for true.
+    [Test]
+    [Arguments(Orientation.Horizontal)]
+    [Arguments(Orientation.Vertical)]
+    public Task AFlagOfRegularSnapPointsAcceptsFalseAndThrowsForTrue(Orientation orientation) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                IScrollSnapPointsInfo info = new VirtualizingRowPanel();
+
+                SetRegular(info: info, orientation: orientation, value: false);
+
+                await Assert.That(IsRegular(info: info, orientation: orientation)).IsFalse();
+
+                await Assert.That(() => SetRegular(info: info, orientation: orientation, value: true))
+                    .Throws<NotSupportedException>();
+
+                await Assert.That(IsRegular(info: info, orientation: orientation)).IsFalse();
+            });
+
     // The template of ListBox in the Fluent theme gives the scroll viewer the snap points type of the control, and
     // not the alignment. The test sets the alignment on the scroll viewer, as a style of the template can. The rows
     // are 30 high. Down from 0, the step goes to 50. Near: the next start is 60. Center: the screen center goes to
@@ -217,6 +238,21 @@ public sealed class VirtualizingRowPanelSnapPointsTests
 
                 await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: expected);
             });
+
+    private static bool IsRegular(IScrollSnapPointsInfo info, Orientation orientation) =>
+        orientation == Orientation.Horizontal ? info.AreHorizontalSnapPointsRegular : info.AreVerticalSnapPointsRegular;
+
+    private static void SetRegular(IScrollSnapPointsInfo info, Orientation orientation, bool value)
+    {
+        if (orientation == Orientation.Horizontal)
+        {
+            info.AreHorizontalSnapPointsRegular = value;
+        }
+        else
+        {
+            info.AreVerticalSnapPointsRegular = value;
+        }
+    }
 
     // An items control of Avalonia whose scroll viewer has mandatory snap points in the direction of the list.
     // The setup scrolls through the first rows in steps that are shorter than the screen. Thus, the panel measures
