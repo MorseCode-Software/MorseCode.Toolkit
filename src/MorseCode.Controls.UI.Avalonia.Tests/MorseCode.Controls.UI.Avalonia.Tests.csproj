@@ -54,6 +54,7 @@
         <Compile Include="RecipeModel.cs"/>
         <Compile Include="RecyclingPanel.cs"/>
         <Compile Include="RowLengthsTests.cs"/>
+        <Compile Include="RowSnapPointsTests.cs"/>
         <Compile Include="SelectionModel.cs"/>
         <Compile Include="ShownMaybe.cs"/>
         <Compile Include="ShownVirtual.cs"/>

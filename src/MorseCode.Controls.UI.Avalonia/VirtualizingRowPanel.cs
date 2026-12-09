@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Generators;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
 using JetBrains.Annotations;
@@ -32,10 +33,15 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     <para>
 ///         The panel makes containers only for the rows that show.
 ///     </para>
+///     <para>
+///         The panel gives a scroll viewer one irregular snap point for each row, in the direction of the list.
+///         Each point comes from the same sums that put the row. Thus, a point after a row that did not show
+///         includes the estimate, and it moves when that row shows. The snap points are never regular.
+///     </para>
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The summary of VirtualizingPanel does not say where this panel puts its rows.
-public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
+public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable, IScrollSnapPointsInfo
 {
     /// <summary>
     ///     Defines the <see cref="Orientation" /> property.
@@ -102,6 +108,13 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     private EventHandler? scrollInvalidated;
 
+    private EventHandler<RoutedEventArgs>? horizontalSnapPointsChanged;
+    private EventHandler<RoutedEventArgs>? verticalSnapPointsChanged;
+
+    // True from a change of the snap points of a direction until the next arrange, which tells the subscribers.
+    private bool areHorizontalSnapPointsChanged;
+    private bool areVerticalSnapPointsChanged;
+
     static VirtualizingRowPanel() => AffectsMeasure<VirtualizingRowPanel>(OrientationProperty);
 
     /// <summary>
@@ -118,6 +131,33 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         add => this.scrollInvalidated += value;
         remove => this.scrollInvalidated -= value;
+    }
+
+    // A scroll presenter of Avalonia that scrolls the panel logically subscribes when it first snaps an offset, before
+    // it reads the snap points. It then reads them only when this event comes. Thus, a new subscriber gets the event
+    // at the next arrange.
+    /// <inheritdoc />
+    event EventHandler<RoutedEventArgs>? IScrollSnapPointsInfo.HorizontalSnapPointsChanged
+    {
+        add
+        {
+            this.horizontalSnapPointsChanged += value;
+            this.areHorizontalSnapPointsChanged = true;
+            this.InvalidateArrange();
+        }
+        remove => this.horizontalSnapPointsChanged -= value;
+    }
+
+    /// <inheritdoc />
+    event EventHandler<RoutedEventArgs>? IScrollSnapPointsInfo.VerticalSnapPointsChanged
+    {
+        add
+        {
+            this.verticalSnapPointsChanged += value;
+            this.areVerticalSnapPointsChanged = true;
+            this.InvalidateArrange();
+        }
+        remove => this.verticalSnapPointsChanged -= value;
     }
 
     /// <inheritdoc />
@@ -199,6 +239,20 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
+    /// <inheritdoc />
+    bool IScrollSnapPointsInfo.AreHorizontalSnapPointsRegular
+    {
+        get => false;
+        set => throw IrregularSnapPoints();
+    }
+
+    /// <inheritdoc />
+    bool IScrollSnapPointsInfo.AreVerticalSnapPointsRegular
+    {
+        get => false;
+        set => throw IrregularSnapPoints();
+    }
+
     // The first and the last position of the realized range, or -1. A slot whose container waits for the
     // next measure is in the range.
     internal int FirstRealizedIndex => this.realized.Count > 0 ? this.firstRealized : -1;
@@ -248,6 +302,20 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     /// <inheritdoc />
     void ILogicalScrollable.RaiseScrollInvalidated(EventArgs e) => this.scrollInvalidated?.Invoke(sender: this, e: e);
 
+    // The list reads each point from the lengths. Thus, a list of millions of rows does not allocate for each row.
+    /// <inheritdoc />
+    IReadOnlyList<double> IScrollSnapPointsInfo.GetIrregularSnapPoints(
+        Orientation orientation,
+        SnapPointsAlignment snapPointsAlignment) =>
+        orientation == this.Orientation ? new RowSnapPoints(lengths: this.lengths, alignment: snapPointsAlignment) : [];
+
+    /// <inheritdoc />
+    double IScrollSnapPointsInfo.GetRegularSnapPoints(
+        Orientation orientation,
+        SnapPointsAlignment snapPointsAlignment,
+        out double offset) =>
+        throw IrregularSnapPoints();
+
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -277,7 +345,22 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             this.isInLayout = false;
         }
 
+        this.RaiseSnapPointsChanged();
+
         return finalSize;
+    }
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change: change);
+
+        // The snap points go to the other direction.
+        if (change.Property == OrientationProperty)
+        {
+            this.areHorizontalSnapPointsChanged = true;
+            this.areVerticalSnapPointsChanged = true;
+        }
     }
 
     /// <inheritdoc />
@@ -463,6 +546,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
                 ? end - length
                 : 0.0;
 
+    private static NotSupportedException IrregularSnapPoints() =>
+        new(message: "The rows of the panel have different lengths. Thus, its snap points are never regular.");
+
     private Size MeasureRows(Size availableSize)
     {
         IReadOnlyList<object?> items = this.Items;
@@ -619,6 +705,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         container.Measure(availableSize: constraint);
 
         double length = this.Along(size: container.DesiredSize);
+        double lengthBefore = this.lengths.LengthOf(index: index);
+        double estimateBefore = this.lengths.Estimate;
 
         // The container shows the item that the control gave it last, which can trail the list.
         if (container.DataContext is RowPlaceholder)
@@ -630,7 +718,15 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             this.lengths.Set(index: index, length: length);
         }
 
-        return this.lengths.LengthOf(index: index);
+        double lengthAfter = this.lengths.LengthOf(index: index);
+
+        // A new length moves the rows after it. A new estimate moves each row that the panel did not measure.
+        if (!lengthAfter.Equals(obj: lengthBefore) || !this.lengths.Estimate.Equals(obj: estimateBefore))
+        {
+            this.ChangeSnapPoints();
+        }
+
+        return lengthAfter;
     }
 
     // Recycles each container that the next layout does not show, as far as the lengths now tell, before
@@ -819,6 +915,34 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
+    // The positions changed. The snap points of the direction of the list changed with them.
+    private void ChangeSnapPoints()
+    {
+        if (this.IsVertical)
+        {
+            this.areVerticalSnapPointsChanged = true;
+        }
+        else
+        {
+            this.areHorizontalSnapPointsChanged = true;
+        }
+    }
+
+    private void RaiseSnapPointsChanged()
+    {
+        if (this.areHorizontalSnapPointsChanged)
+        {
+            this.areHorizontalSnapPointsChanged = false;
+            this.horizontalSnapPointsChanged?.Invoke(sender: this, e: new RoutedEventArgs());
+        }
+
+        if (this.areVerticalSnapPointsChanged)
+        {
+            this.areVerticalSnapPointsChanged = false;
+            this.verticalSnapPointsChanged?.Invoke(sender: this, e: new RoutedEventArgs());
+        }
+    }
+
     private IEnumerable<(int Index, Control Container)> RealizedByIndex()
     {
         for (int slot = 0; slot < this.realized.Count; slot++)
@@ -980,6 +1104,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         this.isCountChanged = true;
         this.lengths.Insert(index: index, count: count);
+        this.ChangeSnapPoints();
 
         if (this.anchorIndex >= index)
         {
@@ -1015,6 +1140,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         this.isCountChanged = true;
         this.lengths.Remove(index: index, count: count);
+        this.ChangeSnapPoints();
 
         if (this.anchorIndex >= index + count)
         {
@@ -1071,6 +1197,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     private void Replace(int index, int count)
     {
+        this.ChangeSnapPoints();
+
         for (int position = index; position < index + count; position++)
         {
             // A new item has a length that the panel did not measure.
@@ -1099,6 +1227,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         this.isCountChanged = true;
         this.RecycleAll();
         this.lengths.Reset(count: count);
+        this.ChangeSnapPoints();
 
         if (this.anchorIndex >= count)
         {

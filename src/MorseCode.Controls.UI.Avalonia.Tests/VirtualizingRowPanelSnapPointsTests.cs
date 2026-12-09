@@ -191,6 +191,33 @@ public sealed class VirtualizingRowPanelSnapPointsTests
                 await Assert.That(shown.VerticalEvents).IsEqualTo(expected: 1);
             });
 
+    // The template of ListBox in the Fluent theme gives the scroll viewer the snap points type of the control, and
+    // not the alignment. The test sets the alignment on the scroll viewer, as a style of the template can. The rows
+    // are 30 high. Down from 0, the step goes to 50. Near: the next start is 60. Center: the screen center goes to
+    // 150, the next row center is 165, and the offset is 65.
+    [Test]
+    [Arguments(SnapPointsAlignment.Near, 60)]
+    [Arguments(SnapPointsAlignment.Center, 65)]
+    public Task TheControlGivesItsSnapPointsTypeToItsScrollViewer(SnapPointsAlignment alignment, double expected) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = ShownVirtual.AsAnAppMakesIt(model: model, rowHeight: 30);
+                ScrollViewer.SetVerticalSnapPointsType(control: shown.List, value: SnapPointsType.Mandatory);
+                shown.Scroller.VerticalSnapPointsAlignment = alignment;
+                shown.Settle();
+
+                TopLevel window =
+                    TopLevel.GetTopLevel(visual: shown.List)
+                    ?? throw new InvalidOperationException(message: "The control is not in a window.");
+
+                window.MouseWheel(point: new Point(x: 150, y: 100), delta: new Vector(x: 0, y: -1));
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: expected);
+            });
+
     // An items control of Avalonia whose scroll viewer has mandatory snap points in the direction of the list.
     // The setup scrolls through the first rows in steps that are shorter than the screen. Thus, the panel measures
     // each of them, and the snap points are not estimates.
