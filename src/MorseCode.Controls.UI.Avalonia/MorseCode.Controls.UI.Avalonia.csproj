@@ -61,6 +61,7 @@
         <Compile Include="MaybeConverter.Generic.cs"/>
         <Compile Include="RowLengths.cs"/>
         <Compile Include="RowPlaceholder.cs"/>
+        <Compile Include="RowSnapPoints.cs"/>
         <Compile Include="VirtualizingItemsControl.cs"/>
         <Compile Include="VirtualItemList.cs"/>
         <Compile Include="VirtualizingRowPanel.cs"/>
