@@ -336,16 +336,18 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
             });
 
     // A control that leaves the tree, as a view in a closed tab does, drops the position of
-    // ScrollIntoView. After a return, the row that comes does not scroll the list.
+    // ScrollIntoView. After a return, the row that comes does not scroll the list. The model holds its
+    // rows from the start. Thus, the panel has no row height, and the rows that come push the position
+    // off the screen.
     [Test]
     public Task AControlThatLeavesTheTreeDropsThePositionOfScrollIntoView() =>
         TestApplication.Run(
             test: static async () =>
             {
                 VirtualModel model = new(total: 1000);
+                model.Hold();
                 using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 30, placeholderHeight: 20);
 
-                model.Hold();
                 shown.List.ScrollIntoView(index: 700);
                 shown.Settle();
 

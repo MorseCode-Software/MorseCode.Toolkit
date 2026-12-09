@@ -272,15 +272,14 @@ public sealed class VirtualizingItemsControlInPlaceTests
                 shown.Scroller.Offset = new Vector(x: 0, y: 5000);
                 shown.Settle();
 
-                // Ten placeholders show first, and then five rows. Thus, the control reports two ranges
-                // at each position.
+                // At the start, ten placeholders show, and then five rows. After the jump, each
+                // placeholder takes the height of a row. Thus, the control reports one range there.
                 await Assert.That(model.Writes)
                     .IsEquivalentTo(
                         expected:
                         [
                             new ItemRange(First: 0, Count: 10),
                             new ItemRange(First: 0, Count: 5),
-                            new ItemRange(First: 125, Count: 10),
                             new ItemRange(First: 125, Count: 5)
                         ],
                         ordering: CollectionOrdering.Matching);

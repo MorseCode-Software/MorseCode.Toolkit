@@ -53,10 +53,17 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         does not report that request.
 ///     </para>
 ///     <para>
-///         Do not set <see cref="ItemsControl.ItemsSource" />. The control sets it. A
-///         placeholder must be about as high as a row. Otherwise, Avalonia shows more
-///         placeholders than the screen needs, and the view model builds rows that the
-///         user cannot see.
+///         Do not set <see cref="ItemsControl.ItemsSource" />. The control sets it.
+///     </para>
+///     <para>
+///         The default panel is <see cref="VirtualizingRowPanel" />. It puts each row at the sum
+///         of the heights of the rows before it. It gives a placeholder the average height of
+///         the rows. Thus, rows of different heights stay where they show. A different
+///         virtualizing panel also works. The <see cref="VirtualizingStackPanel" /> of Avalonia
+///         finds the first row that shows from an average height. With rows of different heights,
+///         the rows on the screen can then move when rows come. With such a panel, a placeholder
+///         must be about as high as a row. Otherwise, Avalonia shows more placeholders than the
+///         screen needs, and the view model builds rows that the user cannot see.
 ///     </para>
 ///     <para>
 ///         When the rows change, the control keeps the container of each position and gives it
@@ -118,7 +125,7 @@ public class VirtualizingItemsControl : ItemsControl
     private const double EndTolerance = 1;
 
     private static readonly FuncTemplate<Panel?> DefaultPanel =
-        new(func: static () => new VirtualizingStackPanel());
+        new(func: static () => new VirtualizingRowPanel());
 
     // The placeholder when the app gives no template. Without this template, Avalonia shows the name of
     // the placeholder type.
@@ -175,9 +182,6 @@ public class VirtualizingItemsControl : ItemsControl
     // True while the control scrolls.
     private bool isOwnScroll;
 
-    // True from a change of the item in a container until the panel measures again after its layout.
-    private bool isPanelEstimateOld;
-
     // The source that the control reads and reports to.
     private IVirtualItemsSource? source;
 
@@ -192,8 +196,8 @@ public class VirtualizingItemsControl : ItemsControl
     private PropertyChangedEventHandler? onRowsChanged;
     private PropertyChangedEventHandler? onScrollRequestChanged;
 
-    // The default panel of an items control does not virtualize. This is the default panel of the list
-    // box of Avalonia.
+    // The default panel of an items control does not virtualize. The default panel of this control puts each
+    // row at the sum of the heights of the rows before it.
     static VirtualizingItemsControl() =>
         ItemsPanelProperty.OverrideDefaultValue<VirtualizingItemsControl>(defaultValue: DefaultPanel);
 
@@ -225,7 +229,6 @@ public class VirtualizingItemsControl : ItemsControl
             this.WatchScroller();
             this.RequestReport();
             this.RequestWaitingScroll();
-            this.MeasurePanelAgain();
         };
     }
 
@@ -647,37 +650,12 @@ public class VirtualizingItemsControl : ItemsControl
                 _ => false
             };
 
-        if (isShown)
-        {
-            // The new item can have a different size. Avalonia measures a changed container before its
-            // panel, and the VirtualizingStackPanel then does not use the place of its first container.
-            // It estimates the first position from an average size, which is a different part of the
-            // list when the rows have different heights. The control reports that part, the rows go
-            // there, and the cycle repeats without end. A panel that measures first keeps its first
-            // container in its place. That measure estimates the scroll area from the sizes before the
-            // change. Thus, the panel measures again after its layout.
-            this.ItemsPanelRoot?.InvalidateMeasure();
-            this.isPanelEstimateOld = true;
-        }
-        else
+        if (!isShown)
         {
             this.items.Replace(change: itemChange);
         }
 
         return true;
-    }
-
-    // The second measure after a change of an item in place. The first measure of the panel measured the
-    // changed containers. Thus, the estimate of a size now comes from the new sizes.
-    private void MeasurePanelAgain()
-    {
-        if (!this.isPanelEstimateOld || this.ItemsPanelRoot is not { IsMeasureValid: true } panel)
-        {
-            return;
-        }
-
-        this.isPanelEstimateOld = false;
-        panel.InvalidateMeasure();
     }
 
     // The control can change only a container that it made for the item from before. A control is its
@@ -924,6 +902,7 @@ public class VirtualizingItemsControl : ItemsControl
 
         (double offset, double viewport, double extent) =
             panel is VirtualizingStackPanel { Orientation: Orientation.Horizontal }
+                or VirtualizingRowPanel { Orientation: Orientation.Horizontal }
                 ? (scroller.Offset.X, scroller.Viewport.Width, scroller.Extent.Width)
                 : (scroller.Offset.Y, scroller.Viewport.Height, scroller.Extent.Height);
 
@@ -1139,46 +1118,54 @@ public class VirtualizingItemsControl : ItemsControl
         this.source?.RangeReported.Execute(parameter: range);
     }
 
-    // Measure reads the range of a VirtualizingStackPanel from the panel, which is correct at all times.
+    // Measure reads the range of a VirtualizingStackPanel or a VirtualizingRowPanel from the panel, which is
+    // correct at all times.
     // A different panel can also recycle a container at a change of the items, and make it again only
     // at the next layout. The control cannot read the range of such a panel, thus its report waits for
     // that layout.
-    private bool IsLayoutPending() => this.ItemsPanelRoot is { IsMeasureValid: false } and not VirtualizingStackPanel;
+    private bool IsLayoutPending() =>
+        this.ItemsPanelRoot is { IsMeasureValid: false } and not (VirtualizingStackPanel or VirtualizingRowPanel);
 
-    // Finds the positions that Avalonia shows now, and the positions that the control wants rows for.
-    private ReportedRange Measure()
+    // The first and the last position that has a container. One pass over the containers, and no list. The
+    // control measures after each change of the containers, which is at each scroll.
+    private (int First, int Last) RangeOfTheContainers()
     {
         int first = int.MaxValue;
         int last = -1;
 
-        if (this.ItemsPanelRoot is VirtualizingStackPanel { FirstRealizedIndex: >= 0 } panel)
+        // ReSharper disable once LoopCanBePartlyConvertedToQuery - The query allocates its iterators at each report, and this method exists to allocate nothing.
+        foreach (Control container in this.GetRealizedContainers())
         {
-            // The panel recycles the container of a replaced item at once, and makes it again only at
-            // the next layout. Until then, the containers are fewer than the positions that show, and a
-            // range from them is too small. The view model then drops rows that show, and the control
-            // asks for them again without end. The panel keeps the position of a recycled container in
-            // its own range.
-            first = panel.FirstRealizedIndex;
-            last = panel.LastRealizedIndex;
-        }
-        else
-        {
-            // One pass over the containers, and no list. The control measures after each change of the
-            // containers, which is at each scroll.
-            // ReSharper disable once LoopCanBePartlyConvertedToQuery - The query allocates its iterators at each report, and this method exists to allocate nothing.
-            foreach (Control container in this.GetRealizedContainers())
+            int index = this.IndexFromContainer(container: container);
+
+            if (index < 0)
             {
-                int index = this.IndexFromContainer(container: container);
-
-                if (index < 0)
-                {
-                    continue;
-                }
-
-                first = Math.Min(val1: first, val2: index);
-                last = Math.Max(val1: last, val2: index);
+                continue;
             }
+
+            first = Math.Min(val1: first, val2: index);
+            last = Math.Max(val1: last, val2: index);
         }
+
+        return (first, last);
+    }
+
+    // Finds the positions that Avalonia shows now, and the positions that the control wants rows for.
+    private ReportedRange Measure()
+    {
+        // The panel recycles the container of a replaced item at once, and makes it again only at the next
+        // layout. Until then, the containers are fewer than the positions that show, and a range from them
+        // is too small. The view model then drops rows that show, and the control asks for them again
+        // without end. These panels keep the position of a recycled container in their own range.
+        (int first, int last) =
+            this.ItemsPanelRoot switch
+            {
+                VirtualizingStackPanel { FirstRealizedIndex: >= 0 } stackPanel =>
+                    (stackPanel.FirstRealizedIndex, stackPanel.LastRealizedIndex),
+                VirtualizingRowPanel { FirstRealizedIndex: >= 0 } rowPanel =>
+                    (rowPanel.FirstRealizedIndex, rowPanel.LastRealizedIndex),
+                _ => this.RangeOfTheContainers()
+            };
 
         int count = this.items.Count;
 
@@ -1223,8 +1210,10 @@ public class VirtualizingItemsControl : ItemsControl
 
         Rect viewport = ViewportOf(visual: panel);
 
-        // A panel that is not the default one is read as a list from top to bottom.
-        bool isHorizontal = panel is VirtualizingStackPanel { Orientation: Orientation.Horizontal };
+        // A panel that is not one of these two is read as a list from top to bottom.
+        bool isHorizontal =
+            panel is VirtualizingStackPanel { Orientation: Orientation.Horizontal }
+                or VirtualizingRowPanel { Orientation: Orientation.Horizontal };
 
         double firstAmount = 0.0;
 
