@@ -131,6 +131,36 @@ public sealed class RowLengthsTests
         await TheSame(lengths: lengths, model: model);
     }
 
+    // A list with no position has no position at a distance.
+    [Test]
+    public async Task AListWithNoPositionHasNoPositionAtADistance()
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+
+        await Assert.That(lengths.IndexAt(distance: 0)).IsEqualTo(expected: -1);
+
+        lengths.Reset(count: 3);
+        lengths.Reset(count: 0);
+
+        await Assert.That(lengths.IndexAt(distance: 10)).IsEqualTo(expected: -1);
+    }
+
+    // Rows of no length give the estimate 0. Each position then starts at 0, and the position at the
+    // distance 0 is the last one.
+    [Test]
+    public async Task RowsOfNoLengthPutEachPositionAtTheSameStart()
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: 600);
+        lengths.Set(index: 0, length: 0);
+        lengths.Set(index: 300, length: 0);
+
+        await Assert.That(lengths.Estimate).IsEqualTo(expected: 0);
+        await Assert.That(lengths.Total).IsEqualTo(expected: 0);
+        await Assert.That(lengths.IndexAt(distance: 0)).IsEqualTo(expected: 599);
+        await Assert.That(lengths.IndexAt(distance: -1)).IsEqualTo(expected: 0);
+    }
+
     // A list can have as many positions as an int can count. A sum of a block length and a position then
     // can be more than the largest int.
     [Test]
