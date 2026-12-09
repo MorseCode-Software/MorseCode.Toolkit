@@ -212,7 +212,9 @@ row can stop a little off its edge. Setting AreVerticalSnapPointsRegular or
 AreHorizontalSnapPointsRegular throws NotSupportedException, because the rows have their own
 heights. Another virtualizing panel in ItemsPanel still works.
 With VirtualizingStackPanel, rows of different heights can move the rows on screen when they
-arrive, and a placeholder must be about as high as a row.
+arrive, and a placeholder must be about as high as a row. The Bounds of a container in
+VirtualizingRowPanel is relative to the screen, not to the start of the list as in
+VirtualizingStackPanel: to find where a row sits in the list, add the scroll offset.
 
 Fixed: a row that is itself a ContentControl, such as a Button or a UserControl, lost its own
 content. Such an item is its own container, and the control set the row template as the
