@@ -131,6 +131,28 @@ public sealed class RowLengthsTests
         await TheSame(lengths: lengths, model: model);
     }
 
+    // A list can have as many positions as an int can count. A sum of a block length and a position then
+    // can be more than the largest int.
+    [Test]
+    public async Task AListOfTheLargestCountHasAPositionAtEachDistance()
+    {
+        const int last = int.MaxValue - 1;
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: int.MaxValue);
+        lengths.Set(index: 0, length: 10);
+        lengths.Set(index: last, length: 40);
+
+        double estimate = lengths.Estimate;
+        double startOfTheLast = 10 + (last - 1) * estimate;
+
+        await Assert.That(estimate).IsEqualTo(expected: 25);
+        await Assert.That(lengths.PositionOf(index: last)).IsEqualTo(expected: startOfTheLast);
+        await Assert.That(lengths.Total).IsEqualTo(expected: startOfTheLast + 40);
+        await Assert.That(lengths.IndexAt(distance: startOfTheLast)).IsEqualTo(expected: last);
+        await Assert.That(lengths.IndexAt(distance: lengths.Total)).IsEqualTo(expected: last);
+        await Assert.That(lengths.IndexAt(distance: startOfTheLast - 1)).IsEqualTo(expected: last - 1);
+    }
+
     private static async Task TheSame(RowLengths lengths, Model model)
     {
         await Assert.That(lengths.Count).IsEqualTo(expected: model.Count);

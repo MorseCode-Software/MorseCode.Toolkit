@@ -193,7 +193,7 @@ internal sealed class RowLengths
 
             double nextSum = sum + this.sumTree[next];
             int nextCount = count + this.countTree[next];
-            int positions = Math.Min(val1: next * BlockLength, val2: this.Count);
+            int positions = StartOfBlock(blockIndex: next, most: this.Count);
 
             if (nextSum + (positions - nextCount) * estimate <= distance + Tolerance)
             {
@@ -203,7 +203,7 @@ internal sealed class RowLengths
             }
         }
 
-        int index = Math.Min(val1: whole * BlockLength, val2: this.Count - 1);
+        int index = StartOfBlock(blockIndex: whole, most: this.Count - 1);
         double start = sum + (index - count) * estimate;
 
         while (index < this.Count - 1)
@@ -268,6 +268,11 @@ internal sealed class RowLengths
         return block;
     }
 
+    // The first position of a block, or the most position when that is less. The product can be more than
+    // the largest int.
+    private static int StartOfBlock(int blockIndex, int most) =>
+        blockIndex <= most / BlockLength ? blockIndex * BlockLength : most;
+
     private static int HighestPowerOfTwo(int value)
     {
         int power = 1;
@@ -313,7 +318,8 @@ internal sealed class RowLengths
 
     private void Rebuild(int count, IEnumerable<(int Index, double Length)> measured)
     {
-        int blockCount = (count + BlockLength - 1) / BlockLength;
+        // The sum of the count and a block length can be more than the largest int.
+        int blockCount = count / BlockLength + (count % BlockLength > 0 ? 1 : 0);
 
         this.Count = count;
         this.blocks = new double[]?[blockCount];
