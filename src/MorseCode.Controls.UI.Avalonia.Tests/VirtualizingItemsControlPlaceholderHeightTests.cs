@@ -478,10 +478,10 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
             });
 
-    // Here, the user stops short of the end. Avalonia lays out the low placeholders, makes the scroll
-    // area shorter, and thus moves the offset to the end before a row comes. The user did not put the
-    // list at the end, and the list must stay where the user put it. When the rows come, Avalonia keeps
-    // a row that shows in its place on the screen. Thus, the offset can move by less than one row.
+    // Here, the user stops short of the end, where the placeholders are lower than the rows. A panel that
+    // gives each placeholder its own height makes the scroll area shorter, and thus moves the offset to the
+    // end before a row comes. The user did not put the list at the end, and the list must stay where the
+    // user put it.
     [Test]
     [Arguments(200, 280)]
     [Arguments(800, 1200)]
@@ -498,7 +498,7 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 scroller.Offset = new Vector(x: 0, y: place);
                 shown.Settle();
 
-                await Assert.That(scroller.Offset.Y).IsLessThan(maximum: place + 40);
+                await Assert.That(scroller.Offset.Y).IsLessThanOrEqualTo(maximum: place);
                 await Assert.That(scroller.Offset.Y).IsGreaterThan(minimum: place - 40);
                 await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
             });
