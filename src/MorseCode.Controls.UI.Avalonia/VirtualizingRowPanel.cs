@@ -239,18 +239,19 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
+    // False is the value that the flag has. Thus, a set to false changes nothing, and only a set to true throws.
     /// <inheritdoc />
     bool IScrollSnapPointsInfo.AreHorizontalSnapPointsRegular
     {
         get => false;
-        set => throw IrregularSnapPoints();
+        set => RejectRegular(value: value);
     }
 
     /// <inheritdoc />
     bool IScrollSnapPointsInfo.AreVerticalSnapPointsRegular
     {
         get => false;
-        set => throw IrregularSnapPoints();
+        set => RejectRegular(value: value);
     }
 
     // The first and the last position of the realized range, or -1. A slot whose container waits for the
@@ -548,6 +549,14 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     private static NotSupportedException IrregularSnapPoints() =>
         new(message: "The rows of the panel have different lengths. Thus, its snap points are never regular.");
+
+    private static void RejectRegular(bool value)
+    {
+        if (value)
+        {
+            throw IrregularSnapPoints();
+        }
+    }
 
     private Size MeasureRows(Size availableSize)
     {
