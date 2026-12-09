@@ -524,6 +524,30 @@ For a list that runs from left to right, set the panel's `Orientation`:
 </mc:VirtualizingItemsControl.ItemsPanel>
 ```
 
+The panel gives the scroll viewer a snap point for every row, in the direction of the list, so a
+scroll can stop at the edge of a row as it does with Avalonia's `VirtualizingStackPanel`. Set the
+snap points type on the control, which passes it to its scroll viewer:
+
+```xml
+<mc:VirtualizingItemsControl ScrollViewer.VerticalSnapPointsType="Mandatory" />
+```
+
+Use `ScrollViewer.HorizontalSnapPointsType` for a list from left to right. The template the control
+borrows from `ListBox` passes the type and not the alignment, so a scroll snaps to the start of a
+row. To snap to the center or the end of a row, set the alignment on the scroll viewer in the
+template:
+
+```xml
+<Style Selector="mc|VirtualizingItemsControl /template/ ScrollViewer#PART_ScrollViewer">
+    <Setter Property="VerticalSnapPointsAlignment" Value="Center" />
+</Style>
+```
+
+A row the panel has not shown yet counts at the average height, so a scroll that snaps to one of
+those rows can stop a little short of its edge or past it. The snap points are always irregular:
+setting `AreVerticalSnapPointsRegular` or `AreHorizontalSnapPointsRegular` throws a
+`NotSupportedException`.
+
 Another virtualizing panel works too. Avalonia's `VirtualizingStackPanel` finds the first row to
 show from an average height, so with rows of different heights, the rows on screen can move when
 new rows arrive, and the placeholder must be about as high as a row.
