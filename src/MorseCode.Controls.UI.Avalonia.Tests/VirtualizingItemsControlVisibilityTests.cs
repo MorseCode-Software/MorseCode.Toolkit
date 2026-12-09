@@ -161,11 +161,14 @@ public sealed class VirtualizingItemsControlVisibilityTests
             });
 
     // In a list from left to right, an amount is a part of the width of a row. The test finds that part
-    // from the place of the container, because the width of a row is the width of its text.
+    // from the position of the container on the screen. The width of a row is the width of its text. The
+    // default panel and the panel of Avalonia put a container in different coordinates.
     [Test]
-    public Task AListFromLeftToRightReportsPartsOfAWidth() =>
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task AListFromLeftToRightReportsPartsOfAWidth(bool isStackPanel) =>
         TestApplication.Run(
-            test: static async () =>
+            test: async () =>
             {
                 using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
 
@@ -173,7 +176,10 @@ public sealed class VirtualizingItemsControlVisibilityTests
                     new(
                         model: model,
                         buffer: 10,
-                        panel: static () => new VirtualizingStackPanel { Orientation = Orientation.Horizontal });
+                        panel: () =>
+                            isStackPanel
+                                ? new VirtualizingStackPanel { Orientation = Orientation.Horizontal }
+                                : new VirtualizingRowPanel { Orientation = Orientation.Horizontal });
 
                 ScrollViewer.SetHorizontalScrollBarVisibility(control: shown.List, value: ScrollBarVisibility.Auto);
                 shown.Settle();
@@ -183,15 +189,18 @@ public sealed class VirtualizingItemsControlVisibilityTests
                 shown.Settle();
 
                 ReportedRange reported = shown.List.ReportedRange;
-                Rect first = BoundsAt(shown: shown, position: reported.Visible.First);
-                Rect last = BoundsAt(shown: shown, position: reported.Visible.First + reported.Visible.Count - 1);
-                double end = offset + shown.Scroller.Viewport.Width;
+                Rect first = BoundsOnTheScreen(shown: shown, position: reported.Visible.First);
+
+                Rect last =
+                    BoundsOnTheScreen(shown: shown, position: reported.Visible.First + reported.Visible.Count - 1);
+
+                double end = shown.Scroller.Viewport.Width;
 
                 await Assert.That(reported.Visible.First).IsEqualTo(expected: 0);
                 await Assert.That(reported.FirstVisibilityAmount).IsLessThan(maximum: 1.0);
 
                 await Assert.That(Rounded(amount: reported.FirstVisibilityAmount))
-                    .IsEqualTo(expected: Rounded(amount: (first.Right - offset) / first.Width));
+                    .IsEqualTo(expected: Rounded(amount: first.Right / first.Width));
 
                 await Assert.That(Rounded(amount: reported.LastVisibilityAmount))
                     .IsEqualTo(expected: Rounded(amount: Math.Min(val1: 1.0, val2: (end - last.X) / last.Width)));
@@ -246,8 +255,12 @@ public sealed class VirtualizingItemsControlVisibilityTests
                 expected: shown.Shown().Select(selector: static pair => pair.Text),
                 ordering: CollectionOrdering.Matching);
 
-    private static Rect BoundsAt(ShownVirtual shown, int position) =>
-        shown.List.ContainerFromIndex(index: position)?.Bounds ?? default;
+    // The rectangle of the container of a position, from the start of the screen of the scroll viewer.
+    private static Rect BoundsOnTheScreen(ShownVirtual shown, int position) =>
+        shown.List.ContainerFromIndex(index: position) is { } container
+        && container.TranslatePoint(point: default, relativeTo: shown.Scroller) is { } start
+            ? new Rect(position: start, size: container.Bounds.Size)
+            : default;
 
     // An amount is a quotient of two lengths, thus the last digits of it are not exact.
     private static double Rounded(double amount) => Math.Round(value: amount, digits: 6);

@@ -1,0 +1,1141 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Generators;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
+using JetBrains.Annotations;
+
+namespace MorseCode.Controls.UI.Avalonia;
+
+/// <summary>
+///     A virtualizing panel that puts each row at the sum of the lengths of the rows before it. It is the
+///     default panel of <see cref="VirtualizingItemsControl" />.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The panel keeps the measured length of each row that showed. A row that did not show gets the
+///         average length of the measured rows. A <see cref="VirtualizingItemsControl" /> placeholder also
+///         gets that average, because it is not the row. Thus, the start of a row does not change with the
+///         rows that show. A change of a length moves only the rows after it.
+///     </para>
+///     <para>
+///         The panel scrolls itself. When a row above the screen changes its length, the panel moves the
+///         offset by the same distance. Thus, the rows on the screen stay where they are. The row whose top
+///         is nearest to the top of the screen does not move.
+///     </para>
+///     <para>
+///         The panel makes containers only for the rows that show.
+///     </para>
+/// </remarks>
+[PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage - The summary of VirtualizingPanel does not say where this panel puts its rows.
+public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
+{
+    /// <summary>
+    ///     Defines the <see cref="Orientation" /> property.
+    /// </summary>
+    public static readonly StyledProperty<Orientation> OrientationProperty =
+        StackPanel.OrientationProperty.AddOwner<VirtualizingRowPanel>();
+
+    // The length of a step of the mouse wheel. The scroll viewer uses the same length for content that does
+    // not scroll itself.
+    private const double LineLength = 50;
+
+    // The estimate before the panel measures a row.
+    private const double FirstEstimate = 25;
+
+    // The most layouts of the rows in one measure. A layout can move the offset to the end or to the start of the list.
+    // The panel then lays out the rows again from there.
+    private const int MostLayouts = 4;
+
+    private static readonly AttachedProperty<object?> RecycleKeyProperty =
+        AvaloniaProperty.RegisterAttached<VirtualizingRowPanel, Control, object?>(name: "RecycleKey");
+
+    private static readonly object ItemIsItsOwnContainer = new();
+
+    private readonly RowLengths lengths = new(firstEstimate: FirstEstimate);
+
+    // The containers of the rows that show, in order from the first of them. A slot is null from a replace
+    // of its item until the next measure.
+    private readonly List<Control?> realized = [];
+
+    private readonly Dictionary<object, Stack<Control>> recyclePool = [];
+
+    // The containers of the measure that runs now, by position.
+    private readonly Dictionary<int, Control> measuring = [];
+
+    private int firstRealized;
+
+    // A container that has the keyboard focus stays when its row leaves the screen.
+    private Control? focused;
+    private int focusedIndex = -1;
+
+    private Vector offset;
+    private Size extent;
+    private Size viewport;
+
+    // The largest length of a container across the panel.
+    private double crossLength;
+
+    // True after a change of the offset that the panel did not make, until the next measure. That measure lays
+    // out the rows from the offset, and not from the anchor.
+    private bool isOffsetFromOutside;
+
+    // The row whose top was nearest to the top of the screen at the last call of ArrangeOverride, and that top.
+    private int anchorIndex = -1;
+    private double anchorTop;
+
+    // True while the panel tells the scroll viewer about its scroll. The scroll viewer then sets the offset
+    // back, and the panel ignores that.
+    private bool isRaisingScroll;
+
+    private bool isInLayout;
+
+    // True from a change of the count until the next measure.
+    private bool isCountChanged;
+
+    private EventHandler? scrollInvalidated;
+
+    static VirtualizingRowPanel() => AffectsMeasure<VirtualizingRowPanel>(OrientationProperty);
+
+    /// <summary>
+    ///     Gets or sets the direction of the list. The default is vertical.
+    /// </summary>
+    public Orientation Orientation
+    {
+        get => this.GetValue(property: OrientationProperty);
+        set => this.SetValue(property: OrientationProperty, value: value);
+    }
+
+    /// <inheritdoc />
+    event EventHandler? ILogicalScrollable.ScrollInvalidated
+    {
+        add => this.scrollInvalidated += value;
+        remove => this.scrollInvalidated -= value;
+    }
+
+    /// <inheritdoc />
+    bool ILogicalScrollable.CanHorizontallyScroll
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            this.InvalidateMeasure();
+        }
+    }
+
+    /// <inheritdoc />
+    bool ILogicalScrollable.CanVerticallyScroll
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            this.InvalidateMeasure();
+        }
+    }
+
+    /// <inheritdoc />
+    bool IScrollable.CanHorizontallyScroll => this.Scrollable.CanHorizontallyScroll;
+
+    /// <inheritdoc />
+    bool IScrollable.CanVerticallyScroll => this.Scrollable.CanVerticallyScroll;
+
+    /// <inheritdoc />
+    bool ILogicalScrollable.IsLogicalScrollEnabled => true;
+
+    /// <inheritdoc />
+    Size ILogicalScrollable.ScrollSize => new(width: LineLength, height: LineLength);
+
+    /// <inheritdoc />
+    Size ILogicalScrollable.PageScrollSize => this.viewport;
+
+    /// <inheritdoc />
+    Size IScrollable.Extent => this.extent;
+
+    /// <inheritdoc />
+    Size IScrollable.Viewport => this.viewport;
+
+    /// <inheritdoc />
+    Vector IScrollable.Offset
+    {
+        get => this.offset;
+        set
+        {
+            if (this.isRaisingScroll || value == this.offset)
+            {
+                return;
+            }
+
+            bool isAlong = Math.Abs(value: this.Along(vector: value) - this.Along(vector: this.offset)) > 0.0;
+            this.offset = value;
+
+            if (isAlong)
+            {
+                this.isOffsetFromOutside = true;
+                this.InvalidateMeasure();
+            }
+            else
+            {
+                this.InvalidateArrange();
+            }
+        }
+    }
+
+    // The first and the last position of the realized range, or -1. A slot whose container waits for the
+    // next measure is in the range.
+    internal int FirstRealizedIndex => this.realized.Count > 0 ? this.firstRealized : -1;
+
+    internal int LastRealizedIndex => this.realized.Count > 0 ? this.firstRealized + this.realized.Count - 1 : -1;
+
+    private bool IsVertical => this.Orientation == Orientation.Vertical;
+
+    private ItemContainerGenerator Generator =>
+        this.ItemContainerGenerator
+        ?? throw new InvalidOperationException(message: "The panel makes containers only in an items control.");
+
+    private ILogicalScrollable Scrollable => this;
+
+    /// <inheritdoc />
+    bool ILogicalScrollable.BringIntoView(Control target, Rect targetRect)
+    {
+        if (!this.IsVisualAncestorOf(target: target) || target.TransformToVisual(to: this) is not { } transform)
+        {
+            return false;
+        }
+
+        // The panel puts its containers in the coordinates of the screen.
+        Rect rect = targetRect.TransformToAABB(matrix: transform);
+
+        double along =
+            this.Along(vector: this.offset)
+            + Distance(
+                start: this.IsVertical ? rect.Top : rect.Left,
+                end: this.IsVertical ? rect.Bottom : rect.Right,
+                length: this.Along(size: this.viewport));
+
+        double across =
+            this.Across(vector: this.offset)
+            + Distance(
+                start: this.IsVertical ? rect.Left : rect.Top,
+                end: this.IsVertical ? rect.Right : rect.Bottom,
+                length: this.Across(size: this.viewport));
+
+        return this.ScrollTo(along: along, across: across);
+    }
+
+    /// <inheritdoc />
+    Control? ILogicalScrollable.GetControlInDirection(NavigationDirection direction, Control? from) =>
+        this.GetControl(direction: direction, from: from, wrap: false) as Control;
+
+    /// <inheritdoc />
+    void ILogicalScrollable.RaiseScrollInvalidated(EventArgs e) => this.scrollInvalidated?.Invoke(sender: this, e: e);
+
+    /// <inheritdoc />
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        this.isInLayout = true;
+
+        try
+        {
+            return this.MeasureRows(availableSize: availableSize);
+        }
+        finally
+        {
+            this.isInLayout = false;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        this.isInLayout = true;
+
+        try
+        {
+            this.ArrangeRows(finalSize: finalSize);
+        }
+        finally
+        {
+            this.isInLayout = false;
+        }
+
+        return finalSize;
+    }
+
+    /// <inheritdoc />
+    protected override void OnItemsControlChanged(ItemsControl? oldValue)
+    {
+        base.OnItemsControlChanged(oldValue: oldValue);
+
+        // The base removed the children of the items control from before.
+        this.realized.Clear();
+        this.recyclePool.Clear();
+        this.focused = null;
+        this.focusedIndex = -1;
+        this.anchorIndex = -1;
+        this.lengths.Reset(count: 0);
+    }
+
+    /// <inheritdoc />
+    protected override void OnItemsChanged(IReadOnlyList<object?> items, NotifyCollectionChangedEventArgs e)
+    {
+        base.OnItemsChanged(items: items, e: e);
+        this.InvalidateMeasure();
+
+        switch (e.Action)
+        {
+            case NotifyCollectionChangedAction.Add:
+                this.Insert(index: e.NewStartingIndex, count: e.NewItems?.Count ?? 0);
+
+                break;
+            case NotifyCollectionChangedAction.Remove:
+                this.Remove(index: e.OldStartingIndex, count: e.OldItems?.Count ?? 0);
+
+                break;
+            case NotifyCollectionChangedAction.Replace:
+                this.Replace(index: e.OldStartingIndex, count: e.OldItems?.Count ?? 0);
+
+                break;
+            case NotifyCollectionChangedAction.Move when e.OldStartingIndex >= 0:
+                this.Remove(index: e.OldStartingIndex, count: e.OldItems?.Count ?? 0);
+                this.Insert(index: e.NewStartingIndex, count: e.NewItems?.Count ?? 0);
+
+                break;
+            case NotifyCollectionChangedAction.Reset:
+            default:
+                this.Reset(count: items.Count);
+
+                break;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override IInputElement? GetControl(NavigationDirection direction, IInputElement? from, bool wrap)
+    {
+        int count = this.Items.Count;
+        Control? fromControl = from as Control;
+
+        if (count == 0
+            || (fromControl is null && direction is not NavigationDirection.First and not NavigationDirection.Last))
+        {
+            return null;
+        }
+
+        bool isVertical = this.IsVertical;
+        int fromIndex = fromControl is not null ? this.IndexFromContainer(container: fromControl) : -1;
+
+        int toIndex =
+            direction switch
+            {
+                NavigationDirection.First => 0,
+                NavigationDirection.Last => count - 1,
+                NavigationDirection.Next => fromIndex + 1,
+                NavigationDirection.Previous => fromIndex - 1,
+                NavigationDirection.Left when !isVertical => fromIndex - 1,
+                NavigationDirection.Right when !isVertical => fromIndex + 1,
+                NavigationDirection.Up when isVertical => fromIndex - 1,
+                NavigationDirection.Down when isVertical => fromIndex + 1,
+                NavigationDirection.Left
+                    or NavigationDirection.Right
+                    or NavigationDirection.Up
+                    or NavigationDirection.Down => fromIndex,
+                _ => -2
+            };
+
+        if (toIndex == -2)
+        {
+            return null;
+        }
+
+        if (toIndex == fromIndex)
+        {
+            return from;
+        }
+
+        if (wrap)
+        {
+            toIndex =
+                toIndex < 0
+                    ? count - 1
+                    : toIndex >= count
+                        ? 0
+                        : toIndex;
+        }
+
+        return this.ScrollIntoView(index: toIndex);
+    }
+
+    /// <inheritdoc />
+    protected override IEnumerable<Control> GetRealizedContainers() => this.realized.OfType<Control>();
+
+    /// <inheritdoc />
+    protected override Control? ContainerFromIndex(int index)
+    {
+        if (index < 0 || index >= this.Items.Count)
+        {
+            return null;
+        }
+
+        if (index == this.focusedIndex)
+        {
+            return this.focused;
+        }
+
+        if (index >= this.firstRealized && index < this.firstRealized + this.realized.Count)
+        {
+            return this.realized[index: index - this.firstRealized];
+        }
+
+        return this.Items[index: index] is Control item
+               && item.GetValue(property: RecycleKeyProperty) == ItemIsItsOwnContainer
+            ? item
+            : null;
+    }
+
+    /// <inheritdoc />
+    protected override int IndexFromContainer(Control container)
+    {
+        if (ReferenceEquals(objA: container, objB: this.focused))
+        {
+            return this.focusedIndex;
+        }
+
+        int slot = this.realized.IndexOf(item: container);
+
+        return slot >= 0 ? this.firstRealized + slot : -1;
+    }
+
+    /// <inheritdoc />
+    protected override Control? ScrollIntoView(int index)
+    {
+        if (this.isInLayout
+            || index < 0
+            || index >= this.Items.Count
+            || !this.IsEffectivelyVisible
+            || this.ItemsControl is null)
+        {
+            return null;
+        }
+
+        // The first layout gives the row its measured length. A row that is longer than its estimate can
+        // then end below the screen. The second layout shows it.
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            double start = this.lengths.PositionOf(index: index);
+            double end = start + this.lengths.LengthOf(index: index);
+            double along = this.Along(vector: this.offset);
+
+            this.ScrollTo(
+                along: along
+                       + Distance(start: start - along, end: end - along, length: this.Along(size: this.viewport)),
+                across: this.Across(vector: this.offset));
+
+            this.UpdateLayout();
+        }
+
+        return this.ContainerFromIndex(index: index);
+    }
+
+    // The distance to scroll so that a range shows. The start and the end of the range are from the start of the
+    // screen. A range that is longer than the screen shows from its start.
+    private static double Distance(double start, double end, double length) =>
+        start < 0 || end - start > length
+            ? start
+            : end > length
+                ? end - length
+                : 0.0;
+
+    private Size MeasureRows(Size availableSize)
+    {
+        IReadOnlyList<object?> items = this.Items;
+        int count = items.Count;
+        bool isVertical = this.IsVertical;
+        ILogicalScrollable scrollable = this;
+
+        if (this.lengths.Count != count)
+        {
+            this.Reset(count: count);
+        }
+
+        double screen = this.Along(size: availableSize);
+
+        // With no limit, the screen is what the panel shows of itself.
+        if (double.IsInfinity(d: screen))
+        {
+            screen = this.Along(size: this.viewport);
+        }
+
+        Size constraint =
+            isVertical
+                ? new Size(
+                    width: scrollable.CanHorizontallyScroll ? double.PositiveInfinity : availableSize.Width,
+                    height: double.PositiveInfinity)
+                : new Size(
+                    width: double.PositiveInfinity,
+                    height: scrollable.CanVerticallyScroll ? double.PositiveInfinity : availableSize.Height);
+
+        double along = 0.0;
+
+        if (count > 0)
+        {
+            (int anchor, double top) =
+                this.IsAtTheEnd()
+                    ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
+                    : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
+                        ? this.AnchorAt(distance: this.Along(vector: this.offset))
+                        : (this.anchorIndex, this.anchorTop);
+
+            for (int layout = 0; layout < MostLayouts; layout++)
+            {
+                foreach ((int index, Control container) in this.RealizedByIndex())
+                {
+                    this.measuring[key: index] = container;
+                }
+
+                this.realized.Clear();
+                this.RecycleOutside(anchor: anchor, top: top, screen: screen);
+
+                (int first, int last) =
+                    this.Realize(items: items, anchor: anchor, top: top, screen: screen, constraint: constraint);
+
+                this.Keep(first: first, last: last);
+
+                // The new lengths can move the anchor. The offset follows it, in the scroll area.
+                along = this.lengths.PositionOf(index: anchor) - top;
+
+                double inside =
+                    Math.Clamp(value: along, min: 0.0, max: Math.Max(val1: 0.0, val2: this.lengths.Total - screen));
+
+                if (Math.Abs(value: inside - along) < 0.5)
+                {
+                    along = inside;
+
+                    break;
+                }
+
+                along = inside;
+                (anchor, top) = this.AnchorAt(distance: along);
+            }
+        }
+        else
+        {
+            this.RecycleAll();
+        }
+
+        this.isCountChanged = false;
+        this.isOffsetFromOutside = false;
+        this.MeasureFocused(constraint: constraint);
+
+        this.crossLength = 0.0;
+
+        foreach (Control container in this.realized.OfType<Control>())
+        {
+            this.crossLength = Math.Max(val1: this.crossLength, val2: this.Across(size: container.DesiredSize));
+        }
+
+        double total = this.lengths.Total;
+        double acrossScreen = this.Across(size: availableSize);
+
+        double across =
+            Math.Clamp(
+                value: this.Across(vector: this.offset),
+                min: 0.0,
+                max: Math.Max(
+                    val1: 0.0,
+                    val2: this.crossLength - (double.IsInfinity(d: acrossScreen) ? this.crossLength : acrossScreen)));
+
+        this.SetScroll(
+            newOffset: this.Vector(along: along, across: across),
+            newExtent: this.Size(along: total, across: this.crossLength),
+            newViewport: this.Size(
+                along: screen,
+                across: double.IsInfinity(d: acrossScreen) ? this.crossLength : acrossScreen));
+
+        return this.Size(
+            along: Math.Min(val1: total, val2: screen),
+            across: double.IsInfinity(d: acrossScreen)
+                ? this.crossLength
+                : Math.Min(val1: this.crossLength, val2: acrossScreen));
+    }
+
+    // Makes and measures the containers from the anchor until they fill the screen, in the two directions.
+    // Each container that this layout does not use stays in the dictionary of the measure.
+    private (int First, int Last) Realize(
+        IReadOnlyList<object?> items,
+        int anchor,
+        double top,
+        double screen,
+        Size constraint)
+    {
+        int count = items.Count;
+        int last = anchor;
+        double edge = top;
+
+        for (int index = anchor; index < count && (index == anchor || edge < screen); index++)
+        {
+            edge += this.MeasureRow(items: items, index: index, constraint: constraint);
+            last = index;
+        }
+
+        int first = anchor;
+        edge = top;
+
+        for (int index = anchor - 1; index >= 0 && edge > 0; index--)
+        {
+            edge -= this.MeasureRow(items: items, index: index, constraint: constraint);
+            first = index;
+        }
+
+        return (first, last);
+    }
+
+    // Measures the container of a position, and keeps its length.
+    private double MeasureRow(IReadOnlyList<object?> items, int index, Size constraint)
+    {
+        if (!this.measuring.TryGetValue(key: index, value: out Control? container))
+        {
+            container = this.ContainerFor(items: items, index: index);
+            this.measuring[key: index] = container;
+        }
+
+        container.Measure(availableSize: constraint);
+
+        double length = this.Along(size: container.DesiredSize);
+
+        // The container shows the item that the control gave it last, which can trail the list.
+        if (container.DataContext is RowPlaceholder)
+        {
+            this.lengths.SetPlaceholder(length: length);
+        }
+        else
+        {
+            this.lengths.Set(index: index, length: length);
+        }
+
+        return this.lengths.LengthOf(index: index);
+    }
+
+    // Recycles each container that the next layout does not show, as far as the lengths now tell, before
+    // the layout makes a container. Thus, the new rows can use the containers that left. The control also
+    // gets each container that leaves before a container that comes.
+    private void RecycleOutside(int anchor, double top, double screen)
+    {
+        double start = this.lengths.PositionOf(index: anchor) - top;
+        int first = this.lengths.IndexAt(distance: start);
+        int last = this.lengths.IndexAt(distance: start + screen);
+        List<int> outside = [.. this.measuring.Keys.Where(predicate: index => index < first || index > last)];
+
+        foreach (int index in outside)
+        {
+            this.Recycle(container: this.measuring[key: index], index: index);
+            this.measuring.Remove(key: index);
+        }
+    }
+
+    // Moves the containers of the range into the realized list, and recycles each other container of the
+    // measure.
+    private void Keep(int first, int last)
+    {
+        this.firstRealized = first;
+
+        for (int index = first; index <= last; index++)
+        {
+            this.realized.Add(item: this.measuring[key: index]);
+            this.measuring.Remove(key: index);
+        }
+
+        foreach ((int index, Control container) in this.measuring)
+        {
+            this.Recycle(container: container, index: index);
+        }
+
+        this.measuring.Clear();
+    }
+
+    private void MeasureFocused(Size constraint)
+    {
+        if (this.focused is not { } container)
+        {
+            return;
+        }
+
+        container.Measure(availableSize: constraint);
+    }
+
+    private void ArrangeRows(Size finalSize)
+    {
+        bool isVertical = this.IsVertical;
+        double screen = this.Along(size: finalSize);
+        double along = this.Along(vector: this.offset);
+        double across = -this.Across(vector: this.offset);
+        double width = Math.Max(val1: this.Across(size: finalSize), val2: this.crossLength);
+        double edge = this.lengths.PositionOf(index: this.firstRealized) - along;
+
+        int anchor = -1;
+        double anchorTop = 0.0;
+
+        for (int slot = 0; slot < this.realized.Count; slot++)
+        {
+            int index = this.firstRealized + slot;
+            double length = this.lengths.LengthOf(index: index);
+
+            if (this.realized[index: slot] is { } container)
+            {
+                container.Arrange(
+                    rect: isVertical
+                        ? new Rect(x: across, y: edge, width: width, height: length)
+                        : new Rect(x: edge, y: across, width: length, height: width));
+
+                if (edge + length > 0
+                    && edge < screen
+                    && (anchor < 0 || Math.Abs(value: edge) < Math.Abs(value: anchorTop)))
+                {
+                    anchor = index;
+                    anchorTop = edge;
+                }
+            }
+
+            edge += length;
+        }
+
+        this.anchorIndex = anchor;
+        this.anchorTop = anchorTop;
+
+        if (this.focused is { } focusedContainer)
+        {
+            double start = this.lengths.PositionOf(index: this.focusedIndex) - along;
+            double length = this.Along(size: focusedContainer.DesiredSize);
+
+            focusedContainer.Arrange(
+                rect: isVertical
+                    ? new Rect(x: across, y: start, width: width, height: length)
+                    : new Rect(x: start, y: across, width: length, height: width));
+        }
+    }
+
+    // True when the screen showed the end of the list at the last layout, and the count did not change
+    // since. A list at its end stays at its end while its rows change their lengths.
+    private bool IsAtTheEnd()
+    {
+        double screen = this.Along(size: this.viewport);
+        double total = this.Along(size: this.extent);
+
+        return !this.isCountChanged && total > screen && this.Along(vector: this.offset) >= total - screen - 0.5;
+    }
+
+    // The last position, with its bottom at the bottom of the screen.
+    private (int Index, double Top) AnchorAtTheEnd(IReadOnlyList<object?> items, Size constraint, double screen)
+    {
+        int last = items.Count - 1;
+
+        foreach ((int index, Control container) in this.RealizedByIndex())
+        {
+            this.measuring[key: index] = container;
+        }
+
+        this.realized.Clear();
+
+        return (last, screen - this.MeasureRow(items: items, index: last, constraint: constraint));
+    }
+
+    // The position that covers a distance from the start of the list. Also, the top of that position on a screen that
+    // starts at the distance.
+    private (int Index, double Top) AnchorAt(double distance)
+    {
+        int index = this.lengths.IndexAt(distance: distance);
+
+        return (index, this.lengths.PositionOf(index: index) - distance);
+    }
+
+    // Sets the offset from the panel, and lays out the rows from there.
+    private bool ScrollTo(double along, double across)
+    {
+        double total = this.Along(size: this.extent);
+        double screen = this.Along(size: this.viewport);
+
+        Vector newOffset =
+            this.Vector(
+                along: Math.Clamp(value: along, min: 0.0, max: Math.Max(val1: 0.0, val2: total - screen)),
+                across: Math.Clamp(
+                    value: across,
+                    min: 0.0,
+                    max: Math.Max(val1: 0.0, val2: this.Across(size: this.extent) - this.Across(size: this.viewport))));
+
+        if (newOffset == this.offset)
+        {
+            return false;
+        }
+
+        this.offset = newOffset;
+        this.isOffsetFromOutside = true;
+        this.InvalidateMeasure();
+        this.RaiseScroll();
+
+        return true;
+    }
+
+    private void SetScroll(Vector newOffset, Size newExtent, Size newViewport)
+    {
+        if (newOffset == this.offset && newExtent == this.extent && newViewport == this.viewport)
+        {
+            return;
+        }
+
+        this.offset = newOffset;
+        this.extent = newExtent;
+        this.viewport = newViewport;
+        this.RaiseScroll();
+    }
+
+    private void RaiseScroll()
+    {
+        this.isRaisingScroll = true;
+
+        try
+        {
+            this.Scrollable.RaiseScrollInvalidated(e: EventArgs.Empty);
+        }
+        finally
+        {
+            this.isRaisingScroll = false;
+        }
+    }
+
+    private IEnumerable<(int Index, Control Container)> RealizedByIndex()
+    {
+        for (int slot = 0; slot < this.realized.Count; slot++)
+        {
+            if (this.realized[index: slot] is { } container)
+            {
+                yield return (this.firstRealized + slot, container);
+            }
+        }
+    }
+
+    private Control ContainerFor(IReadOnlyList<object?> items, int index)
+    {
+        if (index == this.focusedIndex && this.focused is { } container)
+        {
+            this.focused = null;
+            this.focusedIndex = -1;
+
+            return container;
+        }
+
+        object? item = items[index: index];
+        ItemContainerGenerator generator = this.Generator;
+
+        if (!generator.NeedsContainer(item: item, index: index, recycleKey: out object? recycleKey))
+        {
+            return this.ItemAsItsOwnContainer(item: item, index: index);
+        }
+
+        if (recycleKey is not null
+            && this.recyclePool.TryGetValue(key: recycleKey, value: out Stack<Control>? pool)
+            && pool.TryPop(result: out Control? recycled))
+        {
+            recycled.SetCurrentValue(property: IsVisibleProperty, value: true);
+            generator.PrepareItemContainer(container: recycled, item: item, index: index);
+            this.AddInternalChild(control: recycled);
+            generator.ItemContainerPrepared(container: recycled, item: item, index: index);
+
+            return recycled;
+        }
+
+        Control created = generator.CreateContainer(item: item, index: index, recycleKey: recycleKey);
+        created.SetValue(property: RecycleKeyProperty, value: recycleKey);
+        generator.PrepareItemContainer(container: created, item: item, index: index);
+        this.AddInternalChild(control: created);
+        generator.ItemContainerPrepared(container: created, item: item, index: index);
+
+        return created;
+    }
+
+    private Control ItemAsItsOwnContainer(object? item, int index)
+    {
+        if (item is not Control control)
+        {
+            throw new InvalidOperationException(message: "An item with no container must be a control.");
+        }
+
+        if (!control.IsSet(property: RecycleKeyProperty))
+        {
+            ItemContainerGenerator generator = this.Generator;
+
+            generator.PrepareItemContainer(container: control, item: control, index: index);
+            this.AddInternalChild(control: control);
+            control.SetValue(property: RecycleKeyProperty, value: ItemIsItsOwnContainer);
+            generator.ItemContainerPrepared(container: control, item: item, index: index);
+        }
+
+        control.SetCurrentValue(property: IsVisibleProperty, value: true);
+
+        return control;
+    }
+
+    // A container whose row leaves the screen.
+    private void Recycle(Control container, int index)
+    {
+        object? recycleKey = container.GetValue(property: RecycleKeyProperty);
+
+        if (recycleKey is null)
+        {
+            this.Generator.ClearItemContainer(container: container);
+            this.RemoveInternalChild(child: container);
+        }
+        else if (recycleKey == ItemIsItsOwnContainer)
+        {
+            container.SetCurrentValue(property: IsVisibleProperty, value: false);
+        }
+        else if (this.ItemsControl is { } itemsControl
+                 && ReferenceEquals(
+                     objA: KeyboardNavigation.GetTabOnceActiveElement(element: itemsControl),
+                     objB: container))
+        {
+            this.focused = container;
+            this.focusedIndex = index;
+        }
+        else
+        {
+            this.ToPool(container: container, recycleKey: recycleKey);
+        }
+    }
+
+    // A container whose item left the list.
+    private void RecycleRemoved(Control container)
+    {
+        object? recycleKey = container.GetValue(property: RecycleKeyProperty);
+
+        if (recycleKey is null)
+        {
+            this.Generator.ClearItemContainer(container: container);
+            this.RemoveInternalChild(child: container);
+        }
+        else if (recycleKey == ItemIsItsOwnContainer)
+        {
+            this.RemoveInternalChild(child: container);
+        }
+        else
+        {
+            this.ToPool(container: container, recycleKey: recycleKey);
+        }
+    }
+
+    private void ToPool(Control container, object recycleKey)
+    {
+        this.Generator.ClearItemContainer(container: container);
+
+        if (!this.recyclePool.TryGetValue(key: recycleKey, value: out Stack<Control>? pool))
+        {
+            pool = new Stack<Control>();
+            this.recyclePool[key: recycleKey] = pool;
+        }
+
+        pool.Push(item: container);
+        container.SetCurrentValue(property: IsVisibleProperty, value: false);
+        this.RemoveInternalChild(child: container);
+    }
+
+    private void RecycleAll()
+    {
+        foreach (Control container in this.realized.OfType<Control>())
+        {
+            this.RecycleRemoved(container: container);
+        }
+
+        this.realized.Clear();
+        this.RecycleFocused();
+    }
+
+    private void RecycleFocused()
+    {
+        if (this.focused is { } container)
+        {
+            this.RecycleRemoved(container: container);
+        }
+
+        this.focused = null;
+        this.focusedIndex = -1;
+    }
+
+    private void Insert(int index, int count)
+    {
+        this.isCountChanged = true;
+        this.lengths.Insert(index: index, count: count);
+
+        if (this.anchorIndex >= index)
+        {
+            this.anchorIndex += count;
+        }
+
+        if (this.focused is { } container && this.focusedIndex >= index)
+        {
+            this.MoveIndex(container: container, oldIndex: this.focusedIndex, newIndex: this.focusedIndex + count);
+            this.focusedIndex += count;
+        }
+
+        if (this.realized.Count == 0 || index > this.LastRealizedIndex)
+        {
+            return;
+        }
+
+        if (index <= this.firstRealized)
+        {
+            this.MoveRealized(from: 0, by: count);
+            this.firstRealized += count;
+
+            return;
+        }
+
+        // The new positions are in the range. They get empty slots, which the next measure fills.
+        int slot = index - this.firstRealized;
+        this.MoveRealized(from: slot, by: count);
+        this.realized.InsertRange(index: slot, collection: Enumerable.Repeat<Control?>(element: null, count: count));
+    }
+
+    private void Remove(int index, int count)
+    {
+        this.isCountChanged = true;
+        this.lengths.Remove(index: index, count: count);
+
+        if (this.anchorIndex >= index + count)
+        {
+            this.anchorIndex -= count;
+        }
+        else if (this.anchorIndex >= index)
+        {
+            this.anchorIndex = index;
+        }
+
+        if (this.focused is { } container)
+        {
+            if (this.focusedIndex >= index + count)
+            {
+                this.MoveIndex(container: container, oldIndex: this.focusedIndex, newIndex: this.focusedIndex - count);
+                this.focusedIndex -= count;
+            }
+            else if (this.focusedIndex >= index)
+            {
+                this.RecycleFocused();
+            }
+        }
+
+        if (this.realized.Count == 0 || index > this.LastRealizedIndex)
+        {
+            return;
+        }
+
+        int from = Math.Max(val1: index, val2: this.firstRealized);
+        int to = Math.Min(val1: index + count, val2: this.LastRealizedIndex + 1);
+
+        for (int position = from; position < to; position++)
+        {
+            if (this.realized[index: position - this.firstRealized] is { } removed)
+            {
+                this.RecycleRemoved(container: removed);
+            }
+        }
+
+        if (to > from)
+        {
+            this.realized.RemoveRange(index: from - this.firstRealized, count: to - from);
+        }
+
+        // The containers after the removed positions move down.
+        int firstAfter = Math.Max(val1: 0, val2: to - this.firstRealized - (to - from));
+        this.MoveRealized(from: firstAfter, by: -count);
+
+        this.firstRealized =
+            this.firstRealized >= index + count
+                ? this.firstRealized - count
+                : Math.Min(val1: this.firstRealized, val2: index);
+    }
+
+    private void Replace(int index, int count)
+    {
+        for (int position = index; position < index + count; position++)
+        {
+            // A new item has a length that the panel did not measure.
+            this.lengths.Forget(index: position);
+
+            if (position >= this.firstRealized && position <= this.LastRealizedIndex)
+            {
+                int slot = position - this.firstRealized;
+
+                if (this.realized[index: slot] is { } replaced)
+                {
+                    this.RecycleRemoved(container: replaced);
+                    this.realized[index: slot] = null;
+                }
+            }
+
+            if (position == this.focusedIndex)
+            {
+                this.RecycleFocused();
+            }
+        }
+    }
+
+    private void Reset(int count)
+    {
+        this.isCountChanged = true;
+        this.RecycleAll();
+        this.lengths.Reset(count: count);
+
+        if (this.anchorIndex >= count)
+        {
+            this.anchorIndex = -1;
+        }
+    }
+
+    // Gives each realized container from a slot on its new position.
+    private void MoveRealized(int from, int by)
+    {
+        for (int slot = from; slot < this.realized.Count; slot++)
+        {
+            if (this.realized[index: slot] is { } container)
+            {
+                int oldIndex = this.firstRealized + slot;
+                this.MoveIndex(container: container, oldIndex: oldIndex, newIndex: oldIndex + by);
+            }
+        }
+    }
+
+    private void MoveIndex(Control container, int oldIndex, int newIndex) =>
+        this.ItemContainerGenerator?.ItemContainerIndexChanged(
+            container: container,
+            oldIndex: oldIndex,
+            newIndex: newIndex);
+
+    private double Along(Size size) => this.IsVertical ? size.Height : size.Width;
+
+    private double Across(Size size) => this.IsVertical ? size.Width : size.Height;
+
+    private double Along(Vector vector) => this.IsVertical ? vector.Y : vector.X;
+
+    private double Across(Vector vector) => this.IsVertical ? vector.X : vector.Y;
+
+    private Size Size(double along, double across) =>
+        this.IsVertical ? new Size(width: across, height: along) : new Size(width: along, height: across);
+
+    private Vector Vector(double along, double across) =>
+        this.IsVertical ? new Vector(x: across, y: along) : new Vector(x: along, y: across);
+}

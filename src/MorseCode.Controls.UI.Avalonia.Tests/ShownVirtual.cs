@@ -165,6 +165,23 @@ internal sealed class ShownVirtual : IDisposable
             isVisible: true);
 
     /// <summary>
+    ///     Shows the control with a panel of the test and with no placeholder template, and runs its
+    ///     first layout.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="rowHeight">The height of each row.</param>
+    /// <param name="panel">Makes the panel of the control.</param>
+    /// <returns>The shown control.</returns>
+    public static ShownVirtual WithNoPlaceholderTemplate(IVirtualItemsSource model, int rowHeight, Func<Panel> panel) =>
+        new(
+            model: model,
+            buffer: Maybe<int>.None,
+            panel: Maybe<Func<Panel>>.Some(value: panel),
+            rowHeight: rowHeight,
+            placeholderHeight: Maybe<int>.None,
+            isVisible: true);
+
+    /// <summary>
     ///     Shows the window with the control not visible, and runs the first layout. A layout does not
     ///     measure the control. Thus, the control has no template and no panel until it is visible.
     /// </summary>
