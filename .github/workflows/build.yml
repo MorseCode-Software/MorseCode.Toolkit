@@ -149,8 +149,9 @@ jobs:
 
       # The analyzers and the code fixes of MorseCode.Analyzers on Roslyn 4.4, the oldest that the
       # package supports, and on Roslyn 4.8, the oldest on which MC0003 has something to report. The
-      # Test step runs them on a later Roslyn only. It comes after the coverage and the pack so that a
-      # failure here still leaves those behind. See Verify-Roslyn-Floor in build.cake.
+      # continuation analyzer of MorseCode.StagedConstruction, MC1001 to MC1007, on Roslyn 4.4 too.
+      # The Test step runs them on a later Roslyn only. It comes after the coverage and the pack so
+      # that a failure here still leaves those behind. See Verify-Roslyn-Floor in build.cake.
       - name: Verify the Roslyn floor
         run: dotnet cake --target=Verify-Roslyn-Floor --exclusive --configuration=${{ env.CONFIGURATION }}
 
