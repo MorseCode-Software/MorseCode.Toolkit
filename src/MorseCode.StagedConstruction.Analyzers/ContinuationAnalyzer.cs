@@ -673,14 +673,13 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     // Where the handle goes, as text for the message, or null if the analyzer can follow it there.
     private static string? Destination(Continuation continuation, IOperation reference)
     {
-        // A Select of the handle is the handle, thus the use of the last Select is the use to examine.
+        // A Select of the handle is the handle, and so is a ?? whose left side gives only the handle. Thus, the
+        // use of the last of these is the use to examine.
         IOperation handle = reference;
 
-        while (OperationTree.User(operation: handle) is IInvocationOperation select
-               && continuation.Symbols.IsSelect(method: select.TargetMethod)
-               && OperationTree.Same(first: select.Instance, second: handle))
+        while (HandleUser(continuation: continuation, handle: handle) is { } user)
         {
-            handle = select;
+            handle = user;
         }
 
         return OperationTree.User(operation: StoredValue(handle: handle)) switch
@@ -741,6 +740,32 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
 
             _ => "is used in an expression"
         };
+    }
+
+    // The operation that uses the handle and is also the handle: a Select of it, or a ?? that has it on the
+    // left side. The handle can get to the left side as a result of a conditional or a switch expression.
+    // Null if the use is not such an operation, or if a different value of the left side is not the handle.
+    private static IOperation? HandleUser(Continuation continuation, IOperation handle)
+    {
+        if (OperationTree.User(operation: handle) is IInvocationOperation select
+            && continuation.Symbols.IsSelect(method: select.TargetMethod)
+            && OperationTree.Same(first: select.Instance, second: handle))
+        {
+            return select;
+        }
+
+        IOperation side = handle;
+
+        while (Choice(value: side) is { } choice and not ICoalesceOperation)
+        {
+            side = choice;
+        }
+
+        return OperationTree.User(operation: side) is ICoalesceOperation coalescing
+               && OperationTree.Same(first: coalescing.Value, second: side)
+               && continuation.IsHandle(operation: coalescing)
+            ? coalescing
+            : null;
     }
 
     // A declaration or an assignment can store a conditional, a null coalescing, or a switch expression in
