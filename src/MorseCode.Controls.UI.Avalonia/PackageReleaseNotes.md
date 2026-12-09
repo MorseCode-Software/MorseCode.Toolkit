@@ -79,9 +79,9 @@ became rows of another height. With no PlaceholderTemplate and rows of 40, movin
 bottom of a list of 1,000 stopped 120 short of the end, and the last rows had no container. The
 control now scrolls to the last position once, after those rows are laid out. It does so only when
 the last scroll of the user put the list at its end, and the list is still at its end as the rows
-arrive. A list that the user stopped short of the end is not moved, even when Avalonia moves the
-offset to the end while it lays out the placeholders. Neither is a list that a ScrollViewer around
-the control scrolls. A scroll away after that stays.
+arrive. A list that the user stopped short of the end is not moved, even with a panel that moves
+the offset to the end while it lays out placeholders lower than the rows. Neither is a list that a
+ScrollViewer around the control scrolls. A scroll away after that stays.
 
 Fixed: a scroll request made while the list was hidden was reported as handled, and the list
 never scrolled. The control checked only that it was loaded and had a panel. The panel of Avalonia
@@ -101,9 +101,10 @@ reported a smaller range. The view model dropped the rows outside it, the layout
 placeholders for them, and the control asked for the rows again. With Buffer at 0, a scroll by
 three rows, a removal on screen, or an addition at an end on screen never settled, because the
 dispatcher always had a report to run. With the default Buffer of 10, a removal on screen brought
-the rows three times. The control now reads the first and the last position from the
-VirtualizingStackPanel, which keeps the place of a recycled container. With another panel in
-ItemsPanel, the control waits for the layout of the panel before it reads the containers.
+the rows three times. The control now reads the first and the last position from its panel,
+VirtualizingRowPanel or VirtualizingStackPanel, each of which keeps the place of a recycled
+container. With another panel in ItemsPanel, the control waits for the layout of the panel before
+it reads the containers.
 
 The control now finds the range that shows without a list. With the default panel, it reads two
 numbers from the panel. With another panel, it makes one pass over the realized containers. With
@@ -176,9 +177,21 @@ part, the rows went there, and the cycle repeated. With rows 20 to 92 high and n
 PlaceholderTemplate, a scroll request for position 300 of 1,000 and a move of the thumb to the
 middle never settled, and a move of the thumb to 30 percent ended at position 91 where the
 placeholders had shown 137 to 149. A row template that builds a view for each row and one that
-reuses its view were both affected. The control now has the panel measure before the containers
-whose rows changed, so the first container on screen keeps its place, and once more after that
-layout, so the size of the scroll area comes from the new rows.
+reuses its view were both affected. The default ItemsPanel is now VirtualizingRowPanel, described
+below, which puts each row at the sum of the heights of the rows before it. A row that arrives in
+place of a placeholder keeps its place, and the list does not move. A list that sets
+VirtualizingStackPanel in ItemsPanel keeps the behavior of that panel.
+
+New: VirtualizingRowPanel, the default ItemsPanel of VirtualizingItemsControl. It keeps the height
+of each row that it has measured, and counts a row that it has not measured at the average height.
+Each row sits at the sum of the heights of the rows before it. When a row above the screen changes
+height, the offset moves by the same amount, so the rows on screen stay where they are. A
+placeholder counts at the average height of the rows, not at its own height, so placeholders no
+longer make the scroll area shorter or longer. Until the first row arrives, the placeholders give
+the average, so a placeholder should still be about as high as a row. Set Orientation to
+Horizontal for a list from left to right. Another virtualizing panel in ItemsPanel still works.
+With VirtualizingStackPanel, rows of different heights can move the rows on screen when they
+arrive, and a placeholder must be about as high as a row.
 
 Fixed: a row that is itself a ContentControl, such as a Button or a UserControl, lost its own
 content. Such an item is its own container, and the control set the row template as the

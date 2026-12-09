@@ -28,11 +28,12 @@ dependency on Avalonia. So the project that holds your view models does not need
 The control has a position for every item in the whole list. That gives you a scroll bar of the
 right length, a scroll area of the right size, and a working `ScrollIntoView`, as with any list.
 
-Avalonia's `VirtualizingStackPanel` makes containers only for the positions that are on screen.
-The control watches those containers and reports two ranges in one value: the positions on screen,
-and a wider range that it wants rows for. Your view model turns the wider range into rows and hands
-them back: the rows, and the position of the first one. The control shows each row at its position.
-A position that has no row yet shows the `PlaceholderTemplate` instead, until the rows arrive.
+The control's panel, `VirtualizingRowPanel`, makes containers only for the positions that are on
+screen. The control watches those containers and reports two ranges in one value: the positions on
+screen, and a wider range that it wants rows for. Your view model turns the wider range into rows
+and hands them back: the rows, and the position of the first one. The control shows each row at its
+position. A position that has no row yet shows the `PlaceholderTemplate` instead, until the rows
+arrive.
 
 ```text
  panel realizes containers ──► range ──► view model: Slice, then Map
@@ -157,7 +158,7 @@ scrolled out. If you need every row that exists, collect them in `project` and d
 
 `Visible` holds only rows that are really on screen. If a parent clips part of the list, the rows
 it hides are left out, even though the panel can still keep containers for them. A panel other than
-the default one is read as a list from top to bottom.
+`VirtualizingRowPanel` or `VirtualizingStackPanel` is read as a list from top to bottom.
 
 The rows sit in one line along the scroll direction, so every visible row is fully on screen
 except possibly the first and the last. The report carries those two as `FirstVisibilityAmount` and
@@ -381,9 +382,9 @@ It does not ask Avalonia for a new container. A XAML `DataTemplate` keeps the vi
 built and gives it the new row as its `DataContext`, so everything the view shows has to come from
 a binding. That is how a XAML view normally works, so most views need no change.
 
-The control does this to keep the list where it is. A panel that loses every container on screen
-has to estimate its position from an average row height, and after a jump that estimate can be a
-different part of the list.
+The control does this so that the panel keeps each container where it is. Avalonia's
+`VirtualizingStackPanel`, for one, estimates its position from an average row height when it loses
+every container on screen, and after a jump that estimate can be a different part of the list.
 
 It has these consequences:
 
@@ -454,15 +455,20 @@ What follows from that:
 
 ### Give the placeholder the height of a row
 
-Avalonia fills the screen with whatever height the rows have. A placeholder with no height looks
-like many short rows, so Avalonia would ask for far more positions than fit on the screen, and the
-view model would build rows nobody can see. Make the placeholder about as high as a row. A list
-that runs from left to right fills the screen by width, so there, make the placeholder about as wide
-as a row.
+The default panel gives each placeholder the average height of the rows it has shown, not the
+placeholder's own height. The screen then holds as many positions as it would hold rows, and the
+list does not grow or shrink when rows replace placeholders. Until the first row arrives, the panel
+has only the placeholders to go by, so make the placeholder about as high as a row. A list that runs
+from left to right goes by width, so there, make the placeholder about as wide as a row.
 
-If rows differ in height, use a typical height. Avalonia corrects its estimate as real rows
-arrive. When rows arrive in place of the placeholders on screen, the list stays at those positions,
-however much the heights of the rows differ from each other and from the placeholder.
+If rows differ in height, use a typical height. Each row sits at the sum of the heights of the rows
+before it, and a row that has not been on screen yet counts at the average. When rows arrive in
+place of the placeholders on screen, the list stays at those positions, however much the heights of
+the rows differ from each other and from the placeholder.
+
+With another panel in `ItemsPanel`, the placeholder's own height counts. A placeholder with no
+height then looks like many short rows, so Avalonia asks for far more positions than fit on the
+screen, and the view model builds rows nobody can see. See [Choose the panel](#choose-the-panel).
 
 A placeholder that is lower or higher than a row does not make a scroll miss. A scroll request
 and `ScrollIntoView` scroll again once the row is there. A placeholder as high as a row avoids that
@@ -470,8 +476,8 @@ second scroll.
 
 When the user scrolls the list to its end, the list stays at its end as the placeholders there
 become rows. This holds only for an end that the user scrolled to, in the list's own scroll viewer.
-When the user stops short of the end, the list stays there, even when Avalonia moves the offset to
-the end while it lays out the placeholders. A list that a `ScrollViewer` around the control scrolls is not kept at
+When the user stops short of the end, the list stays there, even with a panel that moves the offset
+to the end while it lays out placeholders that are lower than the rows. A list that a `ScrollViewer` around the control scrolls is not kept at
 its end. Neither is a list that Avalonia moves away from the end before the rows arrive.
 
 With no `PlaceholderTemplate`, a placeholder is an empty line of text: it shows nothing, it is as
@@ -495,10 +501,32 @@ builds rows for `Ahead` too, as shown in
 [When the rows do not come from a collection](#when-the-rows-do-not-come-from-a-collection).
 
 If it builds rows only for `Constructed`, it gets there in two steps: the control reports again as
-soon as it sees the new count, and the view model answers with the row. With the default panel that
-happens before the next layout, so no placeholder shows. With a panel other than the default
-`VirtualizingStackPanel`, the second report can wait for a layout, and that layout shows a
-placeholder at the new position.
+soon as it sees the new count, and the view model answers with the row. With `VirtualizingRowPanel`
+or `VirtualizingStackPanel` that happens before the next layout, so no placeholder shows. With any
+other panel, the second report can wait for a layout, and that layout shows a placeholder at the new
+position.
+
+### Choose the panel
+
+The default `ItemsPanel` is `VirtualizingRowPanel`, which comes with this package. It keeps the
+height of every row it has shown and puts each row at the sum of the heights of the rows before it.
+A row it has not shown counts at the average height. So the list does not jump when rows of
+different heights arrive, and when a row above the screen changes height, the rows on screen stay
+where they are.
+
+For a list that runs from left to right, set the panel's `Orientation`:
+
+```xml
+<mc:VirtualizingItemsControl.ItemsPanel>
+    <ItemsPanelTemplate>
+        <mc:VirtualizingRowPanel Orientation="Horizontal" />
+    </ItemsPanelTemplate>
+</mc:VirtualizingItemsControl.ItemsPanel>
+```
+
+Another virtualizing panel works too. Avalonia's `VirtualizingStackPanel` finds the first row to
+show from an average height, so with rows of different heights, the rows on screen can move when
+new rows arrive, and the placeholder must be about as high as a row.
 
 ### The control uses the style of `ListBox`
 
