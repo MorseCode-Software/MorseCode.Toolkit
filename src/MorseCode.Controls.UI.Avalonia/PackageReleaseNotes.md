@@ -208,9 +208,10 @@ VirtualizingStackPanel does: it gives the scroll viewer an irregular snap point 
 its start, center, or end as the alignment says, from the same sums that place the rows. Set
 ScrollViewer.VerticalSnapPointsType, or HorizontalSnapPointsType for a list from left to right, on
 the control. A row the panel has not shown yet counts at the average height, so a snap to such a
-row can stop a little off its edge. Setting AreVerticalSnapPointsRegular or
-AreHorizontalSnapPointsRegular throws NotSupportedException, because the rows have their own
-heights. Another virtualizing panel in ItemsPanel still works.
+row can stop a little off its edge, and it stays there when the row shows. Setting
+AreVerticalSnapPointsRegular or AreHorizontalSnapPointsRegular to true throws
+NotSupportedException, because the rows have their own heights. Setting either to false does
+nothing. Another virtualizing panel in ItemsPanel still works.
 With VirtualizingStackPanel, rows of different heights can move the rows on screen when they
 arrive, and a placeholder must be about as high as a row. The Bounds of a container in
 VirtualizingRowPanel is relative to the screen, not to the start of the list as in

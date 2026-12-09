@@ -544,9 +544,10 @@ template:
 ```
 
 A row the panel has not shown yet counts at the average height, so a scroll that snaps to one of
-those rows can stop a little short of its edge or past it. The snap points are always irregular:
-setting `AreVerticalSnapPointsRegular` or `AreHorizontalSnapPointsRegular` throws a
-`NotSupportedException`.
+those rows can stop a little short of its edge or past it. The scroll stays where it stopped when
+that row then shows, because the panel does not snap a second time. The snap points are always
+irregular: setting `AreVerticalSnapPointsRegular` or `AreHorizontalSnapPointsRegular` to `false`
+does nothing, and setting either to `true` throws a `NotSupportedException`.
 
 Another virtualizing panel works too. Avalonia's `VirtualizingStackPanel` finds the first row to
 show from an average height, so with rows of different heights, the rows on screen can move when
