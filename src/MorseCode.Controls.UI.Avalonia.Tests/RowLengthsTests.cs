@@ -153,6 +153,136 @@ public sealed class RowLengthsTests
         await Assert.That(lengths.IndexAt(distance: startOfTheLast - 1)).IsEqualTo(expected: last - 1);
     }
 
+    // The lengths use memory for the blocks that hold a measured row, and not for the count.
+    [Test]
+    public async Task TheMemoryGrowsWithTheMeasuredRowsAndNotWithTheCount()
+    {
+        const long mostBytes = 1024 * 1024;
+        long start = GC.GetAllocatedBytesForCurrentThread();
+
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: int.MaxValue - 1);
+
+        for (int index = 1_000_000_000; index < 1_000_000_020; index++)
+        {
+            lengths.Set(index: index, length: 30);
+        }
+
+        lengths.Insert(index: 0, count: 1);
+        lengths.Remove(index: 0, count: 1);
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+
+        await Assert.That(lengths.PositionOf(index: 1_000_000_020))
+            .IsEqualTo(expected: 1_000_000_020 * 30.0);
+
+        await Assert.That(allocated).IsLessThan(maximum: mostBytes);
+    }
+
+    // Measured blocks far apart, with no block between them. Each position and each distance agrees with
+    // the lengths one at a time.
+    [Test]
+    public async Task MeasuredBlocksFarApartGiveEachPositionItsStart()
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        Model model = new(count: 5000);
+        lengths.Reset(count: 5000);
+
+        int[] measured = [3, 4, 1000, 1001, 1279, 1280, 4999];
+
+        foreach (int index in measured)
+        {
+            lengths.Set(index: index, length: index % 7 + 1);
+            model.Lengths[key: index] = index % 7 + 1;
+        }
+
+        await EachStartAndDistanceAgree(lengths: lengths, model: model);
+    }
+
+    // An Insert, a Remove, and a Reset between measured blocks that are far apart.
+    [Test]
+    public async Task ACountChangeBetweenMeasuredBlocksMovesTheBlocksAfterIt()
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        Model model = new(count: 3000);
+        lengths.Reset(count: 3000);
+
+        int[] measured = [10, 11, 2500, 2900];
+
+        foreach (int index in measured)
+        {
+            lengths.Set(index: index, length: 40 + index % 3);
+            model.Lengths[key: index] = 40 + index % 3;
+        }
+
+        lengths.Insert(index: 1000, count: 700);
+        model.Insert(index: 1000, count: 700);
+
+        await EachStartAndDistanceAgree(lengths: lengths, model: model);
+
+        lengths.Remove(index: 500, count: 1500);
+        model.Remove(index: 500, count: 1500);
+
+        await EachStartAndDistanceAgree(lengths: lengths, model: model);
+
+        double estimate = lengths.Estimate;
+        lengths.Reset(count: 3000);
+
+        await Assert.That(lengths.IsMeasured(index: 10)).IsFalse();
+        await Assert.That(lengths.Total).IsEqualTo(expected: 3000 * estimate);
+    }
+
+    // When the last measured row of a block is no longer measured, each position of the block gets the estimate.
+    [Test]
+    public async Task AForgottenLastRowOfABlockGivesTheBlockTheEstimate()
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        Model model = new(count: 1000);
+        lengths.Reset(count: 1000);
+
+        lengths.Set(index: 5, length: 10);
+        model.Lengths[key: 5] = 10;
+        lengths.Set(index: 600, length: 90);
+        model.Lengths[key: 600] = 90;
+
+        lengths.Forget(index: 600);
+        model.Lengths.Remove(key: 600);
+
+        await Assert.That(lengths.IsMeasured(index: 600)).IsFalse();
+        await EachStartAndDistanceAgree(lengths: lengths, model: model);
+
+        lengths.Set(index: 600, length: 50);
+        model.Lengths[key: 600] = 50;
+
+        await EachStartAndDistanceAgree(lengths: lengths, model: model);
+    }
+
+    // The start of each position, and the position at its start and at 0.5 before its end, from the lengths
+    // one at a time.
+    private static async Task EachStartAndDistanceAgree(RowLengths lengths, Model model)
+    {
+        double estimate = model.Estimate;
+        double start = 0.0;
+
+        await Assert.That(lengths.Estimate).IsEqualTo(expected: estimate);
+
+        for (int index = 0; index < model.Count; index++)
+        {
+            double length =
+                model.Lengths.TryGetValue(key: index, value: out double measured) && !double.IsNaN(d: measured)
+                    ? measured
+                    : estimate;
+
+            await Assert.That(lengths.PositionOf(index: index)).IsEqualTo(expected: start).Within(tolerance: 1e-6);
+            await Assert.That(lengths.IndexAt(distance: start)).IsEqualTo(expected: index);
+            await Assert.That(lengths.IndexAt(distance: start + length - 0.5)).IsEqualTo(expected: index);
+
+            start += length;
+        }
+
+        await Assert.That(lengths.Total).IsEqualTo(expected: start).Within(tolerance: 1e-6);
+    }
+
     private static async Task TheSame(RowLengths lengths, Model model)
     {
         await Assert.That(lengths.Count).IsEqualTo(expected: model.Count);
