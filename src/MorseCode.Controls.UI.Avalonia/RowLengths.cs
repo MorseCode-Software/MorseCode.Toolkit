@@ -16,10 +16,12 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         from the estimate.
 ///     </para>
 ///     <para>
-///         The lengths are in blocks. A block has storage only after the panel measures a position in it.
-///         A tree of the sums of the blocks gives the start of a position and the position at a distance.
-///         The time for each grows with the logarithm of the count. Thus, a list of millions of positions
-///         costs memory only for the positions that showed.
+///         The lengths are in blocks. Only a block that holds a measured row has storage. The measured blocks
+///         are in the order of their positions, with a tree of their sums. A run of positions between two
+///         measured blocks gets the estimate by multiplication. Thus, the memory grows with the measured
+///         blocks, and not with the count. The time for the start of a position, and for the position at a
+///         distance, grows with the logarithm of the number of measured blocks. A new measured block builds
+///         the tree again, in a time that grows with the number of measured blocks.
 ///     </para>
 /// </remarks>
 internal sealed class RowLengths
@@ -30,9 +32,15 @@ internal sealed class RowLengths
     // tolerance of the start of a position is at that start.
     private const double Tolerance = 1e-6;
 
-    // The blocks, and two Fenwick trees over them. One tree holds the sum of the measured lengths in each block. The
-    // other holds the number of the measured positions in each block. The trees start at index 1.
-    private double[]?[] blocks = [];
+    // The measured blocks, in the order of their positions. Each list has one item for each measured block. The items
+    // of one block are at the same index in each list. A slot of a block that has no measured length holds NaN.
+    private readonly List<int> blockIndexes = [];
+    private readonly List<double[]> blocks = [];
+    private readonly List<double> blockSums = [];
+    private readonly List<int> blockCounts = [];
+
+    // Two Fenwick trees over the measured blocks. One holds the sums of the measured lengths, and the other holds the
+    // numbers of the measured positions. The trees start at index 1. An array can be longer than the trees.
     private double[] sumTree = [0.0];
     private int[] countTree = [0];
 
@@ -80,8 +88,7 @@ internal sealed class RowLengths
     /// </summary>
     /// <param name="index">The position.</param>
     /// <returns>True when the panel measured the row of the position.</returns>
-    public bool IsMeasured(int index) =>
-        this.blocks[index / BlockLength] is { } block && !double.IsNaN(d: block[index % BlockLength]);
+    public bool IsMeasured(int index) => !double.IsNaN(d: this.MeasuredLengthOf(index: index));
 
     /// <summary>
     ///     Gets the length of a position: the length of its measured row, or the estimate.
@@ -89,11 +96,7 @@ internal sealed class RowLengths
     /// <param name="index">The position.</param>
     /// <returns>The length.</returns>
     public double LengthOf(int index) =>
-        this.blocks[index / BlockLength] is { } block
-        && block[index % BlockLength] is var length
-        && !double.IsNaN(d: length)
-            ? length
-            : this.Estimate;
+        this.MeasuredLengthOf(index: index) is var length && !double.IsNaN(d: length) ? length : this.Estimate;
 
     /// <summary>
     ///     Sets the measured length of the row of a position.
@@ -104,12 +107,22 @@ internal sealed class RowLengths
     {
         int blockIndex = index / BlockLength;
         int slot = index % BlockLength;
-        double[] block = this.blocks[blockIndex] ??= NewBlock();
+        int rank = this.blockIndexes.BinarySearch(item: blockIndex);
 
-        this.Clear(block: block, blockIndex: blockIndex, slot: slot);
+        if (rank < 0)
+        {
+            rank = ~rank;
+            this.blockIndexes.Insert(index: rank, item: blockIndex);
+            this.blocks.Insert(index: rank, item: NewBlock());
+            this.blockSums.Insert(index: rank, item: 0.0);
+            this.blockCounts.Insert(index: rank, item: 0);
+            this.BuildTrees();
+        }
 
-        block[slot] = length;
-        this.Add(blockIndex: blockIndex, sum: length, count: 1);
+        this.Clear(rank: rank, slot: slot);
+
+        this.blocks[index: rank][slot] = length;
+        this.Add(rank: rank, sum: length, count: 1);
     }
 
     /// <summary>
@@ -128,11 +141,11 @@ internal sealed class RowLengths
     /// <param name="index">The position.</param>
     public void Forget(int index)
     {
-        int blockIndex = index / BlockLength;
+        int rank = this.blockIndexes.BinarySearch(item: index / BlockLength);
 
-        if (this.blocks[blockIndex] is { } block)
+        if (rank >= 0)
         {
-            this.Clear(block: block, blockIndex: blockIndex, slot: index % BlockLength);
+            this.Clear(rank: rank, slot: index % BlockLength);
         }
     }
 
@@ -143,11 +156,13 @@ internal sealed class RowLengths
     /// <returns>The start.</returns>
     public double PositionOf(int index)
     {
-        int blockIndex = index / BlockLength;
-        (double sum, int count) = this.Prefix(blocks: blockIndex);
+        int rank = this.blockIndexes.BinarySearch(item: index / BlockLength);
+        (double sum, int count) = this.Prefix(ranks: rank >= 0 ? rank : ~rank);
 
-        if (blockIndex < this.blocks.Length && this.blocks[blockIndex] is { } block)
+        if (rank >= 0)
         {
+            double[] block = this.blocks[index: rank];
+
             for (int slot = 0; slot < index % BlockLength; slot++)
             {
                 double length = block[slot];
@@ -177,25 +192,26 @@ internal sealed class RowLengths
         }
 
         double estimate = this.Estimate;
+        double most = distance + Tolerance;
+        int measuredBlocks = this.blockIndexes.Count;
         int whole = 0;
         double sum = 0.0;
         int count = 0;
 
-        // A descent of the Fenwick trees finds the most full blocks that end at or before the distance.
-        for (int step = HighestPowerOfTwo(value: this.blocks.Length); step > 0; step >>= 1)
+        // A descent of the Fenwick trees finds the most measured blocks that end at or before the distance.
+        for (int step = HighestPowerOfTwo(value: measuredBlocks); step > 0; step >>= 1)
         {
             int next = whole + step;
 
-            if (next > this.blocks.Length)
+            if (next > measuredBlocks)
             {
                 continue;
             }
 
             double nextSum = sum + this.sumTree[next];
             int nextCount = count + this.countTree[next];
-            int positions = StartOfBlock(blockIndex: next, most: this.Count);
 
-            if (nextSum + (positions - nextCount) * estimate <= distance + Tolerance)
+            if (nextSum + (this.EndOfBlocks(ranks: next) - nextCount) * estimate <= most)
             {
                 whole = next;
                 sum = nextSum;
@@ -203,14 +219,36 @@ internal sealed class RowLengths
             }
         }
 
-        int index = StartOfBlock(blockIndex: whole, most: this.Count - 1);
+        // The positions from the end of those blocks to the next measured block all have the estimate.
+        int index = this.EndOfBlocks(ranks: whole);
         double start = sum + (index - count) * estimate;
+
+        int run =
+            (whole < measuredBlocks
+                ? StartOfBlock(blockIndex: this.blockIndexes[index: whole], most: this.Count)
+                : this.Count)
+            - index;
+
+        int starts = StartsInRun(distance: most - start, estimate: estimate, run: run);
+
+        if (starts >= 0)
+        {
+            return Math.Max(val1: index + starts - 1, val2: 0);
+        }
+
+        index += run;
+        start += run * estimate;
+
+        if (index >= this.Count)
+        {
+            return this.Count - 1;
+        }
 
         while (index < this.Count - 1)
         {
             double length = this.LengthOf(index: index);
 
-            if (start + length > distance + Tolerance)
+            if (start + length > most)
             {
                 break;
             }
@@ -273,6 +311,25 @@ internal sealed class RowLengths
     private static int StartOfBlock(int blockIndex, int most) =>
         blockIndex <= most / BlockLength ? blockIndex * BlockLength : most;
 
+    // Each position of a run is as long as the estimate. The result is the number of positions of the run that start
+    // at or before the distance from the start of the run. It is -1 when the position after the run also starts there.
+    private static int StartsInRun(double distance, double estimate, int run)
+    {
+        if (distance < 0.0)
+        {
+            return 0;
+        }
+
+        if (estimate <= 0.0)
+        {
+            return -1;
+        }
+
+        double starts = Math.Floor(d: distance / estimate) + 1;
+
+        return starts > run ? -1 : Convert.ToInt32(value: starts);
+    }
+
     private static int HighestPowerOfTwo(int value)
     {
         int power = 1;
@@ -285,17 +342,26 @@ internal sealed class RowLengths
         return value == 0 ? 0 : power;
     }
 
+    // The position after the first measured blocks, in the order of their positions.
+    private int EndOfBlocks(int ranks) =>
+        ranks == 0 ? 0 : StartOfBlock(blockIndex: this.blockIndexes[index: ranks - 1] + 1, most: this.Count);
+
+    // The measured length of a position, or NaN.
+    private double MeasuredLengthOf(int index)
+    {
+        int rank = this.blockIndexes.BinarySearch(item: index / BlockLength);
+
+        return rank >= 0 ? this.blocks[index: rank][index % BlockLength] : double.NaN;
+    }
+
     // The measured lengths, at the positions that the function gives. A negative position drops a length.
     private List<(int Index, double Length)> Measured(Func<int, int> move)
     {
         List<(int Index, double Length)> measured = [];
 
-        for (int blockIndex = 0; blockIndex < this.blocks.Length; blockIndex++)
+        for (int rank = 0; rank < this.blocks.Count; rank++)
         {
-            if (this.blocks[blockIndex] is not { } block)
-            {
-                continue;
-            }
+            double[] block = this.blocks[index: rank];
 
             for (int slot = 0; slot < BlockLength; slot++)
             {
@@ -304,7 +370,7 @@ internal sealed class RowLengths
                     continue;
                 }
 
-                int index = move(arg: blockIndex * BlockLength + slot);
+                int index = move(arg: this.blockIndexes[index: rank] * BlockLength + slot);
 
                 if (index >= 0)
                 {
@@ -318,27 +384,81 @@ internal sealed class RowLengths
 
     private void Rebuild(int count, IEnumerable<(int Index, double Length)> measured)
     {
-        // The sum of the count and a block length can be more than the largest int.
-        int blockCount = count / BlockLength + (count % BlockLength > 0 ? 1 : 0);
-
         this.Count = count;
-        this.blocks = new double[]?[blockCount];
-        this.sumTree = new double[blockCount + 1];
-        this.countTree = new int[blockCount + 1];
+        this.blockIndexes.Clear();
+        this.blocks.Clear();
+        this.blockSums.Clear();
+        this.blockCounts.Clear();
         this.measuredSum = 0.0;
         this.measuredCount = 0;
 
+        // The lengths come in the order of their positions. Thus, each new block goes at the end, and the trees are
+        // built one time.
         foreach ((int index, double length) in measured)
         {
-            if (index < count)
+            if (index >= count)
             {
-                this.Set(index: index, length: length);
+                continue;
+            }
+
+            int blockIndex = index / BlockLength;
+            int last = this.blockIndexes.Count - 1;
+
+            if (last < 0 || this.blockIndexes[index: last] < blockIndex)
+            {
+                this.blockIndexes.Add(item: blockIndex);
+                this.blocks.Add(item: NewBlock());
+                this.blockSums.Add(item: 0.0);
+                this.blockCounts.Add(item: 0);
+                last++;
+            }
+
+            this.blocks[index: last][index % BlockLength] = length;
+            this.blockSums[index: last] += length;
+            this.blockCounts[index: last]++;
+            this.measuredSum += length;
+            this.measuredCount++;
+        }
+
+        this.BuildTrees();
+    }
+
+    // Builds the two trees from the sums and the numbers of the blocks, in a time that grows with the number of
+    // blocks.
+    private void BuildTrees()
+    {
+        int measuredBlocks = this.blockIndexes.Count;
+
+        if (this.sumTree.Length <= measuredBlocks)
+        {
+            int length = Math.Max(val1: measuredBlocks + 1, val2: 2 * this.sumTree.Length);
+            this.sumTree = new double[length];
+            this.countTree = new int[length];
+        }
+        else
+        {
+            Array.Clear(array: this.sumTree, index: 0, length: measuredBlocks + 1);
+            Array.Clear(array: this.countTree, index: 0, length: measuredBlocks + 1);
+        }
+
+        for (int node = 1; node <= measuredBlocks; node++)
+        {
+            this.sumTree[node] += this.blockSums[index: node - 1];
+            this.countTree[node] += this.blockCounts[index: node - 1];
+
+            int parent = node + (node & -node);
+
+            if (parent <= measuredBlocks)
+            {
+                this.sumTree[parent] += this.sumTree[node];
+                this.countTree[parent] += this.countTree[node];
             }
         }
     }
 
-    private void Clear(Span<double> block, int blockIndex, int slot)
+    private void Clear(int rank, int slot)
     {
+        double[] block = this.blocks[index: rank];
         double length = block[slot];
 
         if (double.IsNaN(d: length))
@@ -347,28 +467,30 @@ internal sealed class RowLengths
         }
 
         block[slot] = double.NaN;
-        this.Add(blockIndex: blockIndex, sum: -length, count: -1);
+        this.Add(rank: rank, sum: -length, count: -1);
     }
 
-    private void Add(int blockIndex, double sum, int count)
+    private void Add(int rank, double sum, int count)
     {
         this.measuredSum += sum;
         this.measuredCount += count;
+        this.blockSums[index: rank] += sum;
+        this.blockCounts[index: rank] += count;
 
-        for (int node = blockIndex + 1; node < this.sumTree.Length; node += node & -node)
+        for (int node = rank + 1; node <= this.blockIndexes.Count; node += node & -node)
         {
             this.sumTree[node] += sum;
             this.countTree[node] += count;
         }
     }
 
-    // The sums over the first blocks.
-    private (double Sum, int Count) Prefix(int blocks)
+    // The sums over the first measured blocks.
+    private (double Sum, int Count) Prefix(int ranks)
     {
         double sum = 0.0;
         int count = 0;
 
-        for (int node = Math.Min(val1: blocks, val2: this.blocks.Length); node > 0; node -= node & -node)
+        for (int node = ranks; node > 0; node -= node & -node)
         {
             sum += this.sumTree[node];
             count += this.countTree[node];
