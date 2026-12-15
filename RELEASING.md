@@ -89,6 +89,9 @@ names the file to write.
    arrive in one push, so nothing builds and nothing publishes, with no error. Up to three tags in
    one push build at the same time, in no particular order.
 
+   When the build and the inspection pass, the Publish job waits for your approval. Open the run,
+   choose **Review deployments**, select `release`, and choose **Approve and deploy**.
+
 4. **Wait until nuget.org lists the version**, not just until the Publish job is green. nuget.org
    validates and indexes a package after it accepts it, which usually takes less than 15 minutes.
    The version is listed when it appears at
@@ -112,6 +115,35 @@ The same step fails, and so does the push itself, when the version of the packag
 in the tag. That happens when the tagged commit already has a tag of the same package with a higher
 version, because the package takes the highest one. Running the job again doesn't help: delete the
 tag, and push one with the version you mean to release.
+
+A red "NuGet login" step means that nuget.org refused to trade the job's token for a key, so
+nothing was published. The trusted publishing policy and the job disagree: the workflow file of the
+tagged commit doesn't name the `release` environment, or the policy names another one. For a tag on
+an old commit, that is the guard at work, and the tag is the mistake. Otherwise, correct the policy
+on nuget.org and run the failed jobs again.
+
+## The settings that guard a release
+
+A pushed tag is the release, and GitHub runs the workflow file and `build.cake` of the tagged
+commit. So a tag on an old commit runs old checks, or none. These settings live outside the files of
+the repository, so they hold for every commit. A repository admin makes them once, and nothing in
+the tree shows whether they exist, which is why they're listed here.
+
+1. **The `release` environment, with a required reviewer.** The Publish job names it
+   (`environment: release` in `build.yml`). In the repository's Settings, under Environments, create
+   `release`, select "Required reviewers", and add the person who releases. Leave "Prevent
+   self-review" off, or the person who pushed the tag can't approve the job. Create the environment
+   before the first tag build from a workflow file that names it: GitHub creates an environment that
+   a workflow names and that doesn't exist, and the one it creates has no reviewer.
+2. **The environment in the trusted publishing policy.** On nuget.org, in the policy for this
+   repository, set "Environment" to `release`. The policy then holds only for a job in that
+   environment, so a tag on a commit whose workflow file has no `environment` line gets no key.
+3. **A ruleset for the release tags.** A tag ruleset that targets `morsecode-*` and restricts who
+   may create, move, and delete a matching tag, with the person who releases on its bypass list.
+   Then no other account can start a release or move a tag that published.
+
+The first release after a change to any of these is its test, because only a tag runs the Publish
+job. Do it with a prerelease version, such as `0.3.0-rc.1`, of a package that is due for a release.
 
 ## Rehearse a release
 
