@@ -11,7 +11,9 @@ namespace MorseCode.Analyzers.RoslynFloor;
 ///         group names. The sample has correct code, which must give no report,
 ///         and code that each rule reports. It has the conditionals, the switch
 ///         expressions, the local functions, and the method groups that the
-///         analyzer follows. It also has the operators <c>??</c> and <c>??=</c>.
+///         analyzer follows. It also has the operators <c>??</c> and <c>??=</c>,
+///         with the handle on each side. A left side that gives only the handle
+///         makes the <c>??</c> the handle.
 ///     </para>
 ///     <para>
 ///         Each mark gives a position, as <see cref="Sample" /> tells. The text of
@@ -20,10 +22,6 @@ namespace MorseCode.Analyzers.RoslynFloor;
 ///         sample declares <c>Transaction</c>, <c>Maybe</c>, and
 ///         <c>InstantHandle</c> itself, with the names that the analyzer knows. A
 ///         reference to SodaFlow or to JetBrains.Annotations is not necessary.
-///     </para>
-///     <para>
-///         The sample does not put the handle on the left of <c>??</c>, because
-///         the analyzer gives an incorrect answer there.
 ///     </para>
 /// </remarks>
 internal static class ContinuationSample
@@ -222,6 +220,33 @@ internal static class ContinuationSample
                         return again.Construct(constructor: static values => new Thing(values: values));
                     });
 
+            public static Thing HandleOnTheLeftOfACoalescing() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        Constructor<Values> next = construct ?? Constructor.From(values: new Values());
+                        next = next ?? Constructor.From(values: new Values());
+                        Constructor<Values>? again = next;
+                        again ??= Constructor.From(values: new Values());
+
+                        return again.Construct(constructor: static values => new Thing(values: values));
+                    });
+
+            public static Thing CoalescingAsTheInstance() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        (construct ?? Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing LeftSideThatGivesOnlyTheHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        Constructor<Values> chosen = (Helpers.Flag ? construct : construct.Select(selector: static values => values)) ?? Constructor.From(values: new Values());
+                        Constructor<Values> armed = (output.Length switch { 0 => chosen, _ => throw new InvalidOperationException() }) ?? Constructor.From(values: new Values());
+
+                        return ((armed ?? Constructor.From(values: new Values())) ?? Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values));
+                    });
+
             public static Thing Switches() =>
                 Base.Create(
                     continuation: static (output, construct) =>
@@ -368,6 +393,26 @@ internal static class ContinuationSample
 
                         return Done.Of(value: new Thing(values: new Values()));
                     });
+
+            public static Thing ValueReadFromACoalescingOnTheHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        Done.Of(value: (construct ?? Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values))./* at: MC1001 "the call to Construct" */ Value));
+
+            public static Thing ResultOfACoalescingOnTheHandleNotUsed() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        (construct ?? Constructor.From(values: new Values()))./* at: MC1002 */ Construct(constructor: static values => new Thing(values: values));
+
+                        return Done.Of(value: new Thing(values: new Values()));
+                    });
+
+            public static Thing CoalescingOnTheHandleDropsTheValues() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        ((Helpers.Flag ? construct : construct.Select(selector: static values => values)) ?? Constructor.From(values: new Values()))
+                            .Construct(constructor: static /* at: MC1005 "given to Construct" */ _ => new Thing(values: new Values())));
 
             public static Thing NullOnOnePath() =>
                 Base.Create(
@@ -594,6 +639,47 @@ internal static class ContinuationSample
 
                         return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
                     });
+
+            public static Thing CoalescingOnTheHandleGivenToAMethod() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ construct ?? Constructor.From(values: new Values())));
+
+            public static Thing CoalescingOnTheHandleStoredInAField() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        Helpers.Kept =
+                            (Helpers.Flag
+                                ? /* at: MC1007 "is stored in Helpers.Kept" */ construct
+                                : /* at: MC1007 "is stored in Helpers.Kept" */ construct.Select(selector: static values => values))
+                            ?? Constructor.From(values: new Values());
+
+                        return construct.Construct(constructor: static values => new Thing(values: values));
+                    });
+
+            public static Thing LeftSideThatCanBeADifferentHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        Constructor<Values> next = (Helpers.Kept ?? /* at: MC1007 "is stored in next" */ construct) ?? Constructor.From(values: new Values());
+
+                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                    });
+
+            public static Thing LeftSideThatCanBeNull() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        Constructor<Values> next = (Helpers.Flag ? /* at: MC1007 "is stored in next" */ construct : null) ?? Constructor.From(values: new Values());
+
+                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                    });
+
+            public static Thing CoalescingAsTheInstanceWithAFieldOnTheLeft() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        (Helpers.Kept ?? /* at: MC1007 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
 
             public static Thing ConditionalArgument() =>
                 Base.Create(

@@ -30,9 +30,11 @@ loops, and try statements. A declaration or an assignment whose value is a condi
 coalescing, or a switch expression gives the variable each value that the expression can give, and
 ??= adds its value to the values that the variable already has. The handle is never null, so a null
 coalescing whose left side is the handle gives only that side, and ??= on a variable that holds
-only the handle adds no value. A variable that a pattern declares for the value it tests,
-such as is var next, gets that value. A local variable is the handle at a
-read only when each value that can reach the read is the handle. The analyzer decides that for all
+only the handle adds no value. The left side can also be a conditional, a null coalescing, or a
+switch expression whose every value is the handle. Such a null coalescing is the handle itself, so
+(construct ?? other).Construct(...) is a call on the handle. A variable that a pattern declares for
+the value it tests, such as is var next, gets that value. A local variable is the handle at a read
+only when each value that can reach the read is the handle. The analyzer decides that for all
 the reads of a continuation in one pass, so a variable that many branches of a loop write, a long
 sequence of Select calls on one variable, or a long sequence of copies of the handle from one
 variable to the next, with no branch or loop among them, does not slow the compile or stop the
