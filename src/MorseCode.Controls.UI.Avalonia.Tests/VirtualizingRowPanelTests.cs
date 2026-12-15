@@ -1,0 +1,810 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace MorseCode.Controls.UI.Avalonia.Tests;
+
+/// <summary>
+///     Checks a <see cref="VirtualizingRowPanel" /> in an items control of Avalonia, with no
+///     <see cref="VirtualizingItemsControl" />. Each item is the length of its row. The window is 300 wide
+///     and 200 high.
+/// </summary>
+public sealed class VirtualizingRowPanelTests
+{
+    private const double RowLength = 30;
+
+    // The rows have different heights. A scroll in steps that are shorter than the screen measures each row between the
+    // two offsets. Thus, each row that shows is at the sum of the measured heights before it.
+    [Test]
+    public Task EachRowStartsAtTheSumOfTheHeightsOfTheRowsBeforeIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] heights =
+                [
+                    .. Enumerable.Range(start: 0, count: 200).Select(selector: static i => 20.0 + i % 5 * 10)
+                ];
+
+                using ShownPanel shown = new(lengths: heights, orientation: Orientation.Vertical);
+
+                for (double offset = 0; offset < 2000; offset += 150)
+                {
+                    shown.ScrollTo(offset: offset);
+
+                    foreach (int index in shown.Realized())
+                    {
+                        await Assert.That(shown.Offset + shown.StartOf(index: index))
+                            .IsEqualTo(expected: heights.Take(count: index).Sum());
+                    }
+                }
+            });
+
+    // Row 10 is above the screen, except for 5 at its end. Row 11 is the row nearest to the top of the
+    // screen. Row 10 grows by 50, and the offset grows by the same distance. The scroll in steps measures
+    // each row above the screen. Thus, the estimate does not move them.
+    [Test]
+    public Task ARowAboveTheScreenThatGrowsMovesTheOffsetAndNotTheRowsOnTheScreen() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 150);
+                shown.ScrollTo(offset: 10 * RowLength + 25);
+
+                await Assert.That(shown.StartOf(index: 11)).IsEqualTo(expected: 5);
+
+                shown.Resize(index: 10, length: RowLength + 50);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 10 * RowLength + 25 + 50);
+                await Assert.That(shown.StartOf(index: 10)).IsEqualTo(expected: -75);
+                await Assert.That(shown.StartOf(index: 11)).IsEqualTo(expected: 5);
+                await Assert.That(shown.StartOf(index: 12)).IsEqualTo(expected: 5 + RowLength);
+            });
+
+    // Row 10 is at the top of the screen. It grows, and the rows after it move down.
+    [Test]
+    public Task ARowAtTheTopOfTheScreenThatGrowsMovesTheRowsAfterIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 150);
+                shown.ScrollTo(offset: 10 * RowLength);
+
+                shown.Resize(index: 10, length: RowLength + 50);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 10 * RowLength);
+                await Assert.That(shown.StartOf(index: 10)).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 11)).IsEqualTo(expected: RowLength + 50);
+            });
+
+    // Row 13 is lower on the screen. It shrinks, and only the rows after it move.
+    [Test]
+    public Task ARowBelowTheTopOfTheScreenThatShrinksMovesOnlyTheRowsAfterIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 150);
+                shown.ScrollTo(offset: 10 * RowLength);
+
+                shown.Resize(index: 13, length: 10);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 10 * RowLength);
+                await Assert.That(shown.StartOf(index: 12)).IsEqualTo(expected: 2 * RowLength);
+                await Assert.That(shown.StartOf(index: 13)).IsEqualTo(expected: 3 * RowLength);
+                await Assert.That(shown.StartOf(index: 14)).IsEqualTo(expected: 3 * RowLength + 10);
+            });
+
+    // Rows that come and go above the screen move the offset. The rows on the screen stay where they are.
+    [Test]
+    public Task RowsAddedAndRemovedAboveTheScreenDoNotMoveTheRowsOnTheScreen() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 150);
+                shown.ScrollTo(offset: 10 * RowLength);
+
+                shown.Insert(index: 0, lengths: [RowLength, RowLength, RowLength]);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 13 * RowLength);
+                await Assert.That(shown.StartOf(index: 13)).IsEqualTo(expected: 0);
+
+                shown.RemoveAt(index: 0, count: 5);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 8 * RowLength);
+                await Assert.That(shown.StartOf(index: 8)).IsEqualTo(expected: 0);
+                await Assert.That(shown.Extent).IsEqualTo(expected: 98 * RowLength);
+            });
+
+    // A row added below the screen and a row removed below the screen change only the scroll area.
+    [Test]
+    public Task RowsAddedAndRemovedBelowTheScreenChangeOnlyTheScrollArea() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 150);
+                shown.ScrollTo(offset: 10 * RowLength);
+
+                shown.Insert(index: 50, lengths: [RowLength]);
+                shown.RemoveAt(index: 90, count: 3);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 10 * RowLength);
+                await Assert.That(shown.StartOf(index: 10)).IsEqualTo(expected: 0);
+                await Assert.That(shown.Extent).IsEqualTo(expected: 98 * RowLength);
+            });
+
+    // The rows above the first one that the panel measured have the estimate, which is too high here. A
+    // scroll back up measures them. The panel then puts the first row at the top of the panel, and never
+    // below it while the offset is above zero.
+    [Test]
+    public Task TheFirstRowIsAtTheTopOfThePanelWhenTheRowsAboveTheScreenAreLowerThanTheEstimate() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 100).Select(selector: static i => i < 30 ? 10.0 : 50.0)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 3000);
+
+                while (shown.Offset > 0)
+                {
+                    shown.ScrollTo(offset: Math.Max(val1: 0, val2: shown.Offset - 40));
+
+                    if (shown.Realized().Contains(value: 0))
+                    {
+                        await Assert.That(shown.StartOf(index: 0)).IsLessThanOrEqualTo(maximum: 0);
+                    }
+                }
+
+                await Assert.That(shown.StartOf(index: 0)).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 1)).IsEqualTo(expected: 10);
+            });
+
+    // ScrollIntoView of a position that has no container makes one and shows it in full.
+    [Test]
+    public Task ScrollIntoViewShowsAPositionFarDownTheList() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 10_000).Select(selector: static i => 20.0 + i % 3 * 25)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+
+                shown.Items.ScrollIntoView(index: 7000);
+
+                await Assert.That(shown.Realized()).Contains(expected: 7000);
+                await Assert.That(shown.StartOf(index: 7000)).IsGreaterThanOrEqualTo(minimum: 0);
+                await Assert.That(shown.StartOf(index: 7000) + lengths[7000]).IsLessThanOrEqualTo(maximum: 200);
+            });
+
+    // A list from left to right puts each column at the sum of the widths before it, and makes only the
+    // containers that fit.
+    [Test]
+    public Task AListFromLeftToRightPutsEachColumnAtTheSumOfTheWidthsBeforeIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] widths =
+                [
+                    .. Enumerable.Range(start: 0, count: 200).Select(selector: static i => 20.0 + i % 4 * 15)
+                ];
+
+                using ShownPanel shown = new(lengths: widths, orientation: Orientation.Horizontal);
+
+                await Assert.That(shown.Realized().Length).IsLessThan(maximum: 20);
+
+                for (double offset = 0; offset < 3000; offset += 250)
+                {
+                    shown.ScrollTo(offset: offset);
+
+                    foreach (int index in shown.Realized())
+                    {
+                        await Assert.That(shown.Offset + shown.StartOf(index: index))
+                            .IsEqualTo(expected: widths.Take(count: index).Sum());
+                    }
+                }
+
+                shown.Resize(index: shown.Realized()[0] + 3, length: 100);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 2750);
+            });
+
+    // The keys move from a row to the row next to it along the list, and a key across the list stays on the
+    // row. First and Last go to the ends. A key after an end goes to the other end only with wrap.
+    [Test]
+    public Task AKeyMovesToTheRowNextToItInTheDirectionOfTheList() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                INavigableContainer navigable = shown.Panel;
+                ILogicalScrollable scrollable = shown.Panel;
+                Control third = shown.ContainerOf(index: 3);
+                Control first = shown.ContainerOf(index: 0);
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Down, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: shown.ContainerOf(index: 4));
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Up, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: shown.ContainerOf(index: 2));
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Next, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: shown.ContainerOf(index: 4));
+
+                await Assert.That(
+                        navigable.GetControl(direction: NavigationDirection.Previous, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: shown.ContainerOf(index: 2));
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Left, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: third);
+
+                await Assert.That(scrollable.GetControlInDirection(direction: NavigationDirection.Down, from: third))
+                    .IsSameReferenceAs(expected: shown.ContainerOf(index: 4));
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.First, from: null, wrap: false))
+                    .IsSameReferenceAs(expected: first);
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Down, from: null, wrap: false))
+                    .IsNull();
+
+                await Assert.That(
+                        navigable.GetControl(direction: NavigationDirection.PageDown, from: third, wrap: false))
+                    .IsNull();
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Up, from: first, wrap: false))
+                    .IsNull();
+
+                IInputElement? last = navigable.GetControl(direction: NavigationDirection.Up, from: first, wrap: true);
+
+                await Assert.That(last).IsSameReferenceAs(expected: shown.Items.ContainerFromIndex(index: 99));
+                await Assert.That(shown.Realized()).Contains(expected: 99);
+
+                shown.ScrollTo(offset: 0);
+                IInputElement? end = navigable.GetControl(direction: NavigationDirection.Last, from: null, wrap: false);
+
+                await Assert.That(end).IsSameReferenceAs(expected: shown.Items.ContainerFromIndex(index: 99));
+                await Assert.That(shown.Realized()).Contains(expected: 99);
+                await Assert.That(shown.Realized()).DoesNotContain(expected: 0);
+            });
+
+    // In a list from left to right, Left and Right move along the list. Up and Down stay on the row. A list
+    // with no row has no row to move to.
+    [Test]
+    public Task AKeyInAListFromLeftToRightMovesAlongTheListAndAListWithNoRowHasNoTarget() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 20), orientation: Orientation.Horizontal);
+                INavigableContainer navigable = shown.Panel;
+                Control third = shown.ContainerOf(index: 3);
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Right, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: shown.ContainerOf(index: 4));
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Left, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: shown.ContainerOf(index: 2));
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.Down, from: third, wrap: false))
+                    .IsSameReferenceAs(expected: third);
+
+                await Assert.That(shown.Items.ContainerFromIndex(index: 20)).IsNull();
+                await Assert.That(shown.Items.ContainerFromIndex(index: -1)).IsNull();
+
+                shown.RemoveAt(index: 0, count: 20);
+
+                await Assert.That(navigable.GetControl(direction: NavigationDirection.First, from: null, wrap: false))
+                    .IsNull();
+            });
+
+    // The scroll viewer sets the directions that the panel can scroll in. A value that does not change
+    // asks for no measure. A new count raises ScrollInvalidated, and the panel does not call a handler
+    // that the test removed. The panel cannot bring into view a control that is not in the panel.
+    [Test]
+    public Task TheScrollMembersFollowTheScrollViewer() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                VirtualizingRowPanel panel = shown.Panel;
+                ILogicalScrollable scrollable = panel;
+                IScrollable plain = panel;
+
+                await Assert.That(plain.CanVerticallyScroll).IsTrue();
+                await Assert.That(plain.CanHorizontallyScroll).IsTrue();
+
+                scrollable.CanVerticallyScroll = true;
+
+                await Assert.That(panel.IsMeasureValid).IsTrue();
+
+                scrollable.CanVerticallyScroll = false;
+
+                await Assert.That(panel.IsMeasureValid).IsFalse();
+
+                scrollable.CanVerticallyScroll = true;
+
+                int removedCalls = 0;
+                int keptCalls = 0;
+                scrollable.ScrollInvalidated += Removed;
+                scrollable.ScrollInvalidated += Kept;
+                scrollable.ScrollInvalidated -= Removed;
+
+                shown.ScrollTo(offset: 300);
+                shown.Insert(index: 90, lengths: [RowLength]);
+
+                await Assert.That(removedCalls).IsEqualTo(expected: 0);
+                await Assert.That(keptCalls).IsGreaterThan(minimum: 0);
+
+                Rect rect = new(x: 0, y: 0, width: 10, height: 10);
+
+                await Assert.That(scrollable.BringIntoView(target: new Border(), targetRect: rect))
+                    .IsFalse();
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 300);
+
+                return;
+
+                void Removed(object? sender, EventArgs e) => removedCalls++;
+
+                void Kept(object? sender, EventArgs e) => keptCalls++;
+            });
+
+    // A row that is wider than the screen makes the list scroll across. An offset across the list moves the
+    // rows to the side and asks only for an arrange.
+    [Test]
+    public Task AnOffsetAcrossTheListMovesTheRowsWithNoNewMeasure() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                shown.Widen(index: 0, width: 600);
+
+                shown.SetOffsetWithNoLayout(offset: new Vector(x: 100, y: 0));
+
+                await Assert.That(shown.Panel.IsMeasureValid).IsTrue();
+                await Assert.That(shown.Panel.IsArrangeValid).IsFalse();
+
+                shown.Settle();
+
+                await Assert.That(shown.LeftOf(index: 1)).IsEqualTo(expected: -100);
+                await Assert.That(shown.StartOf(index: 1)).IsEqualTo(expected: RowLength);
+            });
+
+    // A moved row keeps its length at its new index. Each row stays at the sum of the heights before it, and
+    // a row that stays on the screen keeps its container.
+    [Test]
+    public Task AMovedRowKeepsEachRowAtTheSumOfTheHeightsBeforeIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                List<double> heights =
+                    [.. Enumerable.Range(start: 0, count: 100).Select(selector: static i => 20.0 + i % 4 * 10)];
+
+                heights[index: 0] = 80;
+
+                using ShownPanel shown = new(lengths: heights, orientation: Orientation.Vertical);
+                Control second = shown.ContainerOf(index: 1);
+                shown.Move(from: 0, to: 4);
+
+                await Assert.That(shown.ContainerOf(index: 0)).IsSameReferenceAs(expected: second);
+
+                double moved = heights[index: 0];
+                heights.RemoveAt(index: 0);
+                heights.Insert(index: 4, item: moved);
+
+                foreach (int index in shown.Realized())
+                {
+                    await Assert.That(shown.Offset + shown.StartOf(index: index))
+                        .IsEqualTo(expected: heights.Take(count: index).Sum());
+                }
+            });
+
+    // Rows added in the screen push the rows after them down by their heights.
+    [Test]
+    public Task RowsAddedInsideTheScreenPushTheRowsAfterThemDown() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+
+                shown.Insert(index: 3, lengths: [35, 45]);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 2)).IsEqualTo(expected: 2 * RowLength);
+                await Assert.That(shown.StartOf(index: 3)).IsEqualTo(expected: 3 * RowLength);
+                await Assert.That(shown.StartOf(index: 4)).IsEqualTo(expected: 3 * RowLength + 35);
+                await Assert.That(shown.StartOf(index: 5)).IsEqualTo(expected: 3 * RowLength + 35 + 45);
+            });
+
+    // An items control that gives no recycle key wants a new container for each row. The panel clears and
+    // removes a container whose row leaves the screen or the list, and does not use it again.
+    [Test]
+    public Task AContainerWithNoRecycleKeyIsClearedAndNotUsedAgain() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown =
+                    new(
+                        lengths: Rows(count: 100),
+                        orientation: Orientation.Vertical,
+                        items: new ItemsControlWithNoRecycleKey());
+
+                List<Control> cleared = [];
+                shown.Items.ContainerClearing += (_, e) => cleared.Add(item: e.Container);
+
+                Control[] atTheTop = [.. shown.Items.GetRealizedContainers()];
+                shown.ScrollTo(offset: 1500);
+                Control[] below = [.. shown.Items.GetRealizedContainers()];
+
+                await Assert.That(atTheTop.Intersect(second: below).Any()).IsFalse();
+                await Assert.That(atTheTop.All(predicate: cleared.Contains)).IsTrue();
+
+                await Assert.That(atTheTop.All(predicate: static container => container.GetVisualParent() is null))
+                    .IsTrue();
+
+                int index = shown.Realized()[2];
+                Control removed = shown.ContainerOf(index: index);
+                shown.RemoveAt(index: index, count: 1);
+
+                await Assert.That(cleared).Contains(expected: removed);
+                await Assert.That(removed.GetVisualParent()).IsNull();
+                await Assert.That(shown.StartOf(index: index)).IsEqualTo(expected: index * RowLength - shown.Offset);
+            });
+
+    // A row that is its own container stays a child of the panel when it leaves the screen. The panel hides
+    // it, and shows it again at the start of its row when the row comes back.
+    [Test]
+    public Task ARowThatIsItsOwnContainerIsHiddenOffTheScreenAndShownAgainInItsPlace() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Border[] rows =
+                [
+                    .. Enumerable.Range(start: 0, count: 100)
+                        .Select(selector: static _ => new Border { Height = RowLength })
+                ];
+
+                using ShownPanel shown = new(rows: rows);
+                shown.ScrollTo(offset: 1500);
+
+                await Assert.That(rows[0].IsVisible).IsFalse();
+                await Assert.That(rows[0].GetVisualParent()).IsSameReferenceAs(expected: shown.Panel);
+                await Assert.That(shown.Items.ContainerFromIndex(index: 0)).IsSameReferenceAs(expected: rows[0]);
+
+                shown.ScrollTo(offset: 0);
+
+                await Assert.That(rows[0].IsVisible).IsTrue();
+                await Assert.That(shown.StartOf(index: 0)).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 1)).IsEqualTo(expected: RowLength);
+            });
+
+    // An items control that says that an item needs no container must give a control as the item.
+    [Test]
+    public Task AnItemWithNoContainerThatIsNotAControlIsAnError() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                ItemsControlWithNoContainers items = new();
+
+                await Assert.That(
+                        () => new ShownPanel(lengths: Rows(count: 10), orientation: Orientation.Vertical, items: items))
+                    .Throws<InvalidOperationException>()
+                    .WithMessage(expectedMessage: "An item with no container must be a control.");
+            });
+
+    // The container of the focused row stays when its row leaves the screen, at the start of its row above
+    // the screen. It moves with its row when rows come and go before it, and the panel uses it again when
+    // the row comes back.
+    [Test]
+    public Task TheContainerOfTheFocusedRowStaysWithItsRowOffTheScreen() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = ShownPanel.InAListBox(lengths: Rows(count: 100));
+                Control focused = shown.ContainerOf(index: 2);
+                focused.Focus();
+                shown.ScrollTo(offset: 0);
+
+                await Assert.That(KeyboardNavigation.GetTabOnceActiveElement(element: shown.Items))
+                    .IsSameReferenceAs(expected: focused);
+
+                double start = shown.StartOf(index: 2);
+                shown.ScrollTo(offset: 1500);
+
+                await Assert.That(shown.Items.ContainerFromIndex(index: 2)).IsSameReferenceAs(expected: focused);
+                await Assert.That(shown.Items.IndexFromContainer(container: focused)).IsEqualTo(expected: 2);
+                await Assert.That(focused.IsVisible).IsTrue();
+                await Assert.That(shown.StartOf(index: 2)).IsEqualTo(expected: start - shown.Offset);
+
+                shown.Insert(index: 0, lengths: [RowLength, RowLength, RowLength]);
+
+                await Assert.That(shown.Items.IndexFromContainer(container: focused)).IsEqualTo(expected: 5);
+
+                shown.RemoveAt(index: 0, count: 2);
+
+                await Assert.That(shown.Items.IndexFromContainer(container: focused)).IsEqualTo(expected: 3);
+
+                shown.ScrollTo(offset: 0);
+
+                await Assert.That(shown.Items.ContainerFromIndex(index: 3)).IsSameReferenceAs(expected: focused);
+                await Assert.That(shown.Items.GetRealizedContainers()).Contains(expected: focused);
+                await Assert.That(shown.Realized()).Contains(expected: 3);
+            });
+
+    // The container of the focused row goes when its row leaves the list or gets a new item.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task TheContainerOfTheFocusedRowGoesWithItsRow(bool isReplaced) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownPanel shown = ShownPanel.InAListBox(lengths: Rows(count: 100));
+                Control focused = shown.ContainerOf(index: 2);
+                focused.Focus();
+                shown.ScrollTo(offset: 1500);
+
+                await Assert.That(shown.Items.IndexFromContainer(container: focused)).IsEqualTo(expected: 2);
+
+                if (isReplaced)
+                {
+                    shown.Replace(index: 2, length: RowLength + 1);
+                }
+                else
+                {
+                    shown.RemoveAt(index: 2, count: 1);
+                }
+
+                await Assert.That(shown.Items.IndexFromContainer(container: focused)).IsEqualTo(expected: -1);
+                await Assert.That(shown.Items.ContainerFromIndex(index: 2)).IsNotSameReferenceAs(expected: focused);
+                await Assert.That(focused.GetVisualParent()).IsNull();
+            });
+
+    private static double[] Rows(int count) => [.. Enumerable.Repeat(element: RowLength, count: count)];
+
+    // An items control that gives no recycle key, so each row gets a new container.
+    private sealed class ItemsControlWithNoRecycleKey : ItemsControl
+    {
+        protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey)
+        {
+            recycleKey = null;
+
+            return true;
+        }
+    }
+
+    // An items control that says that each item is its own container.
+    private sealed class ItemsControlWithNoContainers : ItemsControl
+    {
+        protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey)
+        {
+            recycleKey = null;
+
+            return false;
+        }
+    }
+
+    // An items control of Avalonia in a scroll viewer, with the panel. A row is a border with the length.
+    private sealed class ShownPanel : IDisposable
+    {
+        private readonly Window window;
+        private readonly Orientation orientation;
+
+        public ShownPanel(IEnumerable<double> lengths, Orientation orientation)
+            : this(lengths: lengths, orientation: orientation, items: new ItemsControl())
+        {
+        }
+
+        // An items control of the test, with the template of this class.
+        public ShownPanel(IEnumerable<double> lengths, Orientation orientation, ItemsControl items)
+            : this(lengths: lengths, orientation: orientation, items: items, hasTemplate: true)
+        {
+        }
+
+        // Rows that are their own containers. The window is the only owner of the rows.
+        public ShownPanel(IEnumerable<Control> rows)
+        {
+            this.orientation = Orientation.Vertical;
+            this.Lengths = [];
+
+            this.Items =
+                new ItemsControl
+                {
+                    ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel()),
+                    ItemsSource = rows,
+                    Template = ScrollTemplate()
+                };
+
+            this.window = new Window { Content = this.Items, Width = 300, Height = 200 };
+            this.window.Show();
+            this.Settle();
+        }
+
+        private ShownPanel(IEnumerable<double> lengths, Orientation orientation, ItemsControl items, bool hasTemplate)
+        {
+            this.orientation = orientation;
+            this.Lengths = [.. lengths];
+            this.Items = items;
+
+            this.Items.ItemsPanel =
+                new FuncTemplate<Panel?>(func: () => new VirtualizingRowPanel { Orientation = orientation });
+
+            this.Items.ItemTemplate =
+                new FuncDataTemplate<double>(
+                    build: (length, _) =>
+                        orientation == Orientation.Vertical
+                            ? new Border { Height = length }
+                            : new Border { Width = length });
+
+            this.Items.ItemsSource = this.Lengths;
+
+            if (hasTemplate)
+            {
+                this.Items.Template = ScrollTemplate();
+            }
+
+            this.window = new Window { Content = this.Items, Width = 300, Height = 200 };
+            this.window.Show();
+            this.Settle();
+        }
+
+        public ItemsControl Items { get; }
+
+        public VirtualizingRowPanel Panel =>
+            this.Items.ItemsPanelRoot as VirtualizingRowPanel
+            ?? throw new InvalidOperationException(message: "The panel is not a VirtualizingRowPanel.");
+
+        private ObservableCollection<double> Lengths { get; }
+
+        public double Offset =>
+            this.orientation == Orientation.Vertical ? this.Scroller.Offset.Y : this.Scroller.Offset.X;
+
+        public double Extent =>
+            this.orientation == Orientation.Vertical ? this.Scroller.Extent.Height : this.Scroller.Extent.Width;
+
+        private ScrollViewer Scroller => this.Items.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+        // A list box with the panel, in the template of the theme. A list box item can get the focus.
+        public static ShownPanel InAListBox(IEnumerable<double> lengths) =>
+            new(lengths: lengths, orientation: Orientation.Vertical, items: new ListBox(), hasTemplate: false);
+
+        public Control ContainerOf(int index) =>
+            this.Items.ContainerFromIndex(index: index)
+            ?? throw new InvalidOperationException(message: "The row has no container.");
+
+        // The left of the container of a position on the screen.
+        public double LeftOf(int index) =>
+            this.ContainerOf(index: index).TranslatePoint(point: default, relativeTo: this.Scroller)?.X ?? double.NaN;
+
+        public void SetOffsetWithNoLayout(Vector offset) => this.Scroller.Offset = offset;
+
+        // Makes the container of a position wider, and keeps the container.
+        public void Widen(int index, double width)
+        {
+            this.ContainerOf(index: index).Width = width;
+            this.Settle();
+        }
+
+        public void Move(int from, int to)
+        {
+            this.Lengths.Move(oldIndex: from, newIndex: to);
+            this.Settle();
+        }
+
+        // Gives a position a new item.
+        public void Replace(int index, double length)
+        {
+            this.Lengths[index: index] = length;
+            this.Settle();
+        }
+
+        private static FuncControlTemplate<ItemsControl> ScrollTemplate() =>
+            new(
+                build: static (control, scope) =>
+                    new ScrollViewer
+                    {
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        Content =
+                            new ItemsPresenter { Name = "PART_ItemsPresenter", ItemsPanel = control.ItemsPanel }
+                                .RegisterInNameScope(scope: scope)
+                    });
+
+        public void ScrollTo(double offset)
+        {
+            this.Scroller.Offset =
+                this.orientation == Orientation.Vertical ? new Vector(x: 0, y: offset) : new Vector(x: offset, y: 0);
+
+            this.Settle();
+        }
+
+        public int[] Realized() =>
+        [
+            .. this.Items.GetRealizedContainers()
+                .Where(predicate: static container => container.IsVisible)
+                .Select(selector: container => this.Items.IndexFromContainer(container: container))
+                .Order()
+        ];
+
+        // The start of the container of a position on the screen.
+        public double StartOf(int index)
+        {
+            Point point =
+                this.Items.ContainerFromIndex(index: index)?.TranslatePoint(point: default, relativeTo: this.Scroller)
+                ?? new Point(x: double.NaN, y: double.NaN);
+
+            return this.orientation == Orientation.Vertical ? point.Y : point.X;
+        }
+
+        // Changes the length of a row that has a container, and keeps the container.
+        public void Resize(int index, double length)
+        {
+            Control container =
+                this.Items.ContainerFromIndex(index: index)
+                ?? throw new InvalidOperationException(message: "The row has no container.");
+
+            if (this.orientation == Orientation.Vertical)
+            {
+                container.Height = length;
+            }
+            else
+            {
+                container.Width = length;
+            }
+
+            this.Settle();
+        }
+
+        public void Insert(int index, IReadOnlyList<double> lengths)
+        {
+            for (int at = 0; at < lengths.Count; at++)
+            {
+                this.Lengths.Insert(index: index + at, item: lengths[at]);
+            }
+
+            this.Settle();
+        }
+
+        public void RemoveAt(int index, int count)
+        {
+            for (int removed = 0; removed < count; removed++)
+            {
+                this.Lengths.RemoveAt(index: index);
+            }
+
+            this.Settle();
+        }
+
+        public void Dispose() => this.window.Close();
+
+        public void Settle()
+        {
+            for (int pass = 0; pass < 4; pass++)
+            {
+                this.window.Dispatcher.RunJobs();
+                this.window.UpdateLayout();
+            }
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -54,11 +55,14 @@ public sealed class VirtualizingItemsControlPlaceholderTests
     // In a list from left to right, the panel makes containers until their widths fill the window. The
     // placeholder with no template is as wide as the font size. Thus, the width of the window sets the
     // number of containers, and the length of the list does not. The control wants rows for the positions
-    // that show and for the same number on each side of them.
+    // that show and for one screen of positions on each side of them, and never fewer than 10. The default
+    // panel gives a placeholder the width of a row after the first rows, and the panel of Avalonia does not.
     [Test]
-    public Task AListFromLeftToRightWithNoPlaceholderTemplateMakesOnlyTheContainersThatFit() =>
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task AListFromLeftToRightWithNoPlaceholderTemplateMakesOnlyTheContainersThatFit(bool isStackPanel) =>
         TestApplication.Run(
-            test: static async () =>
+            test: async () =>
             {
                 using RecipeModel model = new(total: 2000, retainedBeyondTheView: 512);
 
@@ -69,7 +73,10 @@ public sealed class VirtualizingItemsControlPlaceholderTests
                             build: static (_, _) => new TextBlock { Width = RowWidth, Text = "row" },
                             supportsRecycling: true),
                         ItemsPanel = new FuncTemplate<Panel?>(
-                            func: static () => new VirtualizingStackPanel { Orientation = Orientation.Horizontal }),
+                            func: () =>
+                                isStackPanel
+                                    ? new VirtualizingStackPanel { Orientation = Orientation.Horizontal }
+                                    : new VirtualizingRowPanel { Orientation = Orientation.Horizontal }),
                         Source = model
                     };
 
@@ -108,7 +115,8 @@ public sealed class VirtualizingItemsControlPlaceholderTests
                 await Assert.That(mostContainers * list.FontSize)
                     .IsLessThan(maximum: widthOfTheWindowAndOnePlaceholder);
 
-                await Assert.That(builtByTheJump).IsLessThanOrEqualTo(maximum: 3 * mostContainers);
+                await Assert.That(builtByTheJump)
+                    .IsLessThanOrEqualTo(maximum: mostContainers + 2 * Math.Max(val1: 10, val2: mostContainers));
 
                 window.Close();
             });

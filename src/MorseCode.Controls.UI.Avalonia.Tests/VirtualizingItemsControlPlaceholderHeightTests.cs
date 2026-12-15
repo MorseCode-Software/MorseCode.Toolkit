@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -24,6 +26,9 @@ namespace MorseCode.Controls.UI.Avalonia.Tests;
 public sealed class VirtualizingItemsControlPlaceholderHeightTests
 {
     private const string PlaceholderText = "placeholder";
+
+    // A row that is higher than its placeholder, and whose height is not a multiple of the placeholder.
+    private const int TallRow = 33;
 
     // The placeholder with no template is an empty line of text, and each row is higher than that. The
     // control reports the request only when the row of the position is on the screen.
@@ -69,20 +74,77 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(model.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
             });
 
+    // The same requests, with rows of different heights.
+    [Test]
+    [Arguments(300)]
+    [Arguments(700)]
+    public Task ARequestShowsItsRowWhenTheRowsHaveDifferentHeights(int position) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = WithRowsOfDifferentHeights(model: model);
+
+                model.ScrollTo.Execute(parameter: position);
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: position);
+                await Assert.That(model.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+            });
+
+    // The user moves the thumb far down a list whose rows have different heights. The first layout shows
+    // placeholders. The rows that come replace them, and the list must stay at those positions. The
+    // offset can move by some rows, because Avalonia keeps a row that shows in its place on the screen.
+    [Test]
+    [Arguments(0.3)]
+    [Arguments(0.5)]
+    public Task AJumpOfTheUserShowsRowsAndStaysWhenTheRowsHaveDifferentHeights(double partOfTheExtent) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using RecipeModel model = new(total: 1000, retainedBeyondTheView: 512);
+                using ShownVirtual shown = WithRowsOfDifferentHeights(model: model);
+
+                ScrollViewer scroller = shown.Scroller;
+                scroller.Offset = new Vector(x: 0, y: Math.Floor(d: scroller.Extent.Height * partOfTheExtent));
+                shown.List.UpdateLayout();
+
+                int[] placeholders = [.. shown.Shown().Select(selector: static pair => pair.Position)];
+
+                shown.Settle();
+
+                IReadOnlyList<(int Position, string Text)> rows = shown.Shown();
+
+                await Assert.That(placeholders).IsNotEmpty();
+                await Assert.That(rows).IsNotEmpty();
+                await Assert.That(rows[index: 0].Position).IsGreaterThanOrEqualTo(minimum: placeholders[0]);
+                await Assert.That(rows[index: 0].Position).IsLessThanOrEqualTo(maximum: placeholders[^1]);
+                await Assert.That(rows.All(predicate: static pair => pair.Text == $"Row {pair.Position}")).IsTrue();
+            });
+
     // The view model is late, and a request far down a longer list shows placeholders there. The count
     // then drops, and the list goes to its end, where the last position has a placeholder. Avalonia puts
     // the end in its place from the last position back, and the rows are higher than the placeholder.
     // Thus, the first container starts before the panel, and the panel puts each position before it there
-    // too. A random test of the control found this sequence with the seed 135.
+    // too. A random test of the control found this sequence with the seed 135. The default panel puts each
+    // row at the sum of the heights before it, thus it never puts a row before its start. The sequence must
+    // also show the row with that panel.
     [Test]
-    [Arguments(40)]
-    [Arguments(90)]
-    public Task ARequestAfterTheCountDropsToTheEndShowsItsRow(int rowHeight) =>
+    [Arguments(40, true)]
+    [Arguments(90, true)]
+    [Arguments(40, false)]
+    [Arguments(90, false)]
+    public Task ARequestAfterTheCountDropsToTheEndShowsItsRow(int rowHeight, bool isStackPanel) =>
         TestApplication.Run(
             test: async () =>
             {
                 VirtualModel model = new(total: 12);
-                using ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: rowHeight);
+
+                using ShownVirtual shown =
+                    ShownVirtual.WithNoPlaceholderTemplate(
+                        model: model,
+                        rowHeight: rowHeight,
+                        panel: () => isStackPanel ? new VirtualizingStackPanel() : new VirtualizingRowPanel());
 
                 model.Hold();
                 model.Resize(total: 1000);
@@ -404,16 +466,18 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
             });
 
     // A control that leaves the tree, as a view in a closed tab does, drops the position of
-    // ScrollIntoView. After a return, the row that comes does not scroll the list.
+    // ScrollIntoView. After a return, the row that comes does not scroll the list. The model holds its
+    // rows from the start. Thus, the panel has no row height, and the rows that come push the position
+    // off the screen.
     [Test]
     public Task AControlThatLeavesTheTreeDropsThePositionOfScrollIntoView() =>
         TestApplication.Run(
             test: static async () =>
             {
                 VirtualModel model = new(total: 1000);
+                model.Hold();
                 using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 30, placeholderHeight: 20);
 
-                model.Hold();
                 shown.List.ScrollIntoView(index: 700);
                 shown.Settle();
 
@@ -575,9 +639,10 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
             });
 
-    // Here, the user stops short of the end. Avalonia lays out the low placeholders, makes the scroll
-    // area shorter, and thus moves the offset to the end before a row comes. The user did not put the
-    // list at the end, and the list must stay where the user put it.
+    // Here, the user stops short of the end, where the placeholders are lower than the rows. A panel that
+    // gives each placeholder its own height makes the scroll area shorter, and thus moves the offset to the
+    // end before a row comes. The user did not put the list at the end, and the list must stay where the
+    // user put it.
     [Test]
     [Arguments(200, 280)]
     [Arguments(800, 1200)]
@@ -599,6 +664,101 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(shown.List.ContainerFromIndex(index: 999)).IsNull();
             });
 
+    // The user moves the thumb to the end, the rows come, and the user scrolls back by some rows. The rows
+    // that replace the placeholders must not move the row that is nearest to the top of the screen.
+    [Test]
+    [Arguments(20)]
+    [Arguments(1000)]
+    public Task RowsThatReplacePlaceholdersDoNotMoveTheRowAtTheTopOfTheScreen(int total) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: total);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: TallRow, placeholderHeight: 20);
+
+                ScrollViewer scroller = shown.Scroller;
+                scroller.Offset = new Vector(x: 0, y: scroller.Extent.Height);
+                shown.Settle();
+
+                scroller.Offset = new Vector(x: 0, y: Math.Max(val1: 0, val2: scroller.Offset.Y - 77));
+                shown.List.UpdateLayout();
+
+                (int position, double top) = NearestToTheTop(shown: shown);
+
+                shown.Settle();
+
+                await Assert.That(TopOf(shown: shown, position: position))
+                    .IsBetween(minimum: top - 1, maximum: top + 1);
+            });
+
+    // Each row is at the sum of the heights of the rows before it. Here, each row has one height. Thus, the
+    // offset and the top of a row on the screen give its position.
+    [Test]
+    [Arguments(7)]
+    [Arguments(20)]
+    [Arguments(1000)]
+    public Task EachRowIsAtTheSumOfTheHeightsBeforeItAfterAScrollToTheEndAndBack(int total) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: total);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: TallRow, placeholderHeight: 20);
+
+                ScrollViewer scroller = shown.Scroller;
+                scroller.Offset = new Vector(x: 0, y: scroller.Extent.Height);
+                shown.Settle();
+
+                await TheFirstRowThatShowsIsInItsPlace(shown: shown);
+
+                scroller.Offset = new Vector(x: 0, y: Math.Max(val1: 0, val2: scroller.Offset.Y - 77));
+                shown.Settle();
+
+                await TheFirstRowThatShowsIsInItsPlace(shown: shown);
+            });
+
+    // A scroll up from the end in steps must not show a space above the first row.
+    [Test]
+    [Arguments(7)]
+    [Arguments(20)]
+    public Task TheFirstRowIsNeverBelowTheTopOfTheScreenWhileTheListIsScrolled(int total) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: total);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: TallRow, placeholderHeight: 20);
+
+                ScrollViewer scroller = shown.Scroller;
+                scroller.Offset = new Vector(x: 0, y: scroller.Extent.Height);
+                shown.Settle();
+
+                for (double offset = scroller.Offset.Y; offset > 0; offset -= 25)
+                {
+                    scroller.Offset = new Vector(x: 0, y: offset);
+                    shown.Settle();
+
+                    if (scroller.Offset.Y > 0 && shown.List.ContainerFromIndex(index: 0) is not null)
+                    {
+                        await Assert.That(TopOf(shown: shown, position: 0)).IsLessThanOrEqualTo(maximum: 0.5);
+                    }
+                }
+            });
+
+    // Each row is 20 to 92 high, from its position, and each placeholder is an empty line of text. The
+    // row template builds a view for each row.
+    private static ShownVirtual WithRowsOfDifferentHeights(IVirtualItemsSource model)
+    {
+        ShownVirtual shown = ShownVirtual.WithNoPlaceholderTemplate(model: model, rowHeight: 20);
+
+        shown.List.ItemTemplate =
+            new FuncDataTemplate<VirtualRow>(
+                build: static (row, _) => new TextBlock { Text = row.Text, Height = 20 + row.Position % 7 * 12 },
+                supportsRecycling: false);
+
+        shown.Settle();
+
+        return shown;
+    }
+
     // The row of the position shows in full, inside the scroll viewer.
     private static async Task TheRowIsOnTheScreen(ShownVirtual shown, int position)
     {
@@ -615,6 +775,50 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
         await Assert.That(top + (container?.Bounds.Height ?? 0))
             .IsLessThanOrEqualTo(maximum: scroller.Bounds.Height);
     }
+
+    // The first row that shows is at the sum of the heights of the rows before it. Each row is TallRow high.
+    private static async Task TheFirstRowThatShowsIsInItsPlace(ShownVirtual shown)
+    {
+        ScrollViewer scroller = shown.Scroller;
+
+        (int position, double top) =
+            shown.List.GetRealizedContainers()
+                .Select(
+                    selector: container => (
+                        Position: shown.List.IndexFromContainer(container: container),
+                        Top: TopOf(shown: shown, container: container),
+                        container.Bounds.Height))
+                .Where(
+                    predicate: row =>
+                        row.Position >= 0 && row.Top + row.Height > 0 && row.Top < scroller.Viewport.Height)
+                .OrderBy(keySelector: static row => row.Position)
+                .Select(selector: static row => (row.Position, row.Top))
+                .First();
+
+        double place = TallRow * position;
+
+        await Assert.That(scroller.Offset.Y + top).IsEqualTo(expected: place);
+    }
+
+    // The realized position whose container has its top nearest to the top of the scroll viewer.
+    private static (int Position, double Top) NearestToTheTop(ShownVirtual shown) =>
+        shown.List.GetRealizedContainers()
+            .Select(
+                selector: container => (
+                    Position: shown.List.IndexFromContainer(container: container),
+                    Top: TopOf(shown: shown, container: container)))
+            .Where(predicate: static row => row.Position >= 0)
+            .OrderBy(keySelector: static row => Math.Abs(value: row.Top))
+            .First();
+
+    // The top of the container of a position, from the top of the scroll viewer.
+    private static double TopOf(ShownVirtual shown, int position) =>
+        shown.List.ContainerFromIndex(index: position) is { } container
+            ? TopOf(shown: shown, container: container)
+            : double.NaN;
+
+    private static double TopOf(ShownVirtual shown, Visual container) =>
+        container.TranslatePoint(point: default, relativeTo: shown.Scroller)?.Y ?? double.NaN;
 
     // The text at a position, or "none" for a position with no container.
     private static string TextAt(ShownVirtual shown, int position) =>

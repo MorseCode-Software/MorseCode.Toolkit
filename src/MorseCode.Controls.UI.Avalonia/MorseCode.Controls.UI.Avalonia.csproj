@@ -59,12 +59,17 @@
         <Compile Include="MaybeConversion.cs"/>
         <Compile Include="MaybeConverter.cs"/>
         <Compile Include="MaybeConverter.Generic.cs"/>
+        <Compile Include="RowLengths.cs"/>
         <Compile Include="RowPlaceholder.cs"/>
         <Compile Include="VirtualizingItemsControl.cs"/>
         <Compile Include="VirtualItemList.cs"/>
+        <Compile Include="VirtualizingRowPanel.cs"/>
     </ItemGroup>
 
-    <!-- VirtualItemList is internal, and its tests check the events that it raises. -->
+    <!--
+        VirtualItemList and RowLengths are internal. The tests check the events that the list raises, and
+        the sums of the lengths.
+    -->
     <ItemGroup>
         <InternalsVisibleTo Include="MorseCode.Controls.UI.Avalonia.Tests"/>
     </ItemGroup>

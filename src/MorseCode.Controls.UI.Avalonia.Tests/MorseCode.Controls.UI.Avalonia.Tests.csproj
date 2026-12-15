@@ -53,6 +53,7 @@
         <Compile Include="MaybeSelectionModel.cs"/>
         <Compile Include="RecipeModel.cs"/>
         <Compile Include="RecyclingPanel.cs"/>
+        <Compile Include="RowLengthsTests.cs"/>
         <Compile Include="SelectionModel.cs"/>
         <Compile Include="ShownMaybe.cs"/>
         <Compile Include="ShownVirtual.cs"/>
@@ -68,6 +69,7 @@
         <Compile Include="VirtualizingItemsControlRowViewTests.cs"/>
         <Compile Include="VirtualizingItemsControlTests.cs"/>
         <Compile Include="VirtualizingItemsControlVisibilityTests.cs"/>
+        <Compile Include="VirtualizingRowPanelTests.cs"/>
         <Compile Include="VirtualModel.cs"/>
         <Compile Include="VirtualRow.cs"/>
         <Compile Include="VirtualItemListTests.cs"/>
