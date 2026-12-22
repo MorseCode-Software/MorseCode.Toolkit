@@ -84,8 +84,7 @@ one: see [Continuation rules](continuation-rules.md).
   `Constructed<TResult>`, and only `Construct` makes one, so a `Create` method that forgets the call
   does not compile. The compiler does accept `null!`, and the result of a handle made with
   `Constructor.From`. The analyzer reports both, as MC1003 and MC1004 in
-  [Continuation rules](continuation-rules.md). The runtime check in a base such as `ViewModelBase` still covers a continuation that throws, which
-  the compiler cannot see.
+  [Continuation rules](continuation-rules.md).
 - **A base can wrap the work of its subclass.** The base calls the continuation. It can do work
   before the call, and after it, for example inside a transaction:
 
@@ -115,10 +114,9 @@ two threads call at the same moment.
 The first call uses the handle up before it runs your constructor or stage. If that code throws,
 the handle stays used, so a failed construction cannot be run a second time.
 
-`Constructor<T>` and `Stage<,,>` are abstract classes, and there is no interface to implement
-instead. `Construct` and `Advance` make the check, and then call the method you write:
-`ConstructCore` or `AdvanceCore`. That method runs at most once, so it needs no check of its own.
-The handles that `Constructor.From`, `Select`, and `Stage.From` make work the same way.
+For a handle or a stage of your own, derive from `Constructor<T>` or `Stage<,,>`, and write
+`ConstructCore` or `AdvanceCore`. `Construct` and `Advance` make the check before they call it, so
+your method runs at most once and needs no check of its own.
 
 `Select` follows the same pattern. It refuses a null selector, uses the handle, and then calls
 `SelectCore`, which is virtual. The default `SelectCore` makes a handle that runs the selector when

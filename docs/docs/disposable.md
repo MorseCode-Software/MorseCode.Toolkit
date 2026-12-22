@@ -5,7 +5,6 @@ title: The Disposable helpers
 # The Disposable helpers
 
 `Disposable` is a static class in `MorseCode.Mvvm` with three ready-made `IDisposable` objects.
-`ViewModelBase` uses them, and they are public because other code needs the same behavior.
 
 ## Disposable.FromAction
 
@@ -33,9 +32,8 @@ IDisposable Disposable.Composite(IEnumerable<IDisposable> disposables)
 ```
 
 Makes one disposable from a fixed list. Pass the entries as separate arguments, or pass a collection
-you already have. The separate-arguments form is a `params` array, so it works from any C# version
-and from F#. The first `Dispose` disposes each entry one time, in the
-order of the list. Each later call does nothing.
+you already have. The first `Dispose` disposes each entry one time, in the order of the list. Each
+later call does nothing.
 
 An exception from one entry does not stop the entries after it. When all entries finish:
 

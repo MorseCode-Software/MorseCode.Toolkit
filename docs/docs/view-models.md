@@ -45,13 +45,12 @@ the usual ways to return a different one: see [Continuation rules](continuation-
 
 `CreateBase` also checks, at run time, that the value it returns is the value the constructor
 returned: the same instance for a class, and an equal value for a struct. A continuation that calls
-`Construct` and then returns something else fails with an `InvalidOperationException`. That is why a
-base of your own that sits between `ViewModelBase` and a view model adds its values with
-`construct.Select`, as [Multi-stage construction](multi-stage.md) shows. `Select` hands the
-constructor's value back unchanged. A continuation that takes the `ViewModelBase` out with one
-`Construct` call, and gives it to the view model through a second handle, returns a value the base
-never saw, so it fails. The build reports the usual forms of this mistake before the code runs: see
-[Continuation rules](continuation-rules.md).
+`Construct` and then returns something else fails with an `InvalidOperationException`. So does one
+that takes the `ViewModelBase` out with one `Construct` call, and gives it to the view model through
+a second handle. A base of your own that sits between `ViewModelBase` and a view model adds its
+values with `construct.Select`, as [Multi-stage construction](multi-stage.md) shows. The build
+reports the usual forms of this mistake before the code runs: see [Continuation
+rules](continuation-rules.md).
 
 `bindingScheduler` is the scheduler for the bindable values that the output's `BindableFactory`
 makes. Capture it on the UI thread with `SynchronizationContextBindingScheduler.Capture()`. A test
@@ -172,12 +171,6 @@ registrations. A null base fails with an `ArgumentNullException`.
 A view model that must derive from a different class can keep the base in a field instead, and
 implement `IViewModel` itself by sending its `Dispose` and `PropertyChanged` to the kept base.
 
-### Why is INotifyPropertyChanged there?
-
-`PropertyChanged` never occurs, and the base keeps no handler. The properties of a view model do
-not change, and each bindable value sends its own notifications.
-
-The event is there because of WPF. For a binding source that does not implement
-`INotifyPropertyChanged`, WPF watches the source through a `PropertyDescriptor`, and that watcher
-keeps the source alive after the view closes. Implementing the interface prevents the leak.
-**Do not remove the interface or the event.**
+`PropertyChanged` never occurs. The properties of a view model do not change, and each bindable
+value sends its own notifications. The interface is there so that WPF does not keep a view model in
+memory after its view closes.

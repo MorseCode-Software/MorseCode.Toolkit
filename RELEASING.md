@@ -181,10 +181,10 @@ the version of the package that the page needs:
 - `MorseCode.Mvvm` 0.3.0: `docs/docs/view-models.md`, and `docs/docs/continuation-rules.md`, whose
   examples build on `ViewModelBase`.
 - `MorseCode.Controls.UI.Avalonia` 0.3.0: `docs/docs/packages.md`,
-  `docs/docs/virtualizing-items-control.md`, `docs/docs/combo-box.md`, and
-  `docs/docs/maybe-converter.md`. This package depends on the other libraries at 0.3.0, so they are
-  listed by then. `packages.md` describes all of them, and `MorseCode.Controls.UI.Wpf` too, so wait
-  for that package as well before you remove its note.
+  `docs/docs/virtualizing-items-control.md`, `docs/docs/write-a-control.md`,
+  `docs/docs/combo-box.md`, and `docs/docs/maybe-converter.md`. This package depends on the other
+  libraries at 0.3.0, so they are listed by then. `packages.md` describes all of them, and
+  `MorseCode.Controls.UI.Wpf` too, so wait for that package as well before you remove its note.
 - `MorseCode.Controls.UI.Wpf` 0.3.0: `docs/docs/run-on-dispatcher.md`, once
   `MorseCode.Controls.UI.Avalonia` 0.3.0 is listed too.
 

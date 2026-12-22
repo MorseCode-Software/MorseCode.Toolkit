@@ -14,29 +14,28 @@ using JetBrains.Annotations;
 
 namespace MorseCode.Controls.UI.Avalonia;
 
+// RowLengths keeps the measured length of each row that showed. Thus, the start of a row does not change with the
+// rows that show. A change of a length moves only the rows after it. The panel scrolls itself. When a row above the
+// screen changes its length, the panel moves the offset by the same distance. The row whose top is nearest to the
+// top of the screen does not move. The same sums give the snap points.
 /// <summary>
 ///     A virtualizing panel that puts each row at the sum of the lengths of the rows before it. It is the
 ///     default panel of <see cref="VirtualizingItemsControl" />.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The panel keeps the measured length of each row that showed. A row that did not show gets the
-///         average length of the measured rows. A <see cref="VirtualizingItemsControl" /> placeholder also
-///         gets that average, because it is not the row. Thus, the start of a row does not change with the
-///         rows that show. A change of a length moves only the rows after it.
+///         A row that did not show, and a placeholder of a <see cref="VirtualizingItemsControl" />, get the
+///         average length of the rows that showed.
 ///     </para>
 ///     <para>
-///         The panel scrolls itself. When a row above the screen changes its length, the panel moves the
-///         offset by the same distance. Thus, the rows on the screen stay where they are. The row whose top
-///         is nearest to the top of the screen does not move.
+///         When a row above the screen changes its length, the rows on the screen stay where they are.
 ///     </para>
 ///     <para>
 ///         The panel makes containers only for the rows that show.
 ///     </para>
 ///     <para>
 ///         The panel gives a scroll viewer one irregular snap point for each row, in the direction of the list.
-///         Each point comes from the same sums that put the row. Thus, a point after a row that did not show
-///         includes the estimate, and it moves when that row shows. The snap points are never regular.
+///         A point after a row that did not show moves when that row shows.
 ///     </para>
 /// </remarks>
 [PublicAPI]

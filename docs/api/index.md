@@ -4,8 +4,8 @@ title: API Reference
 
 # API Reference
 
-These pages are generated from the XML documentation comments in the source, so they track
-the code exactly. Pick a namespace from the sidebar, or start with the types you will use most:
+These pages describe every public type and member. Pick a namespace from the sidebar, or start with
+the types you will use most:
 
 | Type | Namespace | What it is |
 | --- | --- | --- |

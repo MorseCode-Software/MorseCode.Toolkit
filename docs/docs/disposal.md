@@ -43,7 +43,7 @@ the one below.
 
 ## Null and late registrations
 
-Both are refused at the call, where the mistake is on the stack:
+Both are refused at the call:
 
 | Mistake | Result |
 | --- | --- |
@@ -51,9 +51,8 @@ Both are refused at the call, where the mistake is on the stack:
 | A registration after the constructor returns or throws, or after `Dispose` | `InvalidOperationException` at the `Add...` call. |
 | A second `Construct` | `InvalidOperationException`. |
 
-A null entry that reached `Dispose` would stop the disposal of every entry after it, so it is
-better refused early. A refused registration does not disturb the others: `Dispose` still releases
-the entries that were accepted.
+A refused registration does not disturb the others: `Dispose` still releases the entries that were
+accepted.
 
 ## Testing disposal
 

@@ -34,8 +34,8 @@ reaches the view model.
 
 ## Two-way bindings: MaybeConverter&lt;T, TSelf&gt;
 
-Close the converter for the value's type with a sealed subclass that has no members, next to the
-views that use it:
+XAML can't name a generic type with `x:Static`, so close the converter for the value's type with a
+sealed subclass that has no members, next to the views that use it:
 
 ```csharp
 public sealed class CourseOptionConverter : MaybeConverter<CourseOption, CourseOptionConverter>;
@@ -58,9 +58,7 @@ Toward the control, `Some(value)` gives `value` and `None` gives `null`. Toward 
 `null` gives `None` and a value gives `Some(value)`. For example, a combo box writes `null` when its
 selected item isn't in its list, and the view model gets `None`.
 
-The converter knows `T` when it is compiled, so it uses no reflection, and trimming and
-ahead-of-time compilation keep everything it needs. The subclass is what lets XAML name it, since
-XAML can't name a generic type with `x:Static`.
+The converter works with trimming and ahead-of-time compilation.
 
 ## Errors
 
@@ -74,9 +72,7 @@ That happens when:
 - the control gives a value that isn't a `T`;
 - `MaybeConverter` is asked to convert back.
 
-A `null` from the view model is an error too. Avalonia doesn't call a converter while the
-`DataContext` is `null` or the binding path doesn't resolve, so a binding to a `Maybe<T>` never
-hands the converter `null`. When it does arrive, the bound property isn't a `Maybe<T>`.
+A `null` from the view model is an error too. It means that the bound property isn't a `Maybe<T>`.
 
 ## What they don't do
 

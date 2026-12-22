@@ -53,13 +53,12 @@ compiler doesn't run it.
   `[Range(maximum: 9, minimum: 1)]`. A name with an equals sign, as in `Extra = 3`, sets a property
   and not a parameter, so it isn't part of the order.
 
-It reads the argument list as the source has it, and asks the compiler which parameter each
-argument goes to. So an optional parameter that a call leaves out, and an empty `params` array,
-never cause a report, and neither does a call that the compiler makes for an interpolated string. A
-value that goes into a `params` array counts as the `params` parameter, which is always the last.
-MC0001 matches an argument to its own parameter when the argument has the null-forgiving operator,
-and from version 0.1.3 also when it is in parentheses, or in `checked(...)` or `unchecked(...)`. So
-`Three(a: (x), b: checked(y + 1), c: z!)` is in order and gets no report.
+An optional parameter that a call leaves out, and an empty `params` array, never cause a report, and
+neither does a call that the compiler makes for an interpolated string. A value that goes into a
+`params` array counts as the `params` parameter, which is always the last. MC0001 matches an
+argument to its own parameter when the argument has the null-forgiving operator, and from version
+0.1.3 also when it is in parentheses, or in `checked(...)` or `unchecked(...)`. So `Three(a: (x), b:
+checked(y + 1), c: z!)` is in order and gets no report.
 
 The warning marks the argument list, such as `(second: 2, first: 1)`, or from version 0.1.3 the
 brackets of an indexer, and not the whole call. A call on a long receiver doesn't underline the
@@ -115,13 +114,13 @@ writes a variable that another names: with `count = 5`, `count += 5`, `count++`,
 `ref count`, also inside a call in the argument. A new order could read `count` before it's written,
 and that doesn't compile when `count` has no value before the call. Writing a field of a local or a
 parameter whose type is a struct, such as `point.X = 5`, counts as writing `point`, also through a
-field that is itself a struct, because C# tracks each field of a struct variable that has no value
-yet. Writing a field of an object, such as `grid.Rows = 3`, doesn't. It isn't offered either when a
-directive such as `#if` sits between the arguments, because the directive would end up guarding a
-different argument, or when the move would leave something after a `//` comment on the same line.
-That happens when the list above ends with `a: 1);`, because the comment of `c` would land before
-the parenthesis, when the comment would land before another argument on its line, and when it would
-land before a second `//` comment, after a comma that has a comment of its own.
+field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't. It
+isn't offered either when a directive such as `#if` sits between the arguments, because the
+directive would end up guarding a different argument, or when the move would leave something after a
+`//` comment on the same line. That happens when the list above ends with `a: 1);`, because the
+comment of `c` would land before the parenthesis, when the comment would land before another
+argument on its line, and when it would land before a second `//` comment, after a comma that has a
+comment of its own.
 
 ## Changing its severity
 

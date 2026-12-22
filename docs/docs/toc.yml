@@ -27,6 +27,8 @@
       href: maybe-converter.md
     - name: VirtualizingItemsControl
       href: virtualizing-items-control.md
+    - name: Write a control for the source
+      href: write-a-control.md
 
 - name: Avalonia and WPF
   items:
