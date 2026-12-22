@@ -191,8 +191,10 @@ The analyzer follows the handle through these uses, and reports none of them:
 - A call to `Construct`, `Select`, or `Advance` on it.
 - A `??` with the handle on its left. The handle is never null, so the `??` produces only the
   handle, and the analyzer follows the `??` as the handle: `(construct ?? other).Construct(...)` is
-  a call on the handle. The left side can be a conditional or a switch expression whose every value
-  is the handle.
+  a call on the handle.
+- A conditional or a switch expression whose every value is the handle. The analyzer follows it as
+  the handle too: `(flag ? construct : construct.Select(...)).Construct(...)` is a call on the
+  handle. A branch or an arm that throws produces no value, so it doesn't count.
 - A local variable that holds it, wherever the variable is read. That includes a variable that a
   pattern declares for the whole value it tests, as in `construct is var next` or a switch arm
   `var next => ...`. A pattern that declares nothing only tests the handle.

@@ -2466,7 +2466,7 @@ internal sealed class ContinuationAnalyzerTests
     // A conditional in a declaration gives one of its branches to the variable. Thus, the declaration
     // stores a handle that is a branch, and MC1007 examines that store. In the first two samples, each
     // branch is the handle, and the variable keeps it. In the third, one branch is a different handle.
-    // In the fourth, the conditional is an argument, and the analyzer does not follow the handle there.
+    // In the fourth, the conditional is an argument. It is the handle, thus MC1007 names the method.
     [Test]
     public async Task AConditionalThatADeclarationStoresIsExaminedAsThatStore()
     {
@@ -2518,10 +2518,10 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is used in an expression, and the analyzer cannot "
-                    + "follow it there",
-                    "MC1007 on construct: The handle construct is used in an expression, and the analyzer cannot "
-                    + "follow it there"
+                    "MC1007 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
+                    + "there",
+                    "MC1007 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
+                    + "there"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
@@ -2871,6 +2871,134 @@ internal sealed class ContinuationAnalyzerTests
                     [$"MC1007 on construct: The handle construct {reason}, and the analyzer cannot follow it there"],
                     ordering: CollectionOrdering.Matching)
                 .Because(message: statements);
+        }
+    }
+
+    // A conditional or a switch expression is the handle when each value that it can give is the handle. A
+    // branch that throws gives no value. The rules examine a call on it as a call on the handle.
+    [Test]
+    public async Task AChoiceWhoseEachValueIsTheHandleIsTheHandle()
+    {
+        const string select = "construct.Select(selector: static values => values)";
+        const string fail = "throw new System.InvalidOperationException()";
+        const string other = "Constructor.From(values: new Values())";
+        const string make = $"Construct({Samples.Make})";
+
+        string[] kept =
+        [
+            $"return (Use.Flag ? construct : {select}).{make};",
+            $"return (output.Length switch {{ 0 => construct, _ => {select} }}).{make};",
+            $"return (Use.Flag ? construct : {fail}).{make};",
+            $"return (output.Length switch {{ 0 => construct, _ => {fail} }}).{make};",
+            $"return (Use.Flag ? construct : output.Length > 1 ? {select} : (construct ?? {other})).{make};",
+            $"return (Use.Flag ? construct : {select}).Select(selector: static values => values).{make};",
+            $"Constructor<Values> next = (Use.Flag ? construct : {select}).Select(selector: static values => values); "
+            + $"return next.{make};",
+            $"Constructor<Values> next = construct; return (Use.Flag ? next : {select}).{make};",
+            "Constructor<Values> next = construct; for (int i = 0; i < output.Length; i++) "
+            + $"{{ next = (Use.Flag ? next : construct).Select(selector: static values => values); }} return next.{make};",
+            $"return (Use.Flag ? construct : {select}) is var next ? next.{make} : {fail};",
+            $"if ((Use.Flag ? construct : {select}) == null) {{ {fail}; }} return construct.{make};"
+        ];
+
+        foreach (string statements in kept)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: statements);
+        }
+    }
+
+    // MC1001, MC1002, and MC1005 report a call on a conditional or a switch expression that is the handle.
+    // MC1007 names the place where that expression goes, for each name of the handle in it.
+    [Test]
+    public async Task ACallOnAChoiceThatIsTheHandleGetsTheRulesOfTheHandle()
+    {
+        const string select = "construct.Select(selector: static values => values)";
+        const string done = "return Done.Of(value: new Thing(values: new Values()));";
+
+        IEnumerable<string> choices =
+        [
+            $"(Use.Flag ? construct : {select})",
+            $"(output.Length switch {{ 0 => construct, _ => {select} }})"
+        ];
+
+        IEnumerable<(string Statements, string[] Expected)> samples =
+            choices.SelectMany<string, (string Statements, string[] Expected)>(
+                selector: static choice =>
+                [
+                    ($"return Done.Of(value: {choice}.Construct({Samples.Make}).Value);", ["MC1001"]),
+                    ($"{choice}.Construct({Samples.Make}); {done}", ["MC1002"]),
+                    ($"return {choice}.Construct(constructor: static _ => new Thing(values: new Values()));", ["MC1005"]),
+                    ($"return Helpers.Finish(handle: {choice});", ["MC1007", "MC1007"])
+                ]);
+
+        foreach ((string statements, string[] expected) in samples)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Ids(found: found))
+                .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching)
+                .Because(message: statements);
+
+            await Assert.That(
+                    found.Where(predicate: static diagnostic => diagnostic.Id == "MC1007")
+                        .All(
+                            predicate: static diagnostic =>
+                                diagnostic.GetMessage().Contains(value: "is given to Finish")))
+                .IsTrue()
+                .Because(message: statements);
+        }
+    }
+
+    // A base gives its handle to the subsequent step, and the function of Stage.From returns one. Each place
+    // can get a conditional that is the handle.
+    [Test]
+    public async Task AChoiceThatIsTheHandleCanGoToTheNextStep()
+    {
+        const string select = "construct.Select(selector: static values => values)";
+
+        string[] samples =
+        [
+            Samples.With(
+                code: $$"""
+                        public static class Middle
+                        {
+                            public static bool Flag;
+
+                            public static TResult Create<TResult>(
+                                StageContinuation<string, Constructor<Values>, TResult> continuation) =>
+                                Base.Create<TResult>(
+                                    continuation: (output, construct) =>
+                                        continuation(output: output, next: Flag ? construct : {{select}}));
+                        }
+                        """),
+            Samples.With(
+                code: $$"""
+                        public static class Middle
+                        {
+                            public static bool Flag;
+
+                            public static TResult Create<TResult>(
+                                StageContinuation<string, Stage<int, string, Constructor<Values>>, TResult> continuation) =>
+                                Base.Create<TResult>(
+                                    continuation: (output, construct) =>
+                                        continuation(
+                                            output: output,
+                                            next: Stage.From<int, string, Constructor<Values>>(
+                                                body: input => (Output: $"{input}", Next: Flag ? construct : {{select}}))));
+                        }
+                        """)
+        ];
+
+        foreach (string sample in samples)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await Analyze(source: sample).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: sample);
         }
     }
 

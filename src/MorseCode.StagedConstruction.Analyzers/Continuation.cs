@@ -166,7 +166,8 @@ internal sealed class Continuation
     ///     Gives true if <paramref name="operation" /> is the handle of this
     ///     continuation: the parameter, a read of a local variable whose values
     ///     are all the handle, a <c>??</c> whose left side gives only the handle,
-    ///     or a <c>Select</c> of one of these.
+    ///     a conditional or a switch expression that gives only the handle, or a
+    ///     <c>Select</c> of one of these.
     /// </summary>
     /// <param name="operation">The operation.</param>
     /// <returns>True for the handle.</returns>
@@ -280,29 +281,24 @@ internal sealed class Continuation
 
     // The handle, with isHandleRead as the answer for a read of a local variable. A ?? whose left side gives
     // only the handle never gives its right side. Thus, that ?? is the handle, as a Select of the handle is.
+    // A conditional and a switch expression are the handle when each of their values is. The search goes
+    // down through the operation only, and not through the values of a local variable. Thus, it ends.
     private bool IsHandle(IOperation? operation, Func<ILocalReferenceOperation, bool> isHandleRead) =>
         this.Origin(operation: operation) switch
         {
             IParameterReferenceOperation parameter => this.IsHandleParameter(parameter: parameter),
             ILocalReferenceOperation read => isHandleRead(arg: read),
             ICoalesceOperation choice => this.GivesOnlyTheHandle(operation: choice.Value, isHandleRead: isHandleRead),
+            (IConditionalOperation or ISwitchExpressionOperation) and var choice =>
+                OperationTree.ChoiceValues(choice: choice)
+                    .All(predicate: value => this.GivesOnlyTheHandle(operation: value, isHandleRead: isHandleRead)),
             _ => false
         };
 
-    // True if each value that the operation can give is the handle. Then the operation cannot be null. A
-    // conditional and a switch expression give each of their results, and a throw gives no value. The search
-    // goes down through the operation only, and not through the values of a local variable. Thus, it ends.
+    // True if the operation is the handle, or if it is a throw, which gives no value.
     private bool GivesOnlyTheHandle(IOperation? operation, Func<ILocalReferenceOperation, bool> isHandleRead) =>
-        OperationTree.Unwrap(operation: operation) switch
-        {
-            IConditionalOperation choice =>
-                this.GivesOnlyTheHandle(operation: choice.WhenTrue, isHandleRead: isHandleRead)
-                && this.GivesOnlyTheHandle(operation: choice.WhenFalse, isHandleRead: isHandleRead),
-            ISwitchExpressionOperation choice => choice.Arms.All(
-                predicate: arm => this.GivesOnlyTheHandle(operation: arm.Value, isHandleRead: isHandleRead)),
-            IThrowOperation => true,
-            var value => this.IsHandle(operation: value, isHandleRead: isHandleRead)
-        };
+        OperationTree.Unwrap(operation: operation) is IThrowOperation
+        || this.IsHandle(operation: operation, isHandleRead: isHandleRead);
 
     private bool IsHandleRead(ILocalReferenceOperation read) =>
         this.Symbols.IsHandle(type: read.Local.Type) && this.handleReads.Value.Contains(item: read);
