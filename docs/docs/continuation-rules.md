@@ -118,10 +118,11 @@ doesn't hold the values of the base.
 }
 ```
 
-The rule follows the returned value back through local variables and `Select` to the call that
-made its handle. It reports only when that call is `Constructor.From` inside the continuation. A
-value that comes out of a helper method is not reported, because the analyzer can't see where it
-came from.
+The rule follows the returned value back through local variables, `Select`, and each value that a
+conditional, a `??`, or a switch expression can produce, to the call that made its handle. It
+reports only when that call is `Constructor.From` inside the continuation, as in
+`(flag ? construct : Constructor.From(...)).Construct(...)`. A value that comes out of a helper
+method or a field is not reported, because the analyzer can't see where it came from.
 
 For a local variable, the rule reads every value that can reach the point where the variable is
 read, along any path through the code. A later assignment replaces an earlier one, and a branch, a
@@ -191,8 +192,10 @@ The analyzer follows the handle through these uses, and reports none of them:
 - A call to `Construct`, `Select`, or `Advance` on it.
 - A `??` with the handle on its left. The handle is never null, so the `??` produces only the
   handle, and the analyzer follows the `??` as the handle: `(construct ?? other).Construct(...)` is
-  a call on the handle. The left side can be a conditional or a switch expression whose every value
-  is the handle.
+  a call on the handle.
+- A conditional or a switch expression whose every value is the handle. The analyzer follows it as
+  the handle too: `(flag ? construct : construct.Select(...)).Construct(...)` is a call on the
+  handle. A branch or an arm that throws produces no value, so it doesn't count.
 - A local variable that holds it, wherever the variable is read. That includes a variable that a
   pattern declares for the whole value it tests, as in `construct is var next` or a switch arm
   `var next => ...`. A pattern that declares nothing only tests the handle.

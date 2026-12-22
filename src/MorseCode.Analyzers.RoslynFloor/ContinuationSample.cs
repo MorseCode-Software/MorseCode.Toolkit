@@ -13,7 +13,8 @@ namespace MorseCode.Analyzers.RoslynFloor;
 ///         expressions, the local functions, and the method groups that the
 ///         analyzer follows. It also has the operators <c>??</c> and <c>??=</c>,
 ///         with the handle on each side. A left side that gives only the handle
-///         makes the <c>??</c> the handle.
+///         makes the <c>??</c> the handle. A conditional and a switch expression
+///         are the handle when each of their values is.
 ///     </para>
 ///     <para>
 ///         Each mark gives a position, as <see cref="Sample" /> tells. The text of
@@ -236,6 +237,23 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                         (construct ?? Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing ConditionalAsTheInstance() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        (Helpers.Flag ? construct : construct.Select(selector: static values => values)).Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing SwitchAsTheInstance() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        (output.Length switch { 0 => construct, 1 => construct.Select(selector: static values => values), _ => throw new InvalidOperationException() })
+                            .Select(selector: static values => values)
+                            .Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing ConstantConditionalAsTheInstance() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        (true ? construct : Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values)));
 
             public static Thing LeftSideThatGivesOnlyTheHandle() =>
                 Base.Create(
@@ -681,13 +699,28 @@ internal static class ContinuationSample
                     continuation: static (output, construct) =>
                         (Helpers.Kept ?? /* at: MC1007 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
 
+            public static Thing ConditionalAsTheInstanceWithADifferentHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        /* at: MC1004 */ (Helpers.Flag ? /* at: MC1007 "is used in an expression" */ construct : Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing SwitchAsTheInstanceWithADifferentHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        /* at: MC1004 */ (output.Length switch { 0 => /* at: MC1007 "is used in an expression" */ construct, _ => Constructor.From(values: new Values()) }).Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing CoalescingAsTheInstanceWithADifferentHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        /* at: MC1004 */ (Constructor.From(values: new Values()) ?? /* at: MC1007 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
+
             public static Thing ConditionalArgument() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                         Helpers.Finish(
                             handle: Helpers.Flag
-                                ? /* at: MC1007 "is used in an expression" */ construct
-                                : /* at: MC1007 "is used in an expression" */ construct));
+                                ? /* at: MC1007 "is given to Finish" */ construct
+                                : /* at: MC1007 "is given to Finish" */ construct));
 
             public static Thing InATuple() =>
                 Base.Create(

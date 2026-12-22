@@ -522,10 +522,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return [];
     }
 
-    // Each operation that can make a handle. The search goes back through each Select and through each
-    // value that a local variable can hold. A Select in a loop can read the value that it gave before,
-    // thus the search reads each operation one time. The search also stops when the compiler cancels the
-    // analysis.
+    // Each operation that can make a handle. The search goes back through each Select, through each value
+    // that a local variable can hold, and through each value of a conditional, a ??, and a switch
+    // expression. A Select in a loop can read the value that it gave before, thus the search reads each
+    // operation one time. The search also stops when the compiler cancels the analysis.
     private static IEnumerable<IOperation> Sources(
         Continuation continuation,
         IOperation? handle,
@@ -550,6 +550,13 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                     break;
                 case ILocalReferenceOperation local:
                     foreach (IOperation value in continuation.ValuesOf(read: local))
+                    {
+                        toRead.Push(item: value);
+                    }
+
+                    break;
+                case IConditionalOperation or ICoalesceOperation or ISwitchExpressionOperation:
+                    foreach (IOperation value in continuation.ChoiceValues(choice: current))
                     {
                         toRead.Push(item: value);
                     }
@@ -673,8 +680,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     // Where the handle goes, as text for the message, or null if the analyzer can follow it there.
     private static string? Destination(Continuation continuation, IOperation reference)
     {
-        // A Select of the handle is the handle, and so is a ?? whose left side gives only the handle. Thus, the
-        // use of the last of these is the use to examine.
+        // A Select of the handle is the handle, and so is a ??, a conditional, or a switch expression that gives
+        // only the handle. Thus, the use of the last of these is the use to examine.
         IOperation handle = reference;
 
         while (HandleUser(continuation: continuation, handle: handle) is { } user)
@@ -742,9 +749,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    // The operation that uses the handle and is also the handle: a Select of it, or a ?? that has it on the
-    // left side. The handle can get to the left side as a result of a conditional or a switch expression.
-    // Null if the use is not such an operation, or if a different value of the left side is not the handle.
+    // The operation that uses the handle and is also the handle: a Select of it, a ?? that has it on the left
+    // side, or a conditional or a switch expression that gives only the handle. Null if the use is not such
+    // an operation. For nested conditionals and switch expressions, the method examines only the outermost
+    // one. When that one is not the handle, the use of an inner one is only in an expression.
     private static IOperation? HandleUser(Continuation continuation, IOperation handle)
     {
         if (OperationTree.User(operation: handle) is IInvocationOperation select
@@ -761,11 +769,14 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             side = choice;
         }
 
-        return OperationTree.User(operation: side) is ICoalesceOperation coalescing
-               && OperationTree.Same(first: coalescing.Value, second: side)
-               && continuation.IsHandle(operation: coalescing)
-            ? coalescing
-            : null;
+        if (OperationTree.User(operation: side) is ICoalesceOperation coalescing
+            && OperationTree.Same(first: coalescing.Value, second: side)
+            && continuation.IsHandle(operation: coalescing))
+        {
+            return coalescing;
+        }
+
+        return !ReferenceEquals(objA: side, objB: handle) && continuation.IsHandle(operation: side) ? side : null;
     }
 
     // A declaration or an assignment can store a conditional, a null coalescing, or a switch expression in
