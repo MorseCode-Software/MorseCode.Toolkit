@@ -30,6 +30,11 @@ namespace MorseCode.Analyzers;
 ///         compiler makes, such as for an interpolated string, give no report.
 ///     </para>
 ///     <para>
+///         A handler of an interpolated string can take the value of a later
+///         parameter. The compiler does not accept a call in the order of such
+///         parameters. Thus, the analyzer gives no report for it.
+///     </para>
+///     <para>
 ///         The analyzer uses nullable types and not Maybe, because it runs in the
 ///         compiler, which loads only Roslyn and the analyzer.
 ///     </para>
@@ -241,7 +246,7 @@ public sealed class NamedArgumentOrderAnalyzer : DiagnosticAnalyzer
             ordinals.Zip(second: ordinals.Skip(count: 1), resultSelector: static (first, next) => first <= next)
                 .All(predicate: static ordered => ordered);
 
-        if (inOrder)
+        if (inOrder || HasAHandlerBeforeItsArgument(parameters: parameters))
         {
             return;
         }
@@ -269,4 +274,34 @@ public sealed class NamedArgumentOrderAnalyzer : DiagnosticAnalyzer
                         values: parameters.Select(selector: static parameter => parameter.Name))
                 ]));
     }
+
+    // True when a handler of an interpolated string takes the value of a later parameter. The compiler refuses a
+    // call that gives the string before that value (CS8950), thus a call cannot have the order of the parameters.
+    // The compiler gives CS8947 on such a definition.
+    private static bool HasAHandlerBeforeItsArgument(ImmutableArray<IParameterSymbol> parameters) =>
+        parameters.Any(
+            predicate: handler =>
+                handler.GetAttributes()
+                    .Where(predicate: static attribute => IsHandlerArgument(attribute: attribute.AttributeClass))
+                    .SelectMany(selector: static attribute => attribute.ConstructorArguments)
+                    .SelectMany(selector: NamesIn)
+                    .Any(
+                        predicate: name =>
+                            parameters.Any(
+                                predicate: parameter =>
+                                    parameter.Ordinal > handler.Ordinal && parameter.Name == name)));
+
+    // A library for an older framework declares the attribute itself, and more than one assembly can have it. The
+    // compiler takes each one with this full name. Thus, the rule compares the name and not one symbol.
+    private static bool IsHandlerArgument(ISymbol? attribute) =>
+        attribute?.ToDisplayString()
+        == "System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute";
+
+    // The names in an argument of the attribute, which is one string or an array of strings. The array can be null.
+    private static IEnumerable<string?> NamesIn(TypedConstant argument) =>
+        argument.Kind != TypedConstantKind.Array
+            ? [argument.Value as string]
+            : argument.IsNull
+                ? []
+                : argument.Values.Select(selector: static value => value.Value as string);
 }

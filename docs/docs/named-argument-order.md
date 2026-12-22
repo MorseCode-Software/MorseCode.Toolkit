@@ -60,6 +60,18 @@ argument to its own parameter when the argument has the null-forgiving operator,
 0.1.3 also when it is in parentheses, or in `checked(...)` or `unchecked(...)`. So `Three(a: (x), b:
 checked(y + 1), c: z!)` is in order and gets no report.
 
+From version 0.1.3, a call of a method, a constructor, or an indexer whose interpolated string handler
+takes the value of a later parameter isn't reported either. The compiler needs that value before the
+string (CS8950), so the order of the parameters doesn't compile:
+
+```csharp
+public static void Write(
+    [InterpolatedStringHandlerArgument("level")] LogText message,
+    int level)
+
+Write(level: 3, message: $"{count} rows");   // No report.
+```
+
 The warning marks the argument list, such as `(second: 2, first: 1)`, or from version 0.1.3 the
 brackets of an indexer, and not the whole call. A call on a long receiver doesn't underline the
 receiver.
