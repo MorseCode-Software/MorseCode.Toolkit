@@ -972,9 +972,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     }
 
     // The anchor after a change of the offset that the panel did not make. A row that stays on the screen is the
-    // anchor. Thus, the rows on the screen move by the distance of the scroll, also when a row comes above them with a
-    // length that is different from the estimate. The row nearest to the top can leave the screen while the first
-    // realized row, whose top was above the screen, stays.
+    // anchor. Thus, the rows on the screen move by the distance of the scroll. A row that comes above them can have a
+    // different length from the estimate, and does not move them. The row nearest to the top can leave the screen while
+    // the first realized row, whose top was above the screen, stays.
     private (int Index, double Top) AnchorAfterScroll(double screen)
     {
         double distance = this.Along(vector: this.offset);

@@ -116,8 +116,8 @@ public sealed class VirtualizingRowPanelSnapPointsTests
                 await Assert.That(shown.SnapPointsAcross().Count).IsEqualTo(expected: 0);
             });
 
-    // The setup did not measure most of the last rows. The wheel goes up from the end, and each step ends with the start
-    // or the end of a row at the edge of the screen, also when rows come with other lengths than the estimate.
+    // The setup did not measure most of the last rows. The wheel goes up from the end. Rows come that have other
+    // lengths than the estimate. Each step ends with the start or the end of a row at the edge of the screen.
     [Test]
     [Arguments(Orientation.Vertical, SnapPointsAlignment.Near)]
     [Arguments(Orientation.Vertical, SnapPointsAlignment.Far)]

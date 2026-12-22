@@ -18,9 +18,8 @@ using TUnit.Core;
 namespace MorseCode.Controls.UI.Avalonia.Tests;
 
 /// <summary>
-///     Checks a <see cref="VirtualizingItemsControl" /> with its default panel, whose rows have different heights or whose
-///     parent gives it no limit.
-///     A test that gives no height has rows of 20 on a screen of 200.
+///     Checks a <see cref="VirtualizingItemsControl" /> with its default panel. The rows have different heights, or
+///     the parent gives the list no limit. A test that gives no height has rows of 20 on a screen of 200.
 /// </summary>
 public sealed class VirtualizingItemsControlRowPanelTests
 {

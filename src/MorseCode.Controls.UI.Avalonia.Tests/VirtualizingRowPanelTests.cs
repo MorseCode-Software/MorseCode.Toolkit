@@ -696,9 +696,9 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.ContainersWithNoPosition()).IsEmpty();
             });
 
-    // The list goes to its end or to its middle, thus the rows above the screen did not show. The wheel then moves up,
-    // and rows with other lengths than the estimate come above the screen. Each step moves the rows on the screen by the
-    // 50 of the wheel.
+    // The list goes to its end or to its middle. Thus, the rows above the screen did not show. The wheel then moves up,
+    // and rows with other lengths than the estimate come above the screen. Each step of the wheel is 50, and it moves
+    // the rows on the screen by that distance.
     [Test]
     [Arguments(Orientation.Vertical, 40, 80, 1.0)]
     [Arguments(Orientation.Vertical, 20, 300, 0.5)]
@@ -987,7 +987,9 @@ public sealed class VirtualizingRowPanelTests
         {
             this.window.MouseWheel(
                 point: new Point(x: 50, y: 50),
-                delta: this.orientation == Orientation.Vertical ? new Vector(x: 0, y: steps) : new Vector(x: steps, y: 0));
+                delta: this.orientation == Orientation.Vertical
+                    ? new Vector(x: 0, y: steps)
+                    : new Vector(x: steps, y: 0));
 
             this.Settle();
         }

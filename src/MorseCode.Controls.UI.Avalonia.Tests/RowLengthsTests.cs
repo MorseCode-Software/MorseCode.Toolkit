@@ -210,8 +210,8 @@ public sealed class RowLengthsTests
         await Assert.That(allocated).IsLessThan(maximum: mostBytes);
     }
 
-    // A list that a user follows at its end gets new positions after each measured row. The lengths that the list has do
-    // not move, thus they are not copied.
+    // A list that a user follows at its end gets new positions after each measured row. No length moves. Thus, the list
+    // copies none.
     [Test]
     [Arguments(1_000)]
     [Arguments(100_000)]
