@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="TargetFramework">
 
     <!--
-        WPF is for Windows only, thus each target has the Windows platform. EnableWindowsTargeting lets
+        WPF is for Windows only, thus each target of .NET has the Windows platform. .NET Framework has
+        no such platform, because it is for Windows only itself. EnableWindowsTargeting lets
         docs.yml, which runs on Linux, restore this project and read its API.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0-windows;net10.0-windows</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0-windows;net10.0-windows</TargetFrameworks>
         <UseWPF>true</UseWPF>
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
         <LangVersion>14</LangVersion>
@@ -37,6 +38,10 @@
     <!-- RunOnDispatcher listens to the streams and the cells of SodaFlow. -->
     <ItemGroup>
         <PackageReference Include="SodaFlow" Version="6.1.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\MorseCode.Controls.ViewModels\Argument.cs" Link="Argument.cs"/>
     </ItemGroup>
 
     <ItemGroup>

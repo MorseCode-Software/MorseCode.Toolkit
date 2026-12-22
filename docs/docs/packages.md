@@ -116,7 +116,7 @@ Helpers for WPF views and controls on SodaFlow. Reference it from the project th
 It holds `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
 thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
-It targets `net8.0-windows` and `net10.0-windows`.
+It targets `net472`, `net8.0-windows`, and `net10.0-windows`.
 
 ## MorseCode.Analyzers
 
