@@ -10,6 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Headless;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -435,7 +436,7 @@ public sealed class VirtualizingRowPanelSnapPointsTests
         {
             for (int pass = 0; pass < 4; pass++)
             {
-                this.window.Dispatcher.RunJobs();
+                Dispatcher.UIThread.RunJobs();
                 this.window.UpdateLayout();
             }
         }
