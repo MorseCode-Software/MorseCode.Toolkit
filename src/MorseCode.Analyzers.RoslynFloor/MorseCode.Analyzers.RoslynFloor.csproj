@@ -2,7 +2,8 @@
 
     <!--
         A program, and not a test project. It runs the analyzers and the code fixes of
-        MorseCode.Analyzers on Roslyn 4.4, the oldest Roslyn that the package supports. The analyzer
+        MorseCode.Analyzers on Roslyn 4.4, the oldest Roslyn that the package supports. It also runs
+        the continuation analyzer of MorseCode.StagedConstruction, which has the same floor. The analyzer
         tests run on a later Roslyn, and one process loads one Roslyn, thus the floor has a program of
         its own. dotnet test does not run it. The Verify-Roslyn-Floor target of build.cake does.
     -->
@@ -20,8 +21,9 @@
     </PropertyGroup>
 
     <!--
-        The Roslyn that MorseCode.Analyzers.csproj and MorseCode.Analyzers.CodeFixes.csproj compile
-        against, and not a later one. A change of the floor there is a change here, and in Floor.cs.
+        The Roslyn that MorseCode.Analyzers.csproj, MorseCode.Analyzers.CodeFixes.csproj, and
+        MorseCode.StagedConstruction.Analyzers.csproj compile against, and not a later one. A change of
+        the floor there is a change here, and in Floor.cs.
         The program fails when a different Roslyn runs.
     -->
     <ItemGroup>
@@ -29,9 +31,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="ContinuationSample.cs"/>
         <Compile Include="Floor.cs"/>
         <Compile Include="Program.cs"/>
         <Compile Include="Sample.cs"/>
+        <Compile Include="Suite.cs"/>
     </ItemGroup>
 
     <!--
@@ -42,6 +46,17 @@
     <ItemGroup>
         <ProjectReference Include="..\MorseCode.Analyzers\MorseCode.Analyzers.csproj"/>
         <ProjectReference Include="..\MorseCode.Analyzers.CodeFixes\MorseCode.Analyzers.CodeFixes.csproj"/>
+    </ItemGroup>
+
+    <!--
+        The continuation analyzer, which the MorseCode.StagedConstruction package ships, and the
+        library whose types its sample uses. The program runs the analyzer, and src/Directory.Build.props
+        also gives it to this project as an analyzer. The library goes beside the program, where the
+        sample finds it with the assemblies of the runtime.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.StagedConstruction.Analyzers\MorseCode.StagedConstruction.Analyzers.csproj"/>
+        <ProjectReference Include="..\MorseCode.StagedConstruction\MorseCode.StagedConstruction.csproj"/>
     </ItemGroup>
 
 </Project>

@@ -629,7 +629,8 @@ Lifetime:
 ## Targets and dependencies
 
 The control is in `MorseCode.Controls.UI.Avalonia`, which targets `net8.0` and `net10.0`, as
-Avalonia 12 does. Reference it from the project that holds your views.
+Avalonia 12 does, and `net9.0`, for Avalonia 11, as [Packages](packages.md) describes. Reference
+it from the project that holds your views.
 
 `CreateVirtualItemsSource`, `CreateVirtualItemsSourceByKey`, `IVirtualItemsSource`,
 `IVirtualItemsSource<TRow>`, `VirtualRows`, `ReportedRange`, `ItemRange`, and `ScrollRequest` are

@@ -121,6 +121,12 @@
       },
       "morsecode.analyzers.codefixes": {
         "type": "Project"
+      },
+      "morsecode.stagedconstruction": {
+        "type": "Project"
+      },
+      "morsecode.stagedconstruction.analyzers": {
+        "type": "Project"
       }
     }
   }

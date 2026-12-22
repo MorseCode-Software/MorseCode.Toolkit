@@ -8,6 +8,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
@@ -209,7 +210,7 @@ public sealed class VirtualizingItemsControlPlaceholderTests
     {
         for (int pass = 0; pass < 8; pass++)
         {
-            window.Dispatcher.RunJobs();
+            Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
     }

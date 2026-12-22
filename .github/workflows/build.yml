@@ -11,8 +11,8 @@
 # THIS WORKFLOW RELEASES, on a tag. There is no NuGet API key anywhere in this repository: the
 # publish job trades its OIDC token for a short-lived key through trusted publishing. That needs a
 # trusted publishing policy on nuget.org, under the account named in the NuGet login step, for this
-# repository and this workflow file. Until one exists the exchange is refused and the release fails
-# loudly.
+# repository, this workflow file, and the environment release. Until one exists the exchange is
+# refused and the release fails loudly. See "The settings that guard a release" in RELEASING.md.
 #
 # Coverage goes to Coveralls with the run's own GITHUB_TOKEN, so no Coveralls secret exists either.
 # The repository has to be enabled on coveralls.io for the submission to be accepted.
@@ -72,11 +72,13 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # 10.0 builds everything. 6.0 and 8.0 run the net6.0 and net8.0 builds of the test
-          # projects, which are the one check that the net6.0 and net8.0 builds of the libraries get.
+          # 10.0 builds everything. 6.0, 8.0, and 9.0 run the net6.0, net8.0, and net9.0 builds of the
+          # test projects, which are the one check that those builds of the libraries get. Only
+          # MorseCode.Controls.UI.Avalonia has a net9.0 build, for Avalonia 11.
           dotnet-version: |
             6.0.x
             8.0.x
+            9.0.x
             10.0.x
           # The NuGet packages folder holds both the local tools and every restored package, so the
           # key covers both the lock files and the tool manifest. See SodaFlow's build.yml.
@@ -96,6 +98,10 @@ jobs:
       # that release would depend on a version without the change. It runs here and not in the
       # publish job, which has no history to read tags from. A failure skips the publish job. See
       # Verify-Release-Order in build.cake.
+      #
+      # GitHub runs the workflow file and the build.cake of the tagged commit. Thus, the check that the
+      # commit is on main protects only a commit whose own build.cake has it. The environment of the
+      # publish job is the guard for a tag on an older commit.
       - name: Verify release order
         if: startsWith(github.ref, 'refs/tags/')
         run: dotnet cake --target=Verify-Release-Order --exclusive --configuration=${{ env.CONFIGURATION }}
@@ -149,8 +155,9 @@ jobs:
 
       # The analyzers and the code fixes of MorseCode.Analyzers on Roslyn 4.4, the oldest that the
       # package supports, and on Roslyn 4.8, the oldest on which MC0003 has something to report. The
-      # Test step runs them on a later Roslyn only. It comes after the coverage and the pack so that a
-      # failure here still leaves those behind. See Verify-Roslyn-Floor in build.cake.
+      # continuation analyzer of MorseCode.StagedConstruction, MC1001 to MC1007, on Roslyn 4.4 too.
+      # The Test step runs them on a later Roslyn only. It comes after the coverage and the pack so
+      # that a failure here still leaves those behind. See Verify-Roslyn-Floor in build.cake.
       - name: Verify the Roslyn floor
         run: dotnet cake --target=Verify-Roslyn-Floor --exclusive --configuration=${{ env.CONFIGURATION }}
 
@@ -238,6 +245,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 20
+
+    # The guard that holds for each tagged commit, old or new. The environment has a required reviewer. Thus, a
+    # person approves each publish before this job starts. The trusted publishing policy on nuget.org names the
+    # environment, and the token of a job says which environment the job is in. Thus, the workflow file of an
+    # old commit, which does not name the environment, gets no key. GitHub makes an environment that does not
+    # exist, with no reviewer. Thus, the settings come before the first release from this file. See "The
+    # settings that guard a release" in RELEASING.md.
+    environment: release
 
     permissions:
       contents: read

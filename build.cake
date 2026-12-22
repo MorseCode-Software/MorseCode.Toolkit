@@ -244,13 +244,15 @@ Task("Pack")
 // report that its sample does not expect or does not get, and on a fix whose result does not compile.
 // C# 11, the language of Roslyn 4.4, has no primary constructor on a class or a struct, so MC0003 has
 // nothing to report there. The same program then runs on Roslyn 4.8, the first with C# 12, with a part
-// of the sample that MC0003 reports.
+// of the sample that MC0003 reports. The program on Roslyn 4.4 also runs the continuation analyzer of
+// MorseCode.StagedConstruction, MC1001 to MC1007, which compiles against the same Roslyn. Its sample
+// marks the position of each report, and the text of each MC1007 message.
 //
 // Not part of Test. The analyzer tests load a later Roslyn, and one process loads one Roslyn, so the
 // floor is a program of its own and not a test project: dotnet test does not run it, and it adds
 // nothing to the coverage.
 Task("Verify-Roslyn-Floor")
-    .Description("Runs the analyzers and the code fixes of MorseCode.Analyzers on the oldest Roslyn they support.")
+    .Description("Runs the analyzers and the code fixes of the toolkit on the oldest Roslyn they support.")
     .IsDependentOn("Build")
     .Does(() =>
 {

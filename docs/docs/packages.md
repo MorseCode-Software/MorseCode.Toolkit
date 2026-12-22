@@ -89,7 +89,23 @@ namespace `MorseCode.Avalonia.Controls`. It holds:
   [VirtualizingItemsControl](virtualizing-items-control.md).
 
 It targets `net8.0` and `net10.0`, as Avalonia 12 does, rather than the older targets of the other
-packages.
+packages. From 0.3.0, it also has a `net9.0` build, for Avalonia 11.
+
+NuGet picks the build by the target framework of your project, so the framework also decides the
+version of Avalonia:
+
+| Your project targets | Avalonia |
+| --- | --- |
+| `net8.0`, `net10.0`, or later | 12.1.3 or later |
+| `net9.0` | 11.3.24 or later, below 12 |
+
+The `net9.0` build is for an iOS app that an older Xcode has to build. Avalonia 12 supports iOS only
+on .NET 10 with the iOS 26 SDK, and an app on `net9.0-ios` has to use Avalonia 11. A project can
+target `net9.0` for that app and a later framework for the others, with the matching version of
+Avalonia on each. The controls and converters are the same in both builds.
+
+A `net9.0` project can't use this package with Avalonia 12. The restore warns with NU1608, and the
+controls throw a `MissingMethodException` at run time. Target `net10.0` or `net8.0` instead.
 
 ## MorseCode.Analyzers
 
@@ -117,7 +133,7 @@ the packages of a project that uses it. It needs the .NET 7 SDK or later, or Vis
 ## Trimming and native AOT
 
 From 0.3.0, the .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm`, and
-`MorseCode.Controls.ViewModels`, and both builds of `MorseCode.Controls.UI.Avalonia`, are marked as
+`MorseCode.Controls.ViewModels`, and every build of `MorseCode.Controls.UI.Avalonia`, are marked as
 compatible with trimming and native AOT. The build of each package runs the .NET trim, AOT, and
 single-file analyzers and fails on any warning, so code that needs reflection can't reach a release
 unnoticed. The .NET Framework, .NET 6, and .NET Standard builds aren't marked, because those
@@ -153,7 +169,8 @@ of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
 `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The one exception is `MorseCode.Mvvm` 0.1.0,
 which depends on `MorseCode.StagedConstruction` `[0.1.0, 1.0.0)`.
 
-The dependency on Avalonia is a floor only, the version the package was built against. Because a
+The dependency on Avalonia is a floor only, the version the package was built against, apart from
+the `net9.0` build, whose range ends before Avalonia 12. Because a
 dependency on a SodaFlow package has a ceiling, a SodaFlow major needs a new release of each package
 here that depends on it, even when nothing here changes.
 
