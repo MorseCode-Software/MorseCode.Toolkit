@@ -662,6 +662,30 @@ public sealed class VirtualizingItemsControlTests
                 GC.KeepAlive(obj: model);
             });
 
+    // A list can have as many positions as an int can count. The panel keeps the lengths only of the rows
+    // that showed. Thus, the memory that a show, a jump, and a request take does not grow with the count.
+    // These steps take about 2 MB with the VirtualizingStackPanel of Avalonia.
+    [Test]
+    public Task AListOfTheLargestCountTakesMemoryOnlyForTheRowsThatShow() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                const long mostBytes = 16 * 1024 * 1024;
+                long start = GC.GetAllocatedBytesForCurrentThread();
+
+                VirtualModel model = new(total: int.MaxValue);
+                using ShownVirtual shown = new(model: model, buffer: 3);
+                shown.Scroller.Offset = new Vector(x: 0, y: Math.Floor(d: shown.Scroller.Extent.Height / 2));
+                shown.Settle();
+                model.Request(position: int.MaxValue - 1);
+                shown.Settle();
+
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+
+                await Assert.That(Texts(shown: shown).Contains(item: "Row 2147483646")).IsTrue();
+                await Assert.That(allocated).IsLessThan(maximum: mostBytes);
+            });
+
     // The control and the window must not stay on the stack of the test. Thus, a separate method makes
     // them, and the frame of the test does not hold them.
     [MethodImpl(methodImplOptions: MethodImplOptions.NoInlining)]
