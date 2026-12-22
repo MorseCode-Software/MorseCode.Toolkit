@@ -27,9 +27,7 @@ dotnet run --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench
 > [!NOTE]
 > The sample uses the published packages of this repository (`MorseCode.Mvvm`,
 > `MorseCode.StagedConstruction`, `MorseCode.Avalonia.Controls`, and `MorseCode.Analyzers`) at a
-> pinned version, and not the projects under `src/`. It has its own solution,
-> `samples/Workbench/MorseCode.Toolkit.Samples.Workbench.slnx`, and its own workflow. A change under
-> `src/` does not affect it until someone changes the version that it pins.
+> pinned version. Its solution is `samples/Workbench/MorseCode.Toolkit.Samples.Workbench.slnx`.
 
 ## What to read, and in what order
 
@@ -50,14 +48,13 @@ subscription and bindable value the view model makes goes through that output:
 - `output.AddDisposable` registers the `MappedItems` that builds the rows.
 - `output.BindableFactory` makes the bindable values for the rows, the range, and the two counters.
 
-Nothing is released by hand. When the application exits, `App` calls `Dispose` on the view model, and that releases all of it.
-It releases the last registration first. The `MappedItems` is registered before the bindable
-values that read it, so the bindable values stop first and the rows stop last. The same rule runs
-in each row: `TrackedViewModelBase` registers the "this row is gone" notice first, so it runs
-after every bindable value of the row has stopped.
+Nothing is released by hand. When the application exits, `App` calls `Dispose` on the view model,
+and that releases all of it. It releases the last registration first. The `MappedItems` is
+registered before the bindable values that read it, so the bindable values stop first and the rows
+stop last. The same rule runs in each row: `TrackedViewModelBase` registers the "this row is gone"
+notice first, so it runs after every bindable value of the row has stopped.
 
-The registrations close when the constructor returns. The tests check that disposing the view model
-disposes every row. They do not start the application, so they do not check the call in `App`.
+The registrations close when the constructor returns.
 
 ## Staged construction
 
@@ -119,15 +116,3 @@ has laid out is not lost. The list keeps it until it can scroll.
 explains the rules, including the one case that can lose a request. In 0.3.0 each request has a
 number, which closes that case: see
 [Scroll from the view model](virtualizing-items-control.md#scroll-from-the-view-model).
-
-## The tests
-
-`samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Tests` checks the behavior, not the layout:
-
-- With no UI, a range builds exactly the rows in it, starting at the offset.
-- A row that leaves the range is disposed only after more rows than the bound have left.
-- Disposing the view model disposes every row.
-- The `Jump` action sets the request, and the write of `None` clears it.
-- With the real window and a headless Avalonia, the window builds a handful of rows. A click on the
-  button, with the pointer events of Avalonia, scrolls the list hundreds of thousands of positions
-  and builds only the rows it lands on.

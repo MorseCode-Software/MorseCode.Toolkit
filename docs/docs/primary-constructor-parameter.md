@@ -31,8 +31,7 @@ warning MC0003: The primary constructor parameter value of Holder is not in: wri
 
 `in` makes the parameter readonly, and the compiler refuses a member that captures it (CS9109), so
 the value can only go into a field or property initializer, or a call to the base constructor. It
-can never become mutable state that a reader has to hunt for. This is about immutability, not
-performance.
+can never become mutable state that a reader has to hunt for.
 
 A member that needs the value reads it from a field:
 
@@ -127,15 +126,13 @@ every type around it are public or protected; the constructor of an abstract cla
 longer title is a reminder of [what `in` changes for callers](#what-in-changes-for-callers), which
 the fix can't check.
 
-It's offered only where `in` compiles. The fix first compiles each part of the type with the change,
-including a part in another file, and isn't offered when that adds an error: where a member captures
-the parameter (CS9109), where a lambda or a local function uses it (CS1628), or where code writes
-it. Those need the value copied to a field, as above, and the fix leaves that to you.
+It's offered only where `in` compiles in every part of the type. It isn't offered where a member
+captures the parameter (CS9109), where a lambda or a local function uses it (CS1628), or where code
+writes it. Those need the value copied to a field, as above, and the fix leaves that to you.
 
 A ref struct needs `scoped in` because plain `in` lets the value the constructor makes hold the
 reference. A caller that returns that value from one of its own parameters, from a constant, or from
-an array then stops compiling (CS8347), and that caller is often in another type or project, where
-the fix's check doesn't look. From version 0.1.3, the warning on such a parameter says
+an array then stops compiling (CS8347). From version 0.1.3, the warning on such a parameter says
 `write scoped in` for the same reason.
 
 It doesn't change a `ref`, `out`, or `ref readonly` parameter, which means something else. A fix of

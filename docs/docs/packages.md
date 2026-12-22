@@ -149,11 +149,8 @@ the packages of a project that uses it. It needs the .NET 7 SDK or later, or Vis
 
 From 0.3.0, the .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm`, and
 `MorseCode.Controls.ViewModels`, and every build of `MorseCode.Controls.UI.Avalonia`, are marked as
-compatible with trimming and native AOT. The build of each package runs the .NET trim, AOT, and
-single-file analyzers and fails on any warning, so code that needs reflection can't reach a release
-unnoticed. The .NET Framework, .NET 6, and .NET Standard builds aren't marked, because those
-analyzers don't exist for them. `MorseCode.Controls.UI.Wpf` isn't marked either, because WPF doesn't
-support trimming or native AOT.
+compatible with trimming and native AOT. The other builds aren't marked. `MorseCode.Controls.UI.Wpf`
+isn't marked either, because WPF doesn't support trimming or native AOT.
 
 The mark covers the code of these packages. `SodaFlow.Core` 6, which they depend on, carries the
 same mark on its .NET 8 build.
@@ -167,28 +164,20 @@ version. `MorseCode.Mvvm` depends on `MorseCode.StagedConstruction` this way,
 `MorseCode.Controls.ViewModels`.
 
 On its own, NuGet never picks a version past the end of a range. If your project asks for one
-directly, NuGet uses it and warns with NU1608, which a build that treats warnings as errors fails
-on. Without the ceiling, that pairing would restore without a word and could fail at run time.
+directly, NuGet uses it and warns with NU1608. Don't ignore that warning: the pairing can fail at
+run time.
 
 From 1.0.0 the next breaking version is the next major, so 1.4.2 gets `[1.4.2, 2.0.0-0.0)`. Below
 1.0.0 it is the next minor, because a 0.x package takes its breaking changes in the minor version.
 `MorseCode.Mvvm` 0.3.0, for example, depends on `MorseCode.StagedConstruction`
 `[0.3.0, 0.4.0-0.0)`.
 
-The `-0.0` keeps out the prereleases of the next breaking version too. NuGet sorts 0.4.0-rc.1
-before 0.4.0, so a range that ends at 0.4.0 would take that prerelease without a warning. With the
-`-0.0`, a project that asks for it gets NU1608, the same as for 0.4.0 itself. That bound is a
-SemVer 2.0.0 version, so these packages need NuGet 4.3.0 or later.
+The `-0.0` keeps out the prereleases of the next breaking version too. These packages need NuGet
+4.3.0 or later.
 
-The packages before 0.3.0 end their ranges at the next breaking version itself, so they do take one
-of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
-`MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The one exception is `MorseCode.Mvvm` 0.1.0,
-which depends on `MorseCode.StagedConstruction` `[0.1.0, 1.0.0)`.
-
-The dependency on Avalonia is a floor only, the version the package was built against, apart from
-the `net9.0` build, whose range ends before Avalonia 12. Because a
-dependency on a SodaFlow package has a ceiling, a SodaFlow major needs a new release of each package
-here that depends on it, even when nothing here changes.
+The dependency on Avalonia is a floor only, apart from the `net9.0` build, whose range ends before
+Avalonia 12. To move to a new major version of SodaFlow, wait for a release of the packages here
+that accepts it.
 
 Until 1.0.0, the API of each package can change in a minor version. Read the release notes of a
 package before you update it. A package carries the notes of its own version, and a link to the

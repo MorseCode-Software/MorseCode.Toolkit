@@ -283,10 +283,9 @@ return Build(construct.Construct<Thing>);   // MC1007: Build gets the method gro
 ```
 
 `[InstantHandle]` works on a method in the same project as the continuation. It usually doesn't
-work on a method from a compiled library: the attribute is conditional, and a library that doesn't
-define `JETBRAINS_ANNOTATIONS` doesn't carry it in its assembly. That is why the analyzer knows the
-SodaFlow members above by name. An asynchronous member such as `MatchAsync` isn't one of them: the
-function it gets can go on after the member has returned.
+work on a method from a compiled library, because most libraries don't carry the attribute in their
+assembly. An asynchronous member such as `MatchAsync` isn't in the list above: the function it gets
+can go on after the member has returned.
 
 ## Turning a rule off or up
 

@@ -17,8 +17,7 @@ pre-1.0, and their APIs will change as the applications built on them teach us w
 
 ## Documentation
 
-The documentation site is at <https://morsecode-software.github.io/MorseCode.Toolkit/>. It is built from
-[`docs/`](docs) by [`.github/workflows/docs.yml`](.github/workflows/docs.yml).
+The documentation site is at <https://morsecode-software.github.io/MorseCode.Toolkit/>.
 
 ## Packages
 
@@ -72,10 +71,10 @@ The documentation site is at <https://morsecode-software.github.io/MorseCode.Too
   [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Analyzers.svg)](https://www.nuget.org/packages/MorseCode.Analyzers/)
   [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Analyzers.svg)](https://www.nuget.org/packages/MorseCode.Analyzers/)
 
-## Releasing
+## Contributing
 
-Each package releases on its own, from a tag. [`RELEASING.md`](RELEASING.md) gives the steps and the
-order.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says how to build and test the repository, what the published
+documentation holds, and how the packages work inside.
 
 ## License
 
