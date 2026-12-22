@@ -2589,7 +2589,8 @@ internal sealed class ContinuationAnalyzerTests
     // conditional does. Thus, MC1007 examines the store of a handle that is an operand of a ?? or the value
     // of an arm. Each sample is a declaration and then the same value in an assignment. A variable whose
     // values are all the handle keeps it. When one value is a different handle, the reports are the reports
-    // of a conditional with the same values. A ?? that is an argument is not a store.
+    // of a conditional with the same values. A ?? that is an argument is not a store. Its left side is the
+    // handle, thus the ?? is the handle and goes to Finish. The handle on its right side is in an expression.
     [Test]
     public async Task ACoalescingAndASwitchExpressionThatAVariableGetsAreExaminedAsThatStore()
     {
@@ -2661,7 +2662,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "The handle construct is used in an expression, and the analyzer cannot follow it there",
+                    "The handle construct is given to Finish, and the analyzer cannot follow it there",
                     "The handle construct is used in an expression, and the analyzer cannot follow it there"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -2722,6 +2723,155 @@ internal sealed class ContinuationAnalyzerTests
                     + "from Constructor.From, and not the result of its handle construct"
                 ],
                 ordering: CollectionOrdering.Matching);
+    }
+
+    // The left side of a ?? is never null when each value that it can give is the handle. The left side can
+    // be a ??, a conditional, or a switch expression with the handle as each result. A branch that throws
+    // gives no value. Thus, the right side is not a value of the variable. The last two samples have the
+    // ?? as the instance of Construct.
+    [Test]
+    public async Task TheRightSideOfACoalescingIsNotAValueWhenEachValueOfTheLeftSideIsTheHandle()
+    {
+        const string select = "construct.Select(selector: static values => values)";
+        const string other = "Constructor.From(values: new Values())";
+        const string result = $"return next.Construct({Samples.Make});";
+
+        string[] kept =
+        [
+            $"Constructor<Values> next = (construct ?? {other}) ?? {other}; {result}",
+            $"Constructor<Values> next = (Use.Flag ? construct : {select}) ?? {other}; {result}",
+            $"Constructor<Values> next; next = (Use.Flag ? construct : {select}) ?? {other}; {result}",
+            $"Constructor<Values> next = (output.Length switch {{ 0 => construct, _ => {select} }}) ?? {other}; {result}",
+            $"Constructor<Values> next = (Use.Flag ? construct : ({select} ?? {other})) ?? {other}; {result}",
+            "Constructor<Values> next = (Use.Flag ? construct : throw new System.InvalidOperationException()) "
+            + $"?? {other}; {result}",
+            "Constructor<Values> next = construct; for (int i = 0; i < output.Length; i++) "
+            + $"{{ next = (Use.Flag ? next : next.Select(selector: static values => values)) ?? {other}; }} {result}",
+            $"return ((construct ?? {other}) ?? {other}).Construct({Samples.Make});",
+            $"return ((Use.Flag ? construct : {select}) ?? {other}).Construct({Samples.Make});"
+        ];
+
+        foreach (string statements in kept)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: statements);
+        }
+    }
+
+    // When one value of the left side of a ?? can be null or is a different handle, the right side is a value
+    // of the variable. The samples have a branch that is null, a field that can hold any handle or null, and
+    // a branch that is a different handle.
+    [Test]
+    public async Task TheRightSideOfACoalescingIsAValueWhenAValueOfTheLeftSideIsNotTheHandle()
+    {
+        const string other = "Constructor.From(values: new Values())";
+
+        string[] lefts =
+        [
+            "(Use.Flag ? construct : null)",
+            "(Helpers.Kept ?? construct)",
+            $"(Use.Flag ? construct : {other})"
+        ];
+
+        foreach (string left in lefts)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(
+                        statements:
+                        $"Constructor<Values> next = {left} ?? {other}; return next.Construct({Samples.Make});")
+                    .ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Reports(found: found))
+                .IsEquivalentTo(
+                    expected:
+                    [
+                        "MC1007 on construct: The handle construct is stored in next, and the analyzer cannot follow "
+                        + "it there",
+                        $"MC1004 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
+                        + "from Constructor.From, and not the result of its handle construct"
+                    ],
+                    ordering: CollectionOrdering.Matching)
+                .Because(message: left);
+        }
+    }
+
+    // A ?? whose left side is the handle always gives that side. Thus, the ?? is the handle, as a Select of
+    // the handle is. The rules examine a call on it as a call on the handle, and MC1007 examines the use of
+    // the ??. Here MC1001 reports Value read from Construct on the ??, and MC1007 names Finish.
+    [Test]
+    public async Task ACoalescingWhoseLeftSideIsTheHandleIsTheHandle()
+    {
+        const string other = "Constructor.From(values: new Values())";
+
+        string[] kept =
+        [
+            $"return (construct ?? {other}).Construct({Samples.Make});",
+            $"return (construct.Select(selector: static values => values) ?? {other}).Construct({Samples.Make});",
+            $"return (construct ?? {other}).Select(selector: static values => values).Construct({Samples.Make});",
+            $"Constructor<Values> next = construct; return (next ?? {other}).Construct({Samples.Make});"
+        ];
+
+        foreach (string statements in kept)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: statements);
+        }
+
+        IReadOnlyList<Diagnostic> value =
+            await AnalyzeBody(
+                    statements: $"return Done.Of(value: (construct ?? {other}).Construct({Samples.Make}).Value);")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> argument =
+            await AnalyzeBody(statements: $"return Helpers.Finish(handle: construct ?? {other});")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: value)).IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: argument))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
+                    + "there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A ?? whose left side can be null or a different handle is not the handle. Thus, Construct on it is not
+    // a call on the handle, and MC1007 reports the handle in it. The samples have a variable that is null on
+    // one path, a field, and a conditional with a different handle on the left.
+    [Test]
+    public async Task ACoalescingWhoseLeftSideIsNotTheHandleIsNotTheHandle()
+    {
+        const string other = "Constructor.From(values: new Values())";
+        const string expression = "is used in an expression";
+
+        (string Statements, string Reason)[] samples =
+        [
+            ("Constructor<Values>? first = Use.Flag ? construct : null; "
+             + $"return (first ?? {other}).Construct({Samples.Make});",
+                "is stored in first"),
+            ($"return (Helpers.Kept ?? construct).Construct({Samples.Make});", expression),
+            ($"return ((Use.Flag ? construct : {other}) ?? {other}).Construct({Samples.Make});", expression)
+        ];
+
+        foreach ((string statements, string reason) in samples)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Reports(found: found))
+                .IsEquivalentTo(
+                    expected:
+                    [$"MC1007 on construct: The handle construct {reason}, and the analyzer cannot follow it there"],
+                    ordering: CollectionOrdering.Matching)
+                .Because(message: statements);
+        }
     }
 
     // An arm of a switch expression that throws gives no value. The graph of the compiler keeps a write
