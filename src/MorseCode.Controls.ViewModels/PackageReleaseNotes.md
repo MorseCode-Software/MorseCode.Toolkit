@@ -77,8 +77,8 @@ it pass a sink of the report and a stream of positions that never fires.
 
 The package targets net472, net6.0, net8.0, and netstandard2.0, as MorseCode.Mvvm does, so a project
 of view models keeps the targets that it has. It depends on MorseCode.Mvvm [0.3.0, 0.4.0-0.0), and
-on SodaFlow [6.0.0, 7.0.0-0.0), SodaFlow.Bindable.ObjectModel [5.0.0, 6.0.0-0.0),
-SodaFlow.Collections [3.0.0, 4.0.0-0.0), and SodaFlow.Functional [4.0.0, 5.0.0-0.0). Each range
+on SodaFlow [6.1.0, 7.0.0-0.0), SodaFlow.Bindable.ObjectModel [5.1.0, 6.0.0-0.0),
+SodaFlow.Collections [3.1.0, 4.0.0-0.0), and SodaFlow.Functional [4.1.0, 5.0.0-0.0). Each range
 ends before the next breaking version and its prereleases. A project that asks for a SodaFlow major
 past the ceiling, or for a prerelease of it, gets NuGet warning NU1608 at restore. A SodaFlow major
 therefore needs a release of this package, even when nothing here changes. The bounds are SemVer
