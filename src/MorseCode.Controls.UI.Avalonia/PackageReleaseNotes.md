@@ -290,6 +290,11 @@ stayed off the center of its owner. A list made containers for more rows than fi
 for each item when the combo box was all of the row. The combo box now has its style, its values, and
 its size in that layout.
 
+Fixed: ComboBox lost the value of a view model that was bound to SelectedValue. When the view opened,
+nothing was selected and the binding wrote null. A later list that still had the item wrote null too.
+A combo box that binds SelectedValue now behaves as the one of Avalonia, and applies each change when
+it arrives. The control applies the list together with SelectedItem only.
+
 New: RunOnDispatcher, an extension method of the Stream and the Cell of SodaFlow. It listens to the
 stream or the cell, and runs the handler on the IDispatcher that the caller gives, such as
 Dispatcher.UIThread. The handler runs after the transaction, in the sequence of the transactions, so

@@ -289,8 +289,8 @@ public sealed class ComboBoxTests
 
                         if (model.Writes.Count > 0 || !Equals(objA: shown.Box.SelectedItem, objB: selected))
                         {
-                            failures.Add(
-                                item: $"seed {seed}, step {step}: {string.Join(separator: ", ", values: model.Writes)}");
+                            string writes = string.Join(separator: ", ", values: model.Writes);
+                            failures.Add(item: $"seed {seed}, step {step}: {writes}");
 
                             break;
                         }
@@ -399,6 +399,60 @@ public sealed class ComboBoxTests
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "D");
+            });
+
+    // Avalonia writes null and then the value again when it applies a list. Thus, these tests look at the value
+    // that the view model has at the end.
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(false, false)]
+    public Task AComboBoxThatSelectsByValueKeepsTheValueOfTheViewModel(
+        bool hasValueBinding,
+        bool isDataContextFirst) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+
+                using Shown shown =
+                    Shown.ByValue(
+                        model: model,
+                        hasValueBinding: hasValueBinding,
+                        isDataContextFirst: isDataContextFirst);
+
+                string? valueAtTheStart = model.Selected;
+                object? itemAtTheStart = shown.Box.SelectedItem;
+                model.Post(Change.Items("C", "B"));
+                Shown.Settle();
+                string? valueAfterTheList = model.Selected;
+                model.Post(Change.Selected(value: "C"));
+                Shown.Settle();
+
+                await Assert.That(valueAtTheStart).IsEqualTo(expected: "B");
+                await Assert.That(itemAtTheStart).IsEqualTo(expected: "B");
+                await Assert.That(valueAfterTheList).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "C");
+                await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "C");
+            });
+
+    [Test]
+    public Task AComboBoxThatSelectsByItemBatchesAlsoWithASelectedValueBinding() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+                shown.Box.SelectedValueBinding = new ReflectionBinding(path: ".");
+                Shown.Settle();
+
+                model.Post(Change.Items("C", "D"), Change.Selected(value: "D"));
+                Shown.Settle();
+
+                await Assert.That(model.Writes).IsEmpty();
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "D");
+                await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "D");
             });
 
     [Test]
@@ -588,6 +642,34 @@ public sealed class ComboBoxTests
                 binding: new ReflectionBinding(path: "Selected") { Mode = mode });
 
             return box;
+        }
+
+        public static Shown ByValue(SelectionModel model, bool hasValueBinding, bool isDataContextFirst)
+        {
+            ComboBox box = new();
+
+            if (isDataContextFirst)
+            {
+                box.DataContext = model;
+            }
+
+            // XAML sets the properties of a control between these two calls.
+            box.BeginInit();
+            box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+            if (hasValueBinding)
+            {
+                box.SelectedValueBinding = new ReflectionBinding(path: ".");
+            }
+
+            box.Bind(
+                property: SelectingItemsControl.SelectedValueProperty,
+                binding: new ReflectionBinding(path: "Selected") { Mode = BindingMode.TwoWay });
+
+            box.EndInit();
+            box.DataContext = model;
+
+            return new Shown(box: box, model: model);
         }
 
         public static Shown InCodeThroughTheBase(SelectionModel model)

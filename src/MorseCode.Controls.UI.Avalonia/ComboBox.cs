@@ -30,6 +30,11 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         transaction in one turn of the dispatcher.
 ///     </para>
 ///     <para>
+///         A combo box that binds <see cref="SelectingItemsControl.SelectedValue" />
+///         and not <see cref="SelectedItem" /> works as the combo box of Avalonia.
+///         It applies each change when it arrives.
+///     </para>
+///     <para>
 ///         A selection that the user makes goes back through the binding, as on a
 ///         usual combo box. A selected item that the list does not have selects no
 ///         item, and the binding writes null back, also as on a usual combo box.
@@ -111,9 +116,17 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     {
         // The batch must start before the base applies the list, because the base clears the
         // selection when it applies it.
-        if (change.Property == ItemsSourceProperty)
+        if (change.Property == ItemsSourceProperty && !this.SelectsByValue)
         {
             this.StartBatch();
+        }
+        else if ((change.Property == SelectedValueProperty || change.Property == SelectedValueBindingProperty)
+                 && !this.isEnding
+                 && this.SelectsByValue)
+        {
+            // The list can come before the binding of SelectedValue, for example in XAML with a data context that
+            // is there already.
+            this.EndBatch();
         }
 
         base.OnPropertyChanged(change: change);
@@ -126,6 +139,12 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         }
     }
 
+    // EndInit clears SelectedValue when it applies the list, and loses a value that arrived in the batch. Thus,
+    // the list of a combo box that selects by SelectedValue starts no batch.
+    private bool SelectsByValue =>
+        this.IsBound(property: SelectedValueProperty)
+        || (this.SelectedValueBinding is not null && !this.IsBound(property: SelectedItemProperty));
+
     // Avalonia 11 shows the error of a binding for the property of the base only.
     /// <inheritdoc />
     protected override void UpdateDataValidation(AvaloniaProperty property, BindingValueType state, Exception? error) =>
@@ -134,9 +153,9 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
             state: state,
             error: error);
 
-    // A template that a layout builds, and the first layout of a window, can start a batch that no work of the
-    // dispatcher ends before the frame. Between BeginInit and EndInit, the control also gets no style, thus it
-    // has no size. The changes of the current item are here by the time of the measure, so the batch ends.
+    // A layout can come before the next work of the dispatcher. That is so for the first layout of a window, and
+    // for a template that a layout builds. Between BeginInit and EndInit, the control gets no style, thus it has
+    // no size. The two values are here by the time of the measure, thus the batch can end.
     /// <inheritdoc />
     protected override Size MeasureCore(Size availableSize)
     {
@@ -148,9 +167,9 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     // Avalonia applies each change when it arrives. When its list changes, it clears its selection, and then it
     // selects the item that it showed before, if the new list has that item. A two-way binding writes each of
     // these values back. When the selected item arrives before the list, it cannot find the item and loses it.
-    // Between BeginInit and EndInit, the base holds the two values. EndInit then applies the list and after it the
-    // selected item, and the property of the base changes to null between them when the new list does not have the
-    // old item. Thus, this control has a property of its own, which a binding does not see change in a batch.
+    // Between BeginInit and EndInit, the base holds the two values. EndInit applies the list and then the selected
+    // item. When the new list does not have the old item, the property of the base changes to null between the two.
+    // Thus, this control has a property of its own, which does not change in a batch.
     //
     // The end of the batch runs after the work that the dispatcher already has, at the same priority.
     // Each change that the current item gives thus joins the batch. Normal priority comes before the render.
@@ -164,11 +183,11 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         }
 
         this.isBatching = true;
-        this.indexAtStart = this.SelectedIndex;
 
         // The measure ends the batch, and a change of the two values does not always ask for one.
         this.InvalidateMeasure();
         this.BeginInit();
+        this.indexAtStart = this.SelectedIndex;
 #if !NET10_0_OR_GREATER
         Dispatcher.UIThread.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);
 #else
@@ -212,6 +231,9 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
             base.SelectedItem = this.SelectedItem;
         }
     }
+
+    private bool IsBound(AvaloniaProperty property) =>
+        BindingOperations.GetBindingExpressionBase(target: this, property: property) is not null;
 
     private void RaiseSelectedItem()
     {

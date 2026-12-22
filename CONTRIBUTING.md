@@ -329,6 +329,9 @@ of a binding only for the base's property, so the control passes on those of its
 The batch also always gives the base a selected item, the one it has if no other arrived. Without one,
 the base selects from its own record of selected items, which can hold an item from an earlier list.
 
+A combo box that selects by `SelectedValue` starts no batch. `EndInit()` clears `SelectedValue` when it
+applies the list, and it loses a value that arrived during the batch.
+
 The setter of the control's property starts the batch before the value reaches the base. A binding
 sets the value through whichever of the two properties it was created with. The property hides the
 base's rather than overriding it, so a variable of the base type skips the batch too.

@@ -93,6 +93,11 @@ first, because the list already has the item when the selection comes.
 
 ## What it does not cover
 
+The control applies the list together with `SelectedItem`. A combo box that binds `SelectedValue`
+instead behaves as Avalonia's does: each change applies as it arrives, and the binding can write
+`null` and then the value again when the list changes. Bind `SelectedItem` when the view model changes
+the list and the selection together.
+
 The control covers replacements of `ItemsSource`. A change inside the same collection, such as
 removing the selected item from an `ObservableCollection`, is handled as Avalonia's combo box
 handles it.
