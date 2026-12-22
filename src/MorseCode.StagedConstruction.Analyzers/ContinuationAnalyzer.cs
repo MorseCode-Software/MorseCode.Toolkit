@@ -417,11 +417,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return functions;
     }
 
-    // The functions that give a value: the local function that a call names, and the lambdas that a call
-    // gets or runs. A call gets a lambda as an argument, and a call of a delegate runs the lambda in the
-    // delegate. Each is a lambda itself, or a local variable that can hold a lambda. Each returns a
-    // Constructed and is not a continuation. For a local variable that holds the value, the search reads
-    // each value that the variable can hold. No such value is a local variable, thus the search ends.
+    // The functions that give a value: the local function that a call names, and the functions in the
+    // delegates that a call gets or runs. A call gets a delegate as an argument, and a call of a delegate runs
+    // the function in it. Each of these functions returns a Constructed and is not a continuation. For a local
+    // variable that holds the value, the search reads each value that the variable can hold. No such value is
+    // a local variable, thus the search ends.
     private static IEnumerable<IOperation> FunctionsOfTheValue(
         Continuation continuation,
         IOperation value,
@@ -442,17 +442,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             ],
             IInvocationOperation call =>
             [
-                .. continuation.Operations.OfType<ILocalFunctionOperation>()
-                    .Where(
-                        predicate: function => SymbolEqualityComparer.Default.Equals(
-                            x: function.Symbol,
-                            y: call.TargetMethod.OriginalDefinition)),
-                .. from source in call.Arguments.Select(selector: static argument => argument.Value)
+                .. LocalFunctions(continuation: continuation, method: call.TargetMethod),
+                .. call.Arguments.Select(selector: static argument => argument.Value)
                     .Concat(second: CalledDelegate(call: call))
-                from lambda in Lambdas(continuation: continuation, value: source)
-                where continuation.Symbols.IsConstructed(type: lambda.Symbol.ReturnType)
-                      && !continuation.IsContinuation(function: lambda)
-                select lambda
+                    .SelectMany(
+                        selector: source => FunctionsOfTheDelegate(continuation: continuation, value: source))
             ],
             _ => []
         };
@@ -462,18 +456,32 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     private static IEnumerable<IOperation> CalledDelegate(IInvocationOperation call) =>
         call is { TargetMethod.MethodKind: MethodKind.DelegateInvoke, Instance: { } called } ? [called] : [];
 
-    // The lambdas that a value gives: the lambda itself, or each lambda that a local variable can hold.
-    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(Continuation continuation, IOperation? value) =>
+    // The functions in a delegate: a lambda, or the local function that a method group names. For a local
+    // variable, the functions in each delegate that the variable can hold. The result has only a function that
+    // returns a Constructed and is not a continuation.
+    private static IEnumerable<IOperation> FunctionsOfTheDelegate(Continuation continuation, IOperation? value) =>
         OperationTree.Unwrap(operation: value) switch
         {
-            IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } => [lambda],
-            IAnonymousFunctionOperation lambda => [lambda],
+            IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } =>
+                FunctionsOfTheDelegate(continuation: continuation, value: lambda),
+            IAnonymousFunctionOperation lambda
+                when continuation.Symbols.IsConstructed(type: lambda.Symbol.ReturnType)
+                     && !continuation.IsContinuation(function: lambda) => [lambda],
+            IDelegateCreationOperation { Target: IMethodReferenceOperation { Method: var method } } creation
+                when continuation.Symbols.IsConstructed(type: method.ReturnType)
+                     && !continuation.Symbols.IsContinuation(type: creation.Type) =>
+                LocalFunctions(continuation: continuation, method: method),
             ILocalReferenceOperation local =>
                 continuation.ValuesOf(read: local)
                     .SelectMany(
-                        selector: held => Lambdas(continuation: continuation, value: held)),
+                        selector: held => FunctionsOfTheDelegate(continuation: continuation, value: held)),
             _ => []
         };
+
+    // The local function of the continuation with that symbol, if the method is one.
+    private static IEnumerable<IOperation> LocalFunctions(Continuation continuation, IMethodSymbol method) =>
+        continuation.Operations.OfType<ILocalFunctionOperation>()
+            .Where(predicate: function => IsLocal(method: method, local: function.Symbol));
 
     private static IEnumerable<Diagnostic> ReturnedValue(
         Continuation continuation,

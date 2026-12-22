@@ -3699,6 +3699,100 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
     }
 
+    // A method group of a local function gives the returns of the function, as a lambda that calls it does. A
+    // call can get it directly, in new, or in a variable, and a call of the variable runs it. The local
+    // function can be generic. None of the samples uses the handle, which is MC1006.
+    [Test]
+    [Arguments("return Transaction.Run(Inner);")]
+    [Arguments("return Helpers.Later(f: Inner);")]
+    [Arguments("return Transaction.Run(new Func<Constructed<Thing>>(Inner));")]
+    [Arguments("Func<Constructed<Thing>> make = Inner;\nreturn make();")]
+    [Arguments("Func<Constructed<Thing>> make = Inner;\nreturn Transaction.Run(make);")]
+    [Arguments("Constructed<Thing> made = Transaction.Run(Inner);\nreturn made;")]
+    [Arguments("return Transaction.Run(Generic<int>);")]
+    public async Task TheReturnsOfALocalFunctionInAMethodGroupAreRead(string use)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  {{use}}
+
+                                  Constructed<Thing> Inner()
+                                  {
+                                      if (Use.Flag)
+                                      {
+                                          return null!;
+                                      }
+
+                                      return {{Samples.Foreign}};
+                                  }
+
+                                  Constructed<Thing> Generic<T>()
+                                  {
+                                      if (Use.Flag)
+                                      {
+                                          return null!;
+                                      }
+
+                                      return {{Samples.Foreign}};
+                                  }
+                                  """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1006", "MC1003", "MC1004"], ordering: CollectionOrdering.Matching);
+    }
+
+    // No report for a method group whose function does not give the result: the variable is not run, the
+    // function returns a different type, or the value of the call is not the result. A method group that is a
+    // continuation is read for its own handle only, so its return is reported one time.
+    [Test]
+    public async Task ALocalFunctionInAMethodGroupThatIsNotTheResultIsNotRead()
+    {
+        IReadOnlyList<Diagnostic> notRun =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Func<Constructed<Thing>> kept = Inner;
+                                 _ = Transaction.Run(Inner);
+                                 _ = Transaction.Run(Other);
+
+                                 return construct.Construct({Samples.Make});
+
+                                 Constructed<Thing> Inner() => {Samples.Foreign};
+                                 Constructed<Thing>? Other() => null;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> next =
+            await Analyze(
+                    source: Samples.OfStaged(
+                        continuation: $$"""
+                                        (output, stage) =>
+                                        {
+                                            return stage.Advance<Thing>(input: 1, continuation: Next);
+
+                                            Constructed<Thing> Next(string second, Constructor<Values> construct)
+                                            {
+                                                _ = construct.ToString();
+
+                                                return {{Samples.Foreign}};
+                                            }
+                                        }
+                                        """))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(notRun).IsEmpty();
+
+        await Assert.That(Reports(found: next))
+            .IsEquivalentTo(
+                expected:
+                [
+                    $"MC1004 on {Samples.Foreign}: The continuation returns the result of a handle from "
+                    + "Constructor.From, and not the result of its handle construct"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // A not at the top of a pattern does not change the value that the variable gets. The code can read the
     // variable only where the pattern in the not matches, and there it holds the value that the is tests.
     // That is also so for two nots, and for a not with an and in it.

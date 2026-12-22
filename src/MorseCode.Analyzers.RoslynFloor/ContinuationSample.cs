@@ -553,6 +553,15 @@ internal static class ContinuationSample
                         Constructed<Thing> Inner() => /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
                     });
 
+            public static Thing MethodGroupOfALocalFunction() =>
+                Base.Create(
+                    continuation: static (output, /* at: MC1006 */ construct) =>
+                    {
+                        return Helpers.Now(f: Inner);
+
+                        Constructed<Thing> Inner() => /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
+                    });
+
             public static Thing NullFromALocalFunction() =>
                 Base.Create(
                     continuation: static (output, /* at: MC1006 */ construct) =>
