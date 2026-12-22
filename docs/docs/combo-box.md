@@ -72,6 +72,14 @@ joins the other one:
 - Setting `SelectedItem` through a variable typed as Avalonia's `ComboBox` goes straight to the base
   too.
 
+The same choice matters for a style or a listener. When a list and a selected item arrive together,
+this control's property changes once, to the result. Avalonia's property also changes for each step in
+between, such as `null` when the new list doesn't have the old item.
+
+`SelectionChanged` is Avalonia's event, so it can be raised for those steps too. It is raised before
+the binding writes back a selection that the new list lost, so read the selected item from the combo
+box in its handler, and not from the view model.
+
 ## Change both in one transaction
 
 Both changes must reach the UI thread in one piece of dispatcher work.

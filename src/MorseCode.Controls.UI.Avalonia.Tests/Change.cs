@@ -17,9 +17,9 @@ internal abstract record Change
     /// <summary>
     ///     Makes a change of the selected item.
     /// </summary>
-    /// <param name="value">The new selected item.</param>
+    /// <param name="value">The new selected item, or null for no item.</param>
     /// <returns>The change.</returns>
-    public static Change Selected(string value) => new SelectedChange(Value: value);
+    public static Change Selected(string? value) => new SelectedChange(Value: value);
 
     /// <summary>
     ///     Applies the change to the model.
@@ -32,7 +32,7 @@ internal abstract record Change
         public override void Apply(SelectionModel model) => model.SetItems(items: this.List);
     }
 
-    private sealed record SelectedChange(string Value) : Change
+    private sealed record SelectedChange(string? Value) : Change
     {
         public override void Apply(SelectionModel model) => model.SetSelected(value: this.Value);
     }

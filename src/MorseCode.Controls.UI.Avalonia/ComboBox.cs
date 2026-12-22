@@ -44,20 +44,24 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         This property and the property of the base are the same property for
-    ///         styles and notifications. A binding sets the value through the property
-    ///         that it names. Thus, only a binding that names this property applies
-    ///         the list and the selected item together.
+    ///         This property is not the property of the base. When a new list and a
+    ///         new selected item arrive together, this property changes one time, after
+    ///         the control applied the two. The property of the base also changes for
+    ///         each step between them.
     ///     </para>
     ///     <para>
-    ///         XAML on this control names this property. A binding that code makes
-    ///         with <see cref="SelectingItemsControl.SelectedItemProperty" /> goes to
-    ///         the base, and does not. A set through a reference of the type
+    ///         XAML on this control names this property. A binding, a style, or a
+    ///         listener that names
+    ///         <see cref="SelectingItemsControl.SelectedItemProperty" /> uses the
+    ///         property of the base. Such a binding does not apply the list and the
+    ///         selected item together, and it can write a step back. A set through a
+    ///         reference of the type
     ///         <see cref="global::Avalonia.Controls.ComboBox" /> does the same.
     ///     </para>
     /// </remarks>
     public new static readonly DirectProperty<ComboBox, object?> SelectedItemProperty =
-        SelectingItemsControl.SelectedItemProperty.AddOwner<ComboBox>(
+        AvaloniaProperty.RegisterDirect<ComboBox, object?>(
+            name: nameof(SelectedItem),
             getter: static box => box.SelectedItem,
             setter: static (box, value) => box.SelectedItem = value,
             unsetValue: null,
@@ -66,6 +70,12 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
 
     // True from the start of a batch until the end that the dispatcher runs.
     private bool isBatching;
+
+    // The index of the selected item at the start of the batch.
+    private int indexAtStart;
+
+    // The value of the last change that SelectedItemProperty raised.
+    private object? raisedItem;
 
     /// <summary>
     ///     Gets or sets the selected item.
@@ -104,12 +114,29 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         }
 
         base.OnPropertyChanged(change: change);
+
+        // In a batch, the base raises each step. The end of the batch raises only the result. A handler that
+        // changes the control then starts a new batch, and does not run inside the EndInit of this one.
+        if (change.Property == SelectingItemsControl.SelectedItemProperty && !this.isBatching)
+        {
+            this.RaiseSelectedItem();
+        }
     }
+
+    // Avalonia 11 shows the error of a binding for the property of the base only.
+    /// <inheritdoc />
+    protected override void UpdateDataValidation(AvaloniaProperty property, BindingValueType state, Exception? error) =>
+        base.UpdateDataValidation(
+            property: property == SelectedItemProperty ? SelectingItemsControl.SelectedItemProperty : property,
+            state: state,
+            error: error);
 
     // Avalonia applies each change when it arrives. When its list changes, it clears its selection, and then it
     // selects the item that it showed before, if the new list has that item. A two-way binding writes each of
     // these values back. When the selected item arrives before the list, it cannot find the item and loses it.
-    // Between BeginInit and EndInit, the base holds the two values, applies them together, and writes nothing back.
+    // Between BeginInit and EndInit, the base holds the two values. EndInit then applies the list and after it the
+    // selected item, and the property of the base changes to null between them when the new list does not have the
+    // old item. Thus, this control has a property of its own, which a binding does not see change in a batch.
     //
     // The end of the batch runs after the work that the dispatcher already has, at the same priority.
     // Each change that the current item gives thus joins the batch. Normal priority comes before
@@ -122,6 +149,7 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         }
 
         this.isBatching = true;
+        this.indexAtStart = this.SelectedIndex;
         this.BeginInit();
 #if !NET10_0_OR_GREATER
         Dispatcher.UIThread.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);
@@ -134,11 +162,41 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     {
         try
         {
+            this.KeepSelectedItem();
             this.EndInit();
         }
         finally
         {
             this.isBatching = false;
         }
+
+        this.RaiseSelectedItem();
+    }
+
+    // With no new selected item in the batch, the base selects from its own record of selected items. That
+    // record can hold an item from an earlier list, and a new list can have that item again. Thus, the batch
+    // always gives the base the item. An index of -1 that came in the batch clears the selection, and the
+    // base ignores that index when it also has an item.
+    private void KeepSelectedItem()
+    {
+        if (this.SelectedIndex >= 0 || this.indexAtStart < 0)
+        {
+            base.SelectedItem = this.SelectedItem;
+        }
+    }
+
+    private void RaiseSelectedItem()
+    {
+        object? newItem = this.SelectedItem;
+        object? oldItem = this.raisedItem;
+
+        // The base compares the references too. A new list can have an equal item that is a different object.
+        if (ReferenceEquals(objA: newItem, objB: oldItem))
+        {
+            return;
+        }
+
+        this.raisedItem = newItem;
+        this.RaisePropertyChanged(property: SelectedItemProperty, oldValue: oldItem, newValue: newItem);
     }
 }

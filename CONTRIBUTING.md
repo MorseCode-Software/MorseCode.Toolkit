@@ -307,15 +307,24 @@ Avalonia's `ComboBox` applies each property as it arrives:
   writes `null` back.
 
 Avalonia's selecting controls can hold a new list and a new selection and apply them as a pair: that
-is what happens between `BeginInit()` and `EndInit()`, and it writes nothing back through the
-bindings. The `ComboBox` here calls `BeginInit()` at the first change of `ItemsSource` or
-`SelectedItem`, and posts `EndInit()` to the dispatcher at normal priority. That call runs after the
-work the dispatcher is already doing, so any other change in the same piece of work joins the batch.
-Normal priority comes before rendering, so no frame shows half a batch.
+is what happens between `BeginInit()` and `EndInit()`. The `ComboBox` here calls `BeginInit()` at
+the first change of `ItemsSource` or `SelectedItem`, and posts `EndInit()` to the dispatcher at
+normal priority. That call runs after the work the dispatcher is already doing, so any other change
+in the same piece of work joins the batch. Normal priority comes before rendering, so no frame shows
+half a batch.
 
-The control declares its own `SelectedItem`, so that the batch starts before the value reaches the
-base. Avalonia treats it as the same property as the base's for styles and notifications, but a
-binding sets the value through whichever of the two it was created with. The property hides the
+`EndInit()` still applies the list first and the selection second. When the new list doesn't have the
+old item, the base's `SelectedItem` changes to `null` between the two, and a two-way binding on it
+writes that. So the control registers a `SelectedItem` property of its own, which changes once, after
+`EndInit()` has returned. It is a separate property and not an owner added to the base's, because a
+property that shares the base's identity also shares its notifications. Avalonia 11 shows the errors
+of a binding only for the base's property, so the control passes on those of its own as the base's.
+
+The batch also always gives the base a selected item, the one it has if no other arrived. Without one,
+the base selects from its own record of selected items, which can hold an item from an earlier list.
+
+The setter of the control's property starts the batch before the value reaches the base. A binding
+sets the value through whichever of the two properties it was created with. The property hides the
 base's rather than overriding it, so a variable of the base type skips the batch too.
 
 ### MaybeConverter
