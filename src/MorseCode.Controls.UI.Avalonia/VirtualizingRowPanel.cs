@@ -242,7 +242,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
-    // False is the value that the flag has. Thus, a set to false changes nothing, and only a set to true throws.
+    // Avalonia reads the two flags and sets neither. XAML and a style cannot set them, because they are members
+    // of the interface only. Thus, only code that casts the panel to the interface can. False is the value that
+    // each flag has. Thus, a set to false changes nothing, and only a set to true throws.
     /// <inheritdoc />
     bool IScrollSnapPointsInfo.AreHorizontalSnapPointsRegular
     {
