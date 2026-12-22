@@ -1,6 +1,7 @@
 using System;
 using System.Windows.Threading;
 using JetBrains.Annotations;
+using MorseCode.Controls.ViewModels;
 using SodaFlow;
 
 namespace MorseCode.Controls.UI.Wpf;
@@ -57,7 +58,7 @@ public static class RunOnDispatcherExtensions
         Dispatcher dispatcher,
         Action<T> handler)
     {
-        ArgumentNullException.ThrowIfNull(argument: dispatcher);
+        Argument.ThrowIfNull(argument: dispatcher, paramName: nameof(dispatcher));
 
         return stream.ListenOn(post: action => Post(dispatcher: dispatcher, action: action), handler: handler);
     }
@@ -96,7 +97,7 @@ public static class RunOnDispatcherExtensions
     /// </exception>
     public static IListener RunOnDispatcher<T>(this Cell<T> cell, Dispatcher dispatcher, Action<T> handler)
     {
-        ArgumentNullException.ThrowIfNull(argument: dispatcher);
+        Argument.ThrowIfNull(argument: dispatcher, paramName: nameof(dispatcher));
 
         return cell.ListenOn(post: action => Post(dispatcher: dispatcher, action: action), handler: handler);
     }

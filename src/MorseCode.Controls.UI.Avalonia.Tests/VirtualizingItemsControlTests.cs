@@ -662,6 +662,7 @@ public sealed class VirtualizingItemsControlTests
                 GC.KeepAlive(obj: model);
             });
 
+#if !NETFRAMEWORK // net472 does not have GC.GetAllocatedBytesForCurrentThread.
     // A list can have as many positions as an int can count. The panel keeps the lengths only of the rows
     // that showed. Thus, the memory that a show, a jump, and a request take does not grow with the count.
     // These steps take about 2 MB with the VirtualizingStackPanel of Avalonia.
@@ -685,6 +686,7 @@ public sealed class VirtualizingItemsControlTests
                 await Assert.That(Texts(shown: shown).Contains(item: "Row 2147483646")).IsTrue();
                 await Assert.That(allocated).IsLessThan(maximum: mostBytes);
             });
+#endif
 
     // The control and the window must not stay on the stack of the test. Thus, a separate method makes
     // them, and the frame of the test does not hold them.

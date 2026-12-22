@@ -91,24 +91,20 @@ namespace `MorseCode.Avalonia.Controls`. It holds:
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
-It targets `net8.0` and `net10.0`, as Avalonia 12 does, rather than the older targets of the other
-packages. From 0.3.0, it also has a `net9.0` build, for Avalonia 11.
-
-NuGet picks the build by the target framework of your project, so the framework also decides the
-version of Avalonia:
+From 0.3.0, it targets `net472`, `net6.0`, `net8.0`, `net10.0`, and `netstandard2.0`. NuGet picks the
+build by the target framework of your project, so the framework also decides the version of Avalonia:
 
 | Your project targets | Avalonia |
 | --- | --- |
-| `net8.0`, `net10.0`, or later | 12.1.3 or later |
-| `net9.0` | 11.3.24 or later, below 12 |
+| `net10.0` or later | 12.1.3 or later |
+| Anything earlier, such as `net9.0`, `net8.0`, or `net472` | 11.3.24 or later, below 12 |
 
-The `net9.0` build is for an iOS app that an older Xcode has to build. Avalonia 12 supports iOS only
-on .NET 10 with the iOS 26 SDK, and an app on `net9.0-ios` has to use Avalonia 11. A project can
-target `net9.0` for that app and a later framework for the others, with the matching version of
-Avalonia on each. The controls and converters are the same in both builds.
+Below .NET 10, Avalonia 12 has no support for iOS or Android, so the builds for those frameworks use
+Avalonia 11. A project can target an earlier framework for some apps and `net10.0` for others, with
+the matching version of Avalonia on each. The controls and converters are the same in every build.
 
-A `net9.0` project can't use this package with Avalonia 12. The restore warns with NU1608, and the
-controls throw a `MissingMethodException` at run time. Target `net10.0` or `net8.0` instead.
+To use Avalonia 12, target `net10.0`. With Avalonia 12 on an earlier framework, the restore warns with
+NU1608, and `VirtualizingItemsControl` throws a `TypeLoadException` at run time.
 
 ## MorseCode.Controls.UI.Wpf
 
@@ -120,7 +116,7 @@ Helpers for WPF views and controls on SodaFlow. Reference it from the project th
 It holds `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
 thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
-It targets `net8.0-windows` and `net10.0-windows`.
+It targets `net472`, `net8.0-windows`, and `net10.0-windows`.
 
 ## MorseCode.Analyzers
 
@@ -175,9 +171,9 @@ From 1.0.0 the next breaking version is the next major, so 1.4.2 gets `[1.4.2, 2
 The `-0.0` keeps out the prereleases of the next breaking version too. These packages need NuGet
 4.3.0 or later.
 
-The dependency on Avalonia is a floor only, apart from the `net9.0` build, whose range ends before
-Avalonia 12. To move to a new major version of SodaFlow, wait for a release of the packages here
-that accepts it.
+The dependency on Avalonia is a floor only, apart from the builds for Avalonia 11, whose range ends
+before Avalonia 12. To move to a new major version of SodaFlow, wait for a release of the packages
+here that accepts it.
 
 Until 1.0.0, the API of each package can change in a minor version. Read the release notes of a
 package before you update it. A package carries the notes of its own version, and a link to the

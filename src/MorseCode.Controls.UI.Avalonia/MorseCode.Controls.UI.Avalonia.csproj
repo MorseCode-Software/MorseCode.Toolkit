@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-        Avalonia 12 ships for net8.0 and net10.0 only, so this package cannot take the net472,
-        net6.0, and netstandard2.0 targets of the other packages here. It follows Avalonia instead.
+        The net10.0 build is for Avalonia 12, and each other build is for Avalonia 11. Avalonia 12 has
+        a net8.0 build, but its packages for iOS and Android are for net10.0 only. Thus, an application
+        for a phone below net10.0 has only Avalonia 11. NuGet selects a build by the framework alone,
+        so one package cannot have a net8.0 build for each version.
 
-        The net9.0 build is for Avalonia 11. Avalonia.iOS 12 needs net10.0-ios26.0, thus an
-        application on net9.0-ios, which Xcode 16 can build, has only Avalonia 11. The assemblies of
-        the two versions are not interchangeable: with Avalonia 12, the net9.0 build stops with a
-        MissingMethodException on ItemsControl.DisplayMemberBinding.
+        The assemblies of the two versions are not interchangeable: with Avalonia 12, a build for
+        Avalonia 11 stops with a TypeLoadException on IScrollable.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+        <TargetFrameworks>net472;net6.0;net8.0;net10.0;netstandard2.0</TargetFrameworks>
         <LangVersion>14</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>
@@ -37,15 +37,15 @@
         deferral of BeginInit and EndInit in SelectingItemsControl, and what Avalonia's ComboBox writes back
         when its list changes.
     -->
-    <ItemGroup Condition="'$(TargetFramework)' != 'net9.0'">
+    <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
         <PackageReference Include="Avalonia" Version="12.1.3"/>
     </ItemGroup>
 
     <!--
-        The range ends before Avalonia 12, so that a net9.0 project that asks for Avalonia 12 gets
+        The range ends before Avalonia 12, so that a project below net10.0 that asks for Avalonia 12 gets
         NU1608 from the restore, and not only the exception at run time.
     -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+    <ItemGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
         <PackageReference Include="Avalonia" Version="[11.3.24, 12.0.0-0.0)"/>
     </ItemGroup>
 
@@ -66,6 +66,11 @@
     -->
     <ItemGroup>
         <ProjectReference Include="..\MorseCode.Controls.ViewModels\MorseCode.Controls.ViewModels.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\MorseCode.Controls.ViewModels\Argument.cs" Link="Argument.cs"/>
+        <Compile Include="..\MorseCode.Controls.ViewModels\IsExternalInit.cs" Link="IsExternalInit.cs"/>
     </ItemGroup>
 
     <ItemGroup>

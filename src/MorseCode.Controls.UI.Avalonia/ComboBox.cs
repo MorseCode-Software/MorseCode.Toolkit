@@ -123,7 +123,7 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
 
         this.isBatching = true;
         this.BeginInit();
-#if NET9_0
+#if !NET10_0_OR_GREATER
         Dispatcher.UIThread.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);
 #else
         this.Dispatcher.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);

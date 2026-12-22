@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MorseCode.Controls.UI.Avalonia;
 
@@ -298,13 +299,7 @@ internal sealed class RowLengths
                             ? position - count
                             : -1));
 
-    private static double[] NewBlock()
-    {
-        double[] block = new double[BlockLength];
-        Array.Fill(array: block, value: double.NaN);
-
-        return block;
-    }
+    private static double[] NewBlock() => [.. Enumerable.Repeat(element: double.NaN, count: BlockLength)];
 
     // The first position of a block, or the most position when that is less. The product can be more than
     // the largest int.

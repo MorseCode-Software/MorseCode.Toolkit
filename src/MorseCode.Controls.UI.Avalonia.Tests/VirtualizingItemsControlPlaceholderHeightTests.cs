@@ -119,7 +119,7 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(placeholders).IsNotEmpty();
                 await Assert.That(rows).IsNotEmpty();
                 await Assert.That(rows[index: 0].Position).IsGreaterThanOrEqualTo(minimum: placeholders[0]);
-                await Assert.That(rows[index: 0].Position).IsLessThanOrEqualTo(maximum: placeholders[^1]);
+                await Assert.That(rows[index: 0].Position).IsLessThanOrEqualTo(maximum: placeholders.Last());
                 await Assert.That(rows.All(predicate: static pair => pair.Text == $"Row {pair.Position}")).IsTrue();
             });
 

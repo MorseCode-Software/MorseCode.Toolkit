@@ -1,19 +1,33 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-        Avalonia.Headless runs the control with no screen. Avalonia 12 has no net472 target, thus
-        this test project, unlike the others here, does not run on net472. It runs on net8.0,
-        net9.0, and net10.0, which are the targets of the control. On net9.0, it tests the build for
-        Avalonia 11.
+        Avalonia.Headless runs the control with no screen. On net10.0, the tests run the build for
+        Avalonia 12. On each other target, they run a build for Avalonia 11.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+        <TargetFrameworks>net6.0;net8.0;net10.0;net472</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <LangVersion>14</LangVersion>
         <Nullable>enable</Nullable>
         <!-- The usings are listed per file here, as everywhere else in this repository. -->
         <TUnitImplicitUsings>disable</TUnitImplicitUsings>
         <TUnitAssertionsImplicitUsings>disable</TUnitAssertionsImplicitUsings>
+        <!-- TUnit's transitive dependencies do not claim net472; their netstandard2.0 assets work. -->
+        <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    </PropertyGroup>
+
+    <!--
+        net6.0 runs the net6.0 build of the library, which an app on .NET 6 or .NET 7 takes. The SDK
+        reports net6.0 as out of support for an executable, and the warning is an error here. The
+        test project exists to run that build, thus the check is off for this target only.
+    -->
+    <PropertyGroup Condition=" '$(TargetFramework)' == 'net6.0' ">
+        <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    </PropertyGroup>
+
+    <!-- Microsoft.Testing.Platform builds a native apphost for net472, which needs an explicit RID. -->
+    <PropertyGroup Condition=" '$(TargetFramework)' == 'net472' ">
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     </PropertyGroup>
 
     <PropertyGroup>
@@ -22,13 +36,13 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 
-    <ItemGroup Condition="'$(TargetFramework)' != 'net9.0'">
+    <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
         <PackageReference Include="Avalonia.Headless" Version="12.1.3"/>
         <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3"/>
     </ItemGroup>
 
-    <!-- Avalonia.Skia gives the text of the net9.0 tests its true height. TestApplication tells why. -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+    <!-- Avalonia.Skia gives the text of the tests on Avalonia 11 its true height. TestApplication tells why. -->
+    <ItemGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
         <PackageReference Include="Avalonia.Headless" Version="11.3.24"/>
         <PackageReference Include="Avalonia.Skia" Version="11.3.24"/>
         <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24"/>
@@ -39,6 +53,10 @@
         <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.0"/>
         <PackageReference Include="SodaFlow.Collections" Version="3.1.0"/>
         <PackageReference Include="TUnit" Version="1.66.27"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -67,6 +85,7 @@
         <Compile Include="RowLengthsTests.cs"/>
         <Compile Include="RowSnapPointsTests.cs"/>
         <Compile Include="RunOnDispatcherExtensionsTests.cs"/>
+        <Compile Include="SameObjectComparer.cs"/>
         <Compile Include="SelectionModel.cs"/>
         <Compile Include="ShownMaybe.cs"/>
         <Compile Include="ShownVirtual.cs"/>

@@ -330,7 +330,7 @@ public sealed class VirtualizingRowPanelTests
                 using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
                 VirtualizingRowPanel panel = shown.Panel;
                 ILogicalScrollable scrollable = panel;
-#if NET9_0
+#if !NET10_0_OR_GREATER
                 // Avalonia 11 has the two directions on ILogicalScrollable only.
                 ILogicalScrollable plain = panel;
 #else
@@ -750,7 +750,7 @@ public sealed class VirtualizingRowPanelTests
             .. this.Items.GetRealizedContainers()
                 .Where(predicate: static container => container.IsVisible)
                 .Select(selector: container => this.Items.IndexFromContainer(container: container))
-                .Order()
+                .OrderBy(keySelector: static index => index)
         ];
 
         // The start of the container of a position on the screen.

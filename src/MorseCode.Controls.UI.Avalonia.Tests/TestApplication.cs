@@ -24,7 +24,7 @@ internal sealed class TestApplication : Application
     /// <returns>The builder of the application, on the headless platform.</returns>
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<TestApplication>()
-#if NET9_0
+#if !NET10_0_OR_GREATER
             // The font that Avalonia 11 uses in place of a true one makes the default placeholder 12 pixels
             // high. With placeholders so low, the scroll area gets so short that Avalonia moves a scroll near
             // the end back. Avalonia 12 does the same at that height, but its font gives 16 pixels, and a

@@ -117,7 +117,7 @@ public sealed class VirtualizingItemsControlRowViewTests
                         ordering: CollectionOrdering.Matching);
 
                 await Assert.That(
-                        Views(shown: shown).ToHashSet(comparer: ReferenceEqualityComparer.Instance)
+                        Views(shown: shown).ToHashSet(comparer: SameObjectComparer.Instance)
                             .SetEquals(other: kept))
                     .IsTrue();
             });
@@ -226,7 +226,7 @@ public sealed class VirtualizingItemsControlRowViewTests
 
                 await Assert.That(received.Count).IsEqualTo(expected: RowsOnTheScreen);
 
-                HashSet<object?> keptBefore = new(collection: kept, comparer: ReferenceEqualityComparer.Instance);
+                HashSet<object?> keptBefore = new(collection: kept, comparer: SameObjectComparer.Instance);
 
                 await Assert.That(received.Any(predicate: keptBefore.Contains)).IsFalse();
             });
@@ -276,7 +276,7 @@ public sealed class VirtualizingItemsControlRowViewTests
                 shown.Settle();
 
                 await Assert.That(
-                        shown.List.KeptRowViews.ToHashSet(comparer: ReferenceEqualityComparer.Instance)
+                        shown.List.KeptRowViews.ToHashSet(comparer: SameObjectComparer.Instance)
                             .SetEquals(other: typedViews))
                     .IsTrue();
 
@@ -404,7 +404,7 @@ public sealed class VirtualizingItemsControlRowViewTests
                 await Assert.That(shown.RowViewsBuilt - built).IsEqualTo(expected: 0);
 
                 await Assert.That(
-                        Views(shown: shown).SequenceEqual(second: before, comparer: ReferenceEqualityComparer.Instance))
+                        Views(shown: shown).SequenceEqual(second: before, comparer: SameObjectComparer.Instance))
                     .IsTrue();
 
                 await Assert.That(ShowsItsRows(shown: shown)).IsTrue();
@@ -466,7 +466,7 @@ public sealed class VirtualizingItemsControlRowViewTests
                         expected: Rows(first: 100, count: RowsOnTheScreen),
                         ordering: CollectionOrdering.Matching);
 
-                HashSet<Control> keptBefore = new(collection: kept, comparer: ReferenceEqualityComparer.Instance);
+                HashSet<Control> keptBefore = new(collection: kept, comparer: SameObjectComparer.Instance);
 
                 await Assert.That(
                         Views(shown: shown)

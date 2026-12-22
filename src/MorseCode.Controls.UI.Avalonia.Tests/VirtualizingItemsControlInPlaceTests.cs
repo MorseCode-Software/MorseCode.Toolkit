@@ -340,7 +340,7 @@ public sealed class VirtualizingItemsControlInPlaceTests
     // An assertion of TUnit compares two controls by their members. For these tests, the two must be
     // the same object.
     private static bool AreTheSame(IEnumerable<Control?> first, IEnumerable<Control?> second) =>
-        first.SequenceEqual(second: second, comparer: ReferenceEqualityComparer.Instance);
+        first.SequenceEqual(second: second, comparer: SameObjectComparer.Instance);
 
     private static List<Control?> Views(ShownVirtual shown) =>
         [.. Containers(shown: shown).Select(selector: static container => (container as ContentPresenter)?.Child)];
