@@ -103,6 +103,29 @@ internal static class OperationTree
         };
 
     /// <summary>
+    ///     Gives each value that a conditional or a switch expression can give. A
+    ///     branch that a constant condition stops is not in the result.
+    /// </summary>
+    /// <param name="choice">The operation.</param>
+    /// <returns>
+    ///     The values, with their conversions. Empty if the operation is not a
+    ///     conditional or a switch expression.
+    /// </returns>
+    public static IEnumerable<IOperation> ChoiceValues(IOperation? choice) =>
+        choice switch
+        {
+            IConditionalOperation { WhenFalse: { } whenFalse } conditional =>
+                conditional.Condition.ConstantValue.Value switch
+                {
+                    true => [conditional.WhenTrue],
+                    false => [whenFalse],
+                    _ => [conditional.WhenTrue, whenFalse]
+                },
+            ISwitchExpressionOperation expression => expression.Arms.Select(selector: static arm => arm.Value),
+            _ => []
+        };
+
+    /// <summary>
     ///     Gives each variable that <paramref name="pattern" /> declares for all of
     ///     the value that it tests, with the pattern that declares the variable.
     /// </summary>
