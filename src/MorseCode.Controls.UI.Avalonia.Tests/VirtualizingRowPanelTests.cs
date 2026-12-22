@@ -666,6 +666,35 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.ExtentSize.Width).IsEqualTo(expected: 100 * 100);
             });
 
+    // The panel keeps the container of the focused row off the screen. When a different row gets the focus, the panel
+    // has no more use for that container. Each container in the panel then has a position, also after the window grows
+    // over the place that the container had.
+    [Test]
+    public Task TheContainerOfARowThatLostTheFocusOffTheScreenGoes() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = ShownPanel.InAListBox(lengths: Rows(count: 500));
+
+                double[] offsets = [1500, 1380, 1260, 3000, 600];
+
+                foreach (double offset in offsets)
+                {
+                    shown.ScrollTo(offset: offset);
+                    shown.ContainerOf(index: shown.Realized()[2]).Focus();
+                    shown.Settle();
+                }
+
+                shown.ScrollTo(offset: 0);
+
+                // The rows on the screen, and the row with the focus.
+                await Assert.That(shown.Panel.Children.Count).IsEqualTo(expected: shown.Realized().Length + 1);
+
+                shown.SetHeight(height: 600);
+
+                await Assert.That(shown.ContainersWithNoPosition()).IsEmpty();
+            });
+
     private static double[] Rows(int count) => [.. Enumerable.Repeat(element: RowLength, count: count)];
 
     // An items control that gives no recycle key, so each row gets a new container.
@@ -786,9 +815,19 @@ public sealed class VirtualizingRowPanelTests
         public IEnumerable<(Control Container, int Position)> Containers() =>
             this.Realized().Select(selector: position => (this.ContainerOf(index: position), position));
 
+        // The children of the panel that are the container of no position.
+        public IEnumerable<Control> ContainersWithNoPosition() =>
+            this.Panel.Children.Where(predicate: child => this.Items.IndexFromContainer(container: child) < 0);
+
         // The left of the container of a position on the screen.
         public double LeftOf(int index) =>
             this.ContainerOf(index: index).TranslatePoint(point: default, relativeTo: this.Scroller)?.X ?? double.NaN;
+
+        public void SetHeight(double height)
+        {
+            this.window.Height = height;
+            this.Settle();
+        }
 
         public void SetOffsetWithNoLayout(Vector offset) => this.Scroller.Offset = offset;
 

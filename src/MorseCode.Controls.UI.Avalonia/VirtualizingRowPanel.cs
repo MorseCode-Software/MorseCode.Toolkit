@@ -381,6 +381,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         this.focusedIndex = -1;
         this.anchorIndex = -1;
         this.lengths.Reset(count: 0);
+
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= this.OnItemsControlPropertyChanged;
+        }
+
+        if (this.ItemsControl is { } itemsControl)
+        {
+            itemsControl.PropertyChanged += this.OnItemsControlPropertyChanged;
+        }
     }
 
     /// <inheritdoc />
@@ -1102,6 +1112,17 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         this.realized.Clear();
         this.RecycleFocused();
+    }
+
+    // The panel keeps the container off the screen only while the container is the active element of the items control.
+    private void OnItemsControlPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
+    {
+        if (change.Property == KeyboardNavigation.TabOnceActiveElementProperty
+            && this.focused is { } container
+            && ReferenceEquals(objA: change.OldValue, objB: container))
+        {
+            this.RecycleFocused();
+        }
     }
 
     private void RecycleFocused()
