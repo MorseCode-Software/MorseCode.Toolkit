@@ -677,14 +677,14 @@ internal sealed class LocalValues
             };
 
         // A variable of a pattern at the top of an is gets the value that the is tests. Each side of an and at
-        // the top is also at the top. The graph makes each arm of a switch an is of its own, thus this also
-        // holds for a switch.
+        // the top is also at the top, and so is the pattern in a not. The graph makes each arm of a switch an
+        // is of its own, thus this also holds for a switch.
         private static bool HoldsTheTestedValue(IOperation pattern)
         {
             IOperation child = pattern;
             IOperation? parent = pattern.Parent;
 
-            while (parent is IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And })
+            while (parent is IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And } or INegatedPatternOperation)
             {
                 child = parent;
                 parent = parent.Parent;

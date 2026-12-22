@@ -197,8 +197,9 @@ The analyzer follows the handle through these uses, and reports none of them:
   the handle too: `(flag ? construct : construct.Select(...)).Construct(...)` is a call on the
   handle. A branch or an arm that throws produces no value, so it doesn't count.
 - A local variable that holds it, wherever the variable is read. That includes a variable that a
-  pattern declares for the whole value it tests, as in `construct is var next` or a switch arm
-  `var next => ...`. A pattern that declares nothing only tests the handle.
+  pattern declares for the whole value it tests, as in `construct is var next`,
+  `construct is not { } next`, or a switch arm `var next => ...`. A pattern that declares nothing
+  only tests the handle.
 - Passing it to a continuation, which is how a base hands it to its subclass.
 - Passing it to the constructor of a type that derives from `Stage<,,>` or `Constructor<T>`, which
   is how you write a stage or a handle of your own.

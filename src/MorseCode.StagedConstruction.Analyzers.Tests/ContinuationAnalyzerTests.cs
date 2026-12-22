@@ -3699,6 +3699,111 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
     }
 
+    // A not at the top of a pattern does not change the value that the variable gets. The code can read the
+    // variable only where the pattern in the not matches, and there it holds the value that the is tests.
+    // That is also so for two nots, and for a not with an and in it.
+    [Test]
+    [Arguments("made is not { } r")]
+    [Arguments("made is not Constructed<Thing> r")]
+    [Arguments("made is not ({ } r and { Value: not null })")]
+    [Arguments("Use.Flag || made is not { } r")]
+    [Arguments("!(made is not (not { } r))")]
+    public async Task AVariableOfANegatedPatternGetsTheTestedValue(string test)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  _ = construct.ToString();
+                                  Constructed<Thing>? made = {{Samples.Foreign}};
+
+                                  if ({{test}})
+                                  {
+                                      throw new InvalidOperationException();
+                                  }
+
+                                  return r;
+                                  """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: found)).IsEquivalentTo(expected: ["r"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The variable of a negated pattern holds the handle, thus the rules follow the handle in it. The first
+    // sample gives it to a helper, the second does not use the result of Construct, and the third is correct.
+    [Test]
+    public async Task AVariableOfANegatedPatternIsTheHandle()
+    {
+        const string guard = "if (construct is not { } h)\n{\nthrow new InvalidOperationException();\n}\n";
+
+        IReadOnlyList<Diagnostic> leaves =
+            await AnalyzeBody(statements: $"{guard}return Helpers.Finish(handle: h);")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> notUsed =
+            await AnalyzeBody(
+                    statements:
+                    $"{guard}_ = h.Construct({Samples.Make});\nreturn Done.Of(value: new Thing(values: new Values()));")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> kept =
+            await AnalyzeBody(statements: $"{guard}return h.Construct({Samples.Make});")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: leaves))
+            .IsEquivalentTo(
+                expected:
+                ["MC1007 on h: The handle construct is given to Finish, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: notUsed))
+            .IsEquivalentTo(expected: ["MC1002"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(kept).IsEmpty();
+    }
+
+    // The variable gets a member of the value and not the value, or the pattern matches one of two sides.
+    // The compiler refuses the second, but an editor analyzes the code while the user types it. The
+    // analyzer does not know the value, thus it reports nothing.
+    [Test]
+    [Arguments("held is not { Made: { } r }", new string[0])]
+    [Arguments("held is not (null or { Made: { } r })", new[] { "CS8780", "CS0165" })]
+    [Arguments("held.Made is not (null or { } r)", new[] { "CS8518", "CS8780", "CS0165" })]
+    public async Task AVariableOfANegatedPatternWithoutTheTestedValueIsNotFollowed(string test, string[] errors)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ContinuationAnalyzer(),
+                    source: Samples.OfBase(
+                                continuation: $$"""
+                                                (output, construct) =>
+                                                {
+                                                    _ = construct.ToString();
+                                                    Held held = new(made: {{Samples.Foreign}});
+
+                                                    if ({{test}})
+                                                    {
+                                                        throw new InvalidOperationException();
+                                                    }
+
+                                                    return r;
+                                                }
+                                                """)
+                            + """
+
+                              public sealed class Held(in Constructed<Thing> made)
+                              {
+                                  public Constructed<Thing> Made { get; } = made;
+                              }
+                              """,
+                    errors: errors)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
     // The attribute is conditional, and a library that does not define its symbol does not have it in
     // its assembly. The analyzer then cannot read it, and it reports the lambda. This is why it knows
     // the members of SodaFlow by name.

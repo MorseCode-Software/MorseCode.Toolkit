@@ -340,6 +340,18 @@ internal static class ContinuationSample
                         throw new InvalidOperationException();
                     });
 
+            public static Thing NegatedPattern() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        if (construct is not { } tested)
+                        {
+                            throw new InvalidOperationException();
+                        }
+
+                        return tested.Construct(constructor: static values => new Thing(values: values));
+                    });
+
             public static Thing PatternOfASwitch() =>
                 Base.Create(
                     continuation: static (output, construct) =>
@@ -801,6 +813,18 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                         construct switch { var h => Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ h) });
+
+            public static Thing NegatedPattern() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        if (construct is not { } h)
+                        {
+                            throw new InvalidOperationException();
+                        }
+
+                        return Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ h);
+                    });
 
             public static Thing NamedMethod() => Base.Create<Thing>(continuation: Build);
 

@@ -130,7 +130,9 @@ internal static class OperationTree
     ///     the value that it tests, with the pattern that declares the variable.
     /// </summary>
     /// <remarks>
-    ///     Each side of an <c>and</c> tests the same value. A variable of a nested
+    ///     Each side of an <c>and</c> tests the same value, and so does the pattern
+    ///     in a <c>not</c>. The compiler permits a read of a variable in a
+    ///     <c>not</c> only where the variable has the value. A variable of a nested
     ///     pattern gets a part of the value, thus it is not in the result.
     /// </remarks>
     /// <param name="pattern">The pattern at the top of a test.</param>
@@ -142,6 +144,7 @@ internal static class OperationTree
             IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And } both =>
                 TestedValueVariables(pattern: both.LeftPattern)
                     .Concat(second: TestedValueVariables(pattern: both.RightPattern)),
+            INegatedPatternOperation negated => TestedValueVariables(pattern: negated.Pattern),
             IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol local } => [(local, pattern)],
             IRecursivePatternOperation { DeclaredSymbol: ILocalSymbol local } => [(local, pattern)],
             IListPatternOperation { DeclaredSymbol: ILocalSymbol local } => [(local, pattern)],
