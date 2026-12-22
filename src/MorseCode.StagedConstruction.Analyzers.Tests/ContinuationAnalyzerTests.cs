@@ -3804,6 +3804,145 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(found).IsEmpty();
     }
 
+    // The parameter gets a new value, and the analyzer does not follow it after that. One MC1007 marks the
+    // place, and not a second one for the handle on the right side. The new value can be a Select of the
+    // handle, which is correct code, or a different handle.
+    [Test]
+    [Arguments("construct = construct.Select(selector: static values => values);", "gets a new value in an assignment")]
+    [Arguments("construct = Constructor.From(values: new Values());", "gets a new value in an assignment")]
+    [Arguments(
+        "construct = construct ?? throw new InvalidOperationException();",
+        "gets a new value in an assignment")]
+    [Arguments("construct = Use.Flag ? construct : Use.Get();", "gets a new value in an assignment")]
+    [Arguments("(construct, _) = (Use.Get(), 1);", "gets a new value in an assignment")]
+    [Arguments("Use.Take(handle: out construct);", "can get a new value in the call to Take")]
+    [Arguments("Use.Change(handle: ref construct);", "can get a new value in the call to Change")]
+    [Arguments("_ = new Use.Maker(handle: ref construct);", "can get a new value in the call to the constructor of Maker")]
+    public async Task ANewValueForTheHandleParameterIsReportedOneTime(string write, string reason)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeWrites(statements: $"{write}\nreturn construct.Construct({Samples.Make});")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                [$"MC1007 on construct: The handle construct {reason}, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // After the new value, the parameter is not the handle: a result that is not used, a Value, and a call
+    // to a helper give no report. A loop and a goto can run the write before a read that comes before it in
+    // the code. A lambda or a local function can run at any time.
+    [Test]
+    [Arguments(
+        """
+        Constructed<Thing> made = construct.Construct(constructor: static values => new Thing(values: values));
+        construct = Use.Get();
+        _ = construct.Construct(constructor: static values => new Thing(values: values));
+
+        return made;
+        """)]
+    [Arguments(
+        """
+        construct = Use.Get();
+        Constructor<Values> next = construct;
+        _ = next.Construct(constructor: static values => new Thing(values: values)).Value;
+
+        return Helpers.Finish(handle: construct);
+        """)]
+    [Arguments(
+        """
+        for (int index = 0; index < 2; index++)
+        {
+            _ = construct.Construct(constructor: static values => new Thing(values: values));
+            construct = Use.Get();
+        }
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    [Arguments(
+        """
+        again:
+        _ = construct.Construct(constructor: static values => new Thing(values: values));
+        construct = Use.Get();
+
+        if (Use.Flag)
+        {
+            goto again;
+        }
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    [Arguments(
+        """
+        Action drop = () => _ = construct.Construct(constructor: static values => new Thing(values: values));
+        construct = Use.Get();
+        drop();
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    [Arguments(
+        """
+        Transaction.RunVoid(() => construct = Use.Get());
+        _ = construct.Construct(constructor: static values => new Thing(values: values));
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    public async Task TheHandleParameterIsNotTheHandleAfterItGetsANewValue(string statements)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeWrites(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct gets a new value in an assignment, and the analyzer "
+                    + "cannot follow it there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // Before the new value, the parameter is the handle, and each rule applies to it. The right side of the
+    // assignment is before the new value too.
+    [Test]
+    public async Task TheHandleParameterIsTheHandleBeforeItGetsANewValue()
+    {
+        IReadOnlyList<Diagnostic> before =
+            await AnalyzeWrites(
+                    statements: $"""
+                                 _ = construct.Construct({Samples.Make});
+                                 construct = Use.Get();
+
+                                 return construct.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> rightSide =
+            await AnalyzeWrites(
+                    statements: $"""
+                                 construct = Use.Wrap(handle: construct);
+
+                                 return construct.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: before))
+            .IsEquivalentTo(expected: ["MC1002", "MC1007"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: rightSide))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct gets a new value in an assignment, and the analyzer "
+                    + "cannot follow it there",
+                    "MC1007 on construct: The handle construct is given to Wrap, and the analyzer cannot follow it "
+                    + "there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // The attribute is conditional, and a library that does not define its symbol does not have it in
     // its assembly. The analyzer then cannot read it, and it reports the lambda. This is why it knows
     // the members of SodaFlow by name.
@@ -4154,6 +4293,37 @@ internal sealed class ContinuationAnalyzerTests
         Analyze(
             source: Samples.OfBase(continuation: $"(output, construct) =>\n{{\n{statements}\n}}"),
             cancellationToken: cancellationToken);
+
+    // A continuation whose statements can give its parameter a new value with the members of Use.
+    private static Task<IReadOnlyList<Diagnostic>> AnalyzeWrites(string statements) =>
+        Analyze(
+            source: Samples.With(
+                code: $$"""
+                        public static class Use
+                        {
+                            public static bool Flag;
+
+                            public static Thing Go() =>
+                                Base.Create(
+                                    continuation: (output, construct) =>
+                                    {
+                                        {{statements}}
+                                    });
+
+                            public static Constructor<Values> Get() => Constructor.From(values: new Values());
+
+                            public static Constructor<Values> Wrap(Constructor<Values> handle) => handle;
+
+                            public static void Take(out Constructor<Values> handle) => handle = Get();
+
+                            public static void Change(ref Constructor<Values> handle) => handle = Get();
+
+                            public sealed class Maker
+                            {
+                                public Maker(ref Constructor<Values> handle) => handle = Get();
+                            }
+                        }
+                        """));
 
     private static List<string> Ids(IEnumerable<Diagnostic> found) =>
     [

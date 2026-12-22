@@ -146,7 +146,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return HandleNotUsed(continuation: continuation)
             .Concat(second: ReturnedValues(continuation: continuation, cancellationToken: cancellationToken))
             .Concat(second: Calls(continuation: continuation))
-            .Concat(second: HandleLeaves(continuation: continuation));
+            .Concat(second: HandleLeaves(continuation: continuation))
+            .Concat(second: NewValues(continuation: continuation));
     }
 
     // A local function is always in the file of the delegate. A method is in that file when the part of it
@@ -677,6 +678,27 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             location: reference.Syntax.GetLocation(),
             messageArgs: [continuation.Handle.Name, reason]);
 
+    // MC1007, for each place that gives the parameter of the handle a new value. The analyzer does not follow
+    // the parameter after that, also when the new value is a Select of the handle.
+    private static IEnumerable<Diagnostic> NewValues(Continuation continuation) =>
+        from reference in continuation.Operations
+        where continuation.IsHandleParameter(operation: reference)
+        let reason =
+            OperationTree.Write(reference: reference) switch
+            {
+                null => null,
+                IArgumentOperation { Parent: IInvocationOperation call } =>
+                    $"can get a new value in the call to {call.TargetMethod.Name}",
+                IArgumentOperation { Parent: IObjectCreationOperation creation } =>
+                    $"can get a new value in the call to the constructor of {creation.Type?.Name}",
+                _ => "gets a new value in an assignment"
+            }
+        where reason is not null
+        select Diagnostic.Create(
+            descriptor: ContinuationRules.HandleLeaves,
+            location: reference.Syntax.GetLocation(),
+            messageArgs: [continuation.Handle.Name, reason]);
+
     // Where the handle goes, as text for the message, or null if the analyzer can follow it there.
     private static string? Destination(Continuation continuation, IOperation reference)
     {
@@ -689,7 +711,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             handle = user;
         }
 
-        return OperationTree.User(operation: StoredValue(handle: handle)) switch
+        return OperationTree.User(operation: StoredValue(continuation: continuation, handle: handle)) switch
         {
             // A member of the handle. Construct and Advance are the usual ones, and the other rules examine them.
             IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) => null,
@@ -733,6 +755,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             // A comparison, a type test, and a nameof do not move the handle.
             IBinaryOperation or IIsTypeOperation or INameOfOperation => null,
             ISimpleAssignmentOperation { Target: IDiscardOperation } => null,
+
+            // NewValues reports an assignment to the parameter of the handle.
+            ISimpleAssignmentOperation assignment
+                when continuation.IsHandleParameter(operation: assignment.Target) => null,
             ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation target } assignment
                 when continuation.KeepsTheHandle(local: target.Local, write: assignment.Syntax) => null,
             ISimpleAssignmentOperation assignment => $"is stored in {assignment.Target.Syntax}",
@@ -780,10 +806,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     }
 
     // A declaration or an assignment can store a conditional, a null coalescing, or a switch expression in
-    // a local variable. When the handle is one of the values that the expression can give, the result is the
-    // expression. The variable gets one of those values, thus that store is the use of the handle to
-    // examine. In each other case, the result is the handle.
-    private static IOperation StoredValue(IOperation handle)
+    // a local variable. An assignment can also store one in the parameter of the handle. When the handle is
+    // one of the values that the expression can give, the result is the expression. The variable gets one of
+    // those values, thus that store is the use of the handle to examine. In each other case, the result is
+    // the handle.
+    private static IOperation StoredValue(Continuation continuation, IOperation handle)
     {
         IOperation value = handle;
 
@@ -792,11 +819,17 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             value = choice;
         }
 
-        return OperationTree.User(operation: value)
-            is IVariableInitializerOperation
-            or ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation }
-            ? value
-            : handle;
+        bool isStored =
+            OperationTree.User(operation: value) switch
+            {
+                IVariableInitializerOperation => true,
+                ISimpleAssignmentOperation { IsRef: false } assignment =>
+                    assignment.Target is ILocalReferenceOperation
+                    || continuation.IsHandleParameter(operation: assignment.Target),
+                _ => false
+            };
+
+        return isStored ? value : handle;
     }
 
     // The expression that can give the value as its result. That is a conditional for a branch, a null

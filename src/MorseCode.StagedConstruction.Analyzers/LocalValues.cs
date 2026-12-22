@@ -158,25 +158,8 @@ internal sealed class LocalValues
     /// </summary>
     /// <param name="reference">A reference to a local variable.</param>
     /// <returns>True for a read.</returns>
-    public static bool IsRead(ILocalReferenceOperation reference)
-    {
-        IOperation child = reference;
-        IOperation? parent = reference.Parent;
-
-        while (parent is IParenthesizedOperation or IDeclarationExpressionOperation or ITupleOperation)
-        {
-            child = parent;
-            parent = parent.Parent;
-        }
-
-        return parent switch
-        {
-            ISimpleAssignmentOperation assignment => !ReferenceEquals(objA: assignment.Target, objB: child),
-            IDeconstructionAssignmentOperation assignment => !ReferenceEquals(objA: assignment.Target, objB: child),
-            IArgumentOperation { Parameter.RefKind: RefKind.Out } => false,
-            _ => true
-        };
-    }
+    public static bool IsRead(ILocalReferenceOperation reference) =>
+        OperationTree.Write(reference: reference) is null or IArgumentOperation { Parameter.RefKind: RefKind.Ref };
 
     // A write in a different function can occur at any time. A reference to the variable can write it at
     // any time. In the two cases, the order of the graph does not give the value.

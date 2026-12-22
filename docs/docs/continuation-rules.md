@@ -236,6 +236,17 @@ _ = next.Construct(...).Value;   // MC1007 on construct above: next isn't the ha
 (output, construct) => Finish(construct)   // MC1007: is given to Finish
 ```
 
+It also reports each place that gives the parameter of the handle a new value: an assignment to it, or
+passing it as an `out` or `ref` argument. The other rules don't check the parameter after that, even
+when the new value is a `Select` of the handle. Keep the new value in a local variable instead, which
+the analyzer follows.
+
+```csharp
+Constructor<Values> next = construct.Select(...);   // No report.
+
+construct = construct.Select(...);                  // MC1007: gets a new value in an assignment
+```
+
 It also reports a lambda that holds the handle, unless the lambda is passed to something that runs
 it before returning. A lambda that can run later may still hold the handle after the continuation
 has returned. These run it before returning, and aren't reported:

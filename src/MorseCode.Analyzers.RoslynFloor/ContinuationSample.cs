@@ -826,6 +826,15 @@ internal static class ContinuationSample
                         return Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ h);
                     });
 
+            public static Thing NewValueOfTheParameter() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        /* at: MC1007 "gets a new value in an assignment" */ construct = construct.Select(selector: static values => values);
+
+                        return construct.Construct(constructor: static values => new Thing(values: values));
+                    });
+
             public static Thing NamedMethod() => Base.Create<Thing>(continuation: Build);
 
             private static Constructed<Thing> Build(string output, Constructor<Values> construct)

@@ -62,6 +62,38 @@ internal static class OperationTree
         Unwrap(operation: first) is { } operation && ReferenceEquals(objA: operation, objB: Unwrap(operation: second));
 
     /// <summary>
+    ///     Gives the operation that gives the variable or the parameter at
+    ///     <paramref name="reference" /> a new value: an assignment, a
+    ///     deconstruction, or an <c>out</c> or <c>ref</c> argument. A
+    ///     <c>??=</c> is not one of these, because it reads its target first.
+    /// </summary>
+    /// <param name="reference">A reference to a local variable or a parameter.</param>
+    /// <returns>The operation, or null if the reference only reads.</returns>
+    public static IOperation? Write(IOperation reference)
+    {
+        IOperation child = reference;
+        IOperation? parent = reference.Parent;
+
+        // A deconstruction writes each variable in its tuple, and out var declares the variable it writes.
+        while (parent is IParenthesizedOperation or IDeclarationExpressionOperation or ITupleOperation)
+        {
+            child = parent;
+            parent = parent.Parent;
+        }
+
+        bool isWrite =
+            parent switch
+            {
+                ISimpleAssignmentOperation assignment => ReferenceEquals(objA: assignment.Target, objB: child),
+                IDeconstructionAssignmentOperation assignment => ReferenceEquals(objA: assignment.Target, objB: child),
+                IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } => true,
+                _ => false
+            };
+
+        return isWrite ? parent : null;
+    }
+
+    /// <summary>
     ///     Gives the lambda, the local function, or the body of a method that holds
     ///     <paramref name="operation" />.
     /// </summary>
