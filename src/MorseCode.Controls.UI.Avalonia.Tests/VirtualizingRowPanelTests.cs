@@ -377,6 +377,42 @@ public sealed class VirtualizingRowPanelTests
                 void Kept(object? sender, EventArgs e) => keptCalls++;
             });
 
+    // Avalonia asks for this when a control in a row gets the focus. The row is in part before the start of the screen
+    // or after its end, and the list scrolls by the part that does not show.
+    [Test]
+    [Arguments(Orientation.Vertical, 310, 10, 300)]
+    [Arguments(Orientation.Vertical, 300, 16, 310)]
+    [Arguments(Orientation.Horizontal, 310, 10, 300)]
+    [Arguments(Orientation.Horizontal, 310, 20, 330)]
+    public Task ARowThatShowsInPartComesIntoViewInFull(
+        Orientation orientation,
+        double offset,
+        int index,
+        double expected) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: orientation);
+                shown.ScrollTo(offset: offset);
+
+                shown.ContainerOf(index: index).BringIntoView();
+                shown.Settle();
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: expected);
+            });
+
+    // An app can measure a panel before the panel is in a window. Then, no window limits its length.
+    [Test]
+    public Task APanelInNoWindowWithNoItemsHasNoSize() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualizingRowPanel panel = new();
+                panel.Measure(availableSize: Size.Infinity);
+
+                await Assert.That(panel.DesiredSize).IsEqualTo(expected: default);
+            });
+
     // A row that is wider than the screen makes the list scroll across. An offset across the list moves the
     // rows to the side and asks only for an arrange.
     [Test]

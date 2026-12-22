@@ -67,18 +67,20 @@ public sealed class VirtualizingItemsControlRowPanelTests
                     .IsEquivalentTo(expected: isRequest ? positions : [], ordering: CollectionOrdering.Matching);
             });
 
-    // This panel does not scroll. Position 8 has a container below the screen, and position 500 has no container. The
-    // control keeps the request and tries again, but not without end, and then reports the request.
+    // This panel does not scroll. Position 8 has a container below the screen, and position 500 has no container. With
+    // the large buffer, position 500 has its row already. The control keeps the request and tries again, but not without
+    // end, and then reports the request.
     [Test]
-    [Arguments(8)]
-    [Arguments(500)]
-    public Task ARequestThatThePanelCannotShowIsReportedAfterALimitedNumberOfTries(int position) =>
+    [Arguments(8, 0)]
+    [Arguments(500, 0)]
+    [Arguments(500, 600)]
+    public Task ARequestThatThePanelCannotShowIsReportedAfterALimitedNumberOfTries(int position, int buffer) =>
         TestApplication.Run(
             test: async () =>
             {
                 VirtualModel model = new(total: 1000);
                 RecyclingPanel panel = new();
-                using ShownVirtual shown = new(model: model, buffer: 0, panel: () => panel);
+                using ShownVirtual shown = new(model: model, buffer: buffer, panel: () => panel);
                 shown.SetHeight(height: 100);
 
                 model.Request(position: position);

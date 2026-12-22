@@ -9,6 +9,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -154,6 +155,20 @@ public sealed class VirtualizingRowPanelSnapPointsTests
 
                 await Assert.That(shown.HorizontalEvents).IsEqualTo(expected: 1);
                 await Assert.That(shown.VerticalEvents).IsEqualTo(expected: 1);
+            });
+
+    // A handler that the scroll viewer removed gets no event for a change of the rows.
+    [Test]
+    [Arguments(Orientation.Vertical)]
+    [Arguments(Orientation.Horizontal)]
+    public Task AHandlerThatWasRemovedGetsNoSnapPointEvent(Orientation orientation) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownSnap shown = new(orientation: orientation, alignment: SnapPointsAlignment.Near);
+                shown.ScrollTo(offset: 0);
+
+                await Assert.That(shown.CallsAfterUnsubscribe()).IsEqualTo(expected: 0);
             });
 
     // The setup measured the rows between these offsets. Thus, their positions do not change, and the panel does not
@@ -420,6 +435,27 @@ public sealed class VirtualizingRowPanelSnapPointsTests
             }
 
             this.Settle();
+        }
+
+        // Adds a handler to each snap point event and removes it. The result is the number of its calls in a layout
+        // that comes after a change of a row.
+        public int CallsAfterUnsubscribe()
+        {
+            int calls = 0;
+
+            if (this.Panel is IScrollSnapPointsInfo info)
+            {
+                info.HorizontalSnapPointsChanged += Handle;
+                info.VerticalSnapPointsChanged += Handle;
+                info.HorizontalSnapPointsChanged -= Handle;
+                info.VerticalSnapPointsChanged -= Handle;
+            }
+
+            this.Resize(index: 0, length: 60);
+
+            return calls;
+
+            void Handle(object? sender, RoutedEventArgs e) => calls++;
         }
 
         public void ClearEvents()
