@@ -578,6 +578,51 @@ internal sealed class ExplicitCastAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // A foreach over an IDictionary gets each DictionaryEntry from the enumerator of IDictionary. OfType reads
+    // the IEnumerable, which gives a KeyValuePair for a generic dictionary, thus OfType gives no element there.
+    // The advice does not name it. A type with the same name in a different namespace gets the usual advice.
+    [Test]
+    public async Task ADictionaryEntryGetsAdviceWithoutOfType()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ExplicitCastAnalyzer(),
+                    source: """
+                            using System.Collections;
+                            using System.Collections.Generic;
+                            using System.Linq;
+
+                            namespace Mine
+                            {
+                                public struct DictionaryEntry;
+                            }
+
+                            public static class Loops
+                            {
+                                public static void Run(IDictionary entries, IEnumerable<object> objects)
+                                {
+                                    foreach (DictionaryEntry entry in entries) { _ = entry; }
+                                    _ = from DictionaryEntry entry in entries select entry;
+                                    foreach (Mine.DictionaryEntry entry in objects) { _ = entry; }
+                                }
+                            }
+                            """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "Avoid the explicit cast to DictionaryEntry: the foreach casts each element; use a generic "
+                    + "dictionary, or suppress the rule and give the reason",
+                    "Avoid the explicit cast to DictionaryEntry: the query casts each element with Cast; use a "
+                    + "generic dictionary, or suppress the rule and give the reason",
+                    "Avoid the explicit cast to DictionaryEntry: the foreach casts each element; use a sequence of that "
+                    + "type, or filter it with OfType"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // A range variable with a type makes the query call Cast for each element, and the source has no cast. The
     // report marks the type in a from clause and in a join clause. A range variable with no type, or with a
     // type that the elements convert to implicitly, gives no report.

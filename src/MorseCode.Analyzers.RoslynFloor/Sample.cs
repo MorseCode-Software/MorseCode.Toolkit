@@ -190,6 +190,7 @@ internal static class Sample
                 IEnumerable<object> objects,
                 IEnumerable<Fahrenheit> readings,
                 IEnumerable<int?> maybes,
+                IDictionary entries,
                 Sides sides)
             {
                 /* expect: MC0002 */
@@ -216,6 +217,8 @@ internal static class Sample
                 foreach (Celsius reading in readings) { _ = reading; }
                 /* expect: MC0002 */
                 foreach (int number in maybes) { _ = number; }
+                /* expect: MC0002 */
+                foreach (DictionaryEntry entry in entries) { _ = entry; }
                 foreach (var value in objects) { _ = value; }
                 /* expect: MC0002 */
                 _ = from string text in objects select text;
