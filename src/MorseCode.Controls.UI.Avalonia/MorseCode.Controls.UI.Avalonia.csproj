@@ -54,8 +54,8 @@
         values of SodaFlow and runs its bindable actions.
     -->
     <ItemGroup>
-        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.0.0"/>
-        <PackageReference Include="SodaFlow.Functional" Version="4.0.0"/>
+        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.0"/>
+        <PackageReference Include="SodaFlow.Functional" Version="4.1.0"/>
     </ItemGroup>
 
     <!--

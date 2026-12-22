@@ -1,6 +1,6 @@
 0.3.0
 
-Breaking: this version needs the SodaFlow 6.0 release, through SodaFlow.Bindable.ObjectModel 5.0.0,
+Breaking: this version needs the SodaFlow 6.1 release, through SodaFlow.Bindable.ObjectModel 5.1.0,
 and IOutput follows it. AddListener takes an IListener, where it took an IWeakListener, which
 SodaFlow 6.0 removes. Dispose of the view model disposes the listener, where it called Unlisten.
 The view model holds each listener that it registers, so the listener runs until that Dispose.
@@ -9,7 +9,7 @@ removes the one-way-to-source value. Use CreateTwoWay, or CreateBindableAction f
 view only sends. Each method that took an optional comparer or an optional enablement cell is now
 two overloads, one without it and one that requires it, as IBindableFactory now has them. A call
 that passed null for one of them leaves the argument out. The SodaFlow upgrade page lists the other
-changes of that release: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html
+changes of SodaFlow 6.0: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html
 
 Breaking: BindableFactoryExtensions.CreateScrollRequest is no longer in this package, and the type
 BindableFactoryExtensions is gone. It served only VirtualizingItemsControl, so it moved into
@@ -71,7 +71,7 @@ IL2091.
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.0.0, 6.0.0-0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
+[5.1.0, 6.0.0-0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
 ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could fail at run
 time. A SodaFlow major therefore needs a release of this package, even when nothing here changes.
 

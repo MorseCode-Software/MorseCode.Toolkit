@@ -266,7 +266,7 @@ Before, they kept the old look until Avalonia used their containers for other po
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.0.0, 6.0.0-0.0) and SodaFlow.Functional [4.0.0, 5.0.0-0.0). Before, the one on
+[5.1.0, 6.0.0-0.0) and SodaFlow.Functional [4.1.0, 5.0.0-0.0). Before, the one on
 SodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor. A project that
 asks for a SodaFlow major past the ceiling now gets NuGet warning NU1608 at restore, where before
 it got nothing and could fail at run time. A SodaFlow major therefore needs a release of this
