@@ -27,7 +27,7 @@ public static class VirtualItemsSourceExtensions
     /// <remarks>
     ///     <para>
     ///         The count of the control is the number of keys in the collection. The count, the rows,
-    ///         and their offset come from one cell, so that they always agree.
+    ///         and their offset always agree.
     ///     </para>
     ///     <para>
     ///         <see cref="IVirtualItemsSource.ScrollRequest" /> is none at first. Each position on
@@ -45,8 +45,7 @@ public static class VirtualItemsSourceExtensions
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <typeparam name="TRow">
-    ///     The type of the row for a key. It is a class so that the rows fit <see cref="VirtualRows" />
-    ///     without a copy.
+    ///     The type of the row for a key.
     /// </typeparam>
     /// <param name="output">The output of the view model. The source uses its factory, and the output disposes of the map.</param>
     /// <param name="collection">The collection to show.</param>
@@ -95,7 +94,7 @@ public static class VirtualItemsSourceExtensions
     /// <remarks>
     ///     <para>
     ///         The count of the control is the number of keys in the collection. The count, the rows,
-    ///         and their offset come from one cell, so that they always agree.
+    ///         and their offset always agree.
     ///     </para>
     ///     <para>
     ///         <see cref="IVirtualItemsSource.ScrollRequest" /> is none at first. Each position on
@@ -114,8 +113,7 @@ public static class VirtualItemsSourceExtensions
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <typeparam name="TRow">
-    ///     The type of the row for a key. It is a class so that the rows fit <see cref="VirtualRows" />
-    ///     without a copy.
+    ///     The type of the row for a key.
     /// </typeparam>
     /// <param name="output">The output of the view model. The source uses its factory, and the output releases the rows.</param>
     /// <param name="collection">The collection to show.</param>
@@ -161,6 +159,8 @@ public static class VirtualItemsSourceExtensions
                 slice.Map(project: project, onEvicted: onEvicted, retainedBeyondTheView: retainedBeyondTheView));
     }
 
+    // The method by key has its own name. A collection with keys of type int would make an overload by position
+    // and an overload by key the same method.
     /// <summary>
     ///     Makes the source of a collection, as
     ///     <see cref="CreateVirtualItemsSource{TKey,TIdentity,TState,TRow}(ViewModelBase.IOutput,ReactiveCollection{TKey,TIdentity,TState},Func{TKey,TRow},Stream{int},Stream{Unit},int)" />
@@ -177,28 +177,21 @@ public static class VirtualItemsSourceExtensions
     ///         the key, the request is none.
     ///     </para>
     ///     <para>
-    ///         A report clears the request only if it has the number of the request and the
-    ///         position of the key at the report. A report with that number and a different position
-    ///         is from before an edit: the control scrolled to a position that the key left. The
-    ///         request then stays and gets the next number. Thus, the control scrolls again, to the
-    ///         position of the key.
+    ///         When an edit moves the key after the control scrolled, and before the report of the
+    ///         control, the request stays and gets the next number. Thus, the control scrolls again,
+    ///         to the position of the key.
     ///     </para>
     ///     <para>
     ///         The source reads the keys after the edits of the transaction of the request. Thus, a
     ///         request can name a key that the same transaction adds. A key that the collection does
     ///         not have after the transaction makes no request.
     ///     </para>
-    ///     <para>
-    ///         This method has its own name. A collection with keys of type <c>int</c> would make an
-    ///         overload by position and an overload by key the same method.
-    ///     </para>
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys of the collection.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <typeparam name="TRow">
-    ///     The type of the row for a key. It is a class so that the rows fit <see cref="VirtualRows" />
-    ///     without a copy.
+    ///     The type of the row for a key.
     /// </typeparam>
     /// <param name="output">The output of the view model. The source uses its factory, and the output disposes of the map.</param>
     /// <param name="collection">The collection to show.</param>
@@ -254,28 +247,21 @@ public static class VirtualItemsSourceExtensions
     ///         the key, the request is none.
     ///     </para>
     ///     <para>
-    ///         A report clears the request only if it has the number of the request and the
-    ///         position of the key at the report. A report with that number and a different position
-    ///         is from before an edit: the control scrolled to a position that the key left. The
-    ///         request then stays and gets the next number. Thus, the control scrolls again, to the
-    ///         position of the key.
+    ///         When an edit moves the key after the control scrolled, and before the report of the
+    ///         control, the request stays and gets the next number. Thus, the control scrolls again,
+    ///         to the position of the key.
     ///     </para>
     ///     <para>
     ///         The source reads the keys after the edits of the transaction of the request. Thus, a
     ///         request can name a key that the same transaction adds. A key that the collection does
     ///         not have after the transaction makes no request.
     ///     </para>
-    ///     <para>
-    ///         This method has its own name. A collection with keys of type <c>int</c> would make an
-    ///         overload by position and an overload by key the same method.
-    ///     </para>
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys of the collection.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <typeparam name="TRow">
-    ///     The type of the row for a key. It is a class so that the rows fit <see cref="VirtualRows" />
-    ///     without a copy.
+    ///     The type of the row for a key.
     /// </typeparam>
     /// <param name="output">The output of the view model. The source uses its factory, and the output releases the rows.</param>
     /// <param name="collection">The collection to show.</param>
@@ -376,6 +362,9 @@ public static class VirtualItemsSourceExtensions
                     scroll: ByPosition(scrollRequests: scrollRequests, clears: clears)));
     }
 
+    // The overload that takes a sink of the report requires it. With a report that goes nowhere, the rows of a list
+    // never load. Here the source has the sink, thus this is an overload of its own.
+    // The type of the row is a class so that the list fits VirtualRows without a copy.
     /// <summary>
     ///     Makes the source of a list that has all of its rows. Use this when the view model holds each row,
     ///     and wants only the virtualization of the row views.
@@ -388,12 +377,11 @@ public static class VirtualItemsSourceExtensions
     ///     </para>
     ///     <para>
     ///         A view model that makes its rows for the report uses the overload that takes a sink of the
-    ///         report. The sink is not optional there, because a report that goes nowhere is a list whose
-    ///         rows never load. Here the source has the sink, thus this is an overload of its own.
+    ///         report.
     ///     </para>
     /// </remarks>
     /// <typeparam name="TRow">
-    ///     The type of a row. It is a class so that the list fits <see cref="VirtualRows" /> without a copy.
+    ///     The type of a row.
     /// </typeparam>
     /// <param name="output">The output of the view model. The source makes its values with the factory of the output.</param>
     /// <param name="rows">All the rows of the list, in their order.</param>

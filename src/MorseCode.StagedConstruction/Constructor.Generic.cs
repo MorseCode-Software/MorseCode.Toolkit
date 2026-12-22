@@ -18,12 +18,10 @@ namespace MorseCode.StagedConstruction;
 ///     <para>
 ///         A base that needs a handle of its own derives from this class and
 ///         implements <see cref="ConstructCore{TResult}" />. It can also override
-///         <see cref="SelectCore{TSelectedValues}" />. Neither method checks for a
-///         second call.
+///         <see cref="SelectCore{TSelectedValues}" />.
 ///         <see cref="Construct{TResult}" /> and
-///         <see cref="Select{TSelectedValues}" /> claim the handle before they
-///         call them. Thus, a second call fails, also when two threads call at the
-///         same time, and also when the first call fails.
+///         <see cref="Select{TSelectedValues}" /> refuse a second call. Thus, the
+///         two methods do not check for one.
 ///     </para>
 ///     <para>
 ///         A base can keep the constructor of <typeparamref name="TBaseValues" />
@@ -53,11 +51,9 @@ public abstract class Constructor<TBaseValues>
     ///     Calls <paramref name="constructor" /> with the values of the base.
     /// </summary>
     /// <remarks>
-    ///     This method claims the handle, and then calls
-    ///     <see cref="ConstructCore{TResult}" />. The claim occurs first. Thus, a call
-    ///     that fails also uses the handle, and a second call does not run the
-    ///     constructor again. A null <paramref name="constructor" /> fails before the
-    ///     claim, and does not use the handle.
+    ///     A call that fails also uses the handle, and a second call does not run the
+    ///     constructor again. A null <paramref name="constructor" /> does not use the
+    ///     handle.
     /// </remarks>
     /// <param name="constructor">
     ///     The constructor of the subclass, or a function that
@@ -118,13 +114,10 @@ public abstract class Constructor<TBaseValues>
     /// <remarks>
     ///     A base that has a base of its own uses this to add its values to the values
     ///     of that base.
-    ///     This method claims this handle, and then calls
-    ///     <see cref="SelectCore{TSelectedValues}" />.
-    ///     Thus, after a call to this method, a call to
+    ///     After a call to this method, a call to
     ///     <see cref="Construct{TResult}" /> or to this method on this handle fails,
     ///     and only the new handle can give the values to a constructor.
-    ///     A null <paramref name="selector" /> fails before the claim, and does not
-    ///     use the handle.
+    ///     A null <paramref name="selector" /> does not use the handle.
     /// </remarks>
     /// <param name="selector">
     ///     The function that makes the new values from the values
@@ -156,7 +149,7 @@ public abstract class Constructor<TBaseValues>
     /// <remarks>
     ///     <para>
     ///         <see cref="Select{TSelectedValues}" /> calls this method one time only,
-    ///         with a <paramref name="selector" /> that is not null, after it claims
+    ///         with a <paramref name="selector" /> that is not null. That call uses
     ///         this handle. Thus, an override cannot call
     ///         <see cref="Construct{TResult}" /> on this handle. It gets the values
     ///         from <see cref="ConstructCore{TResult}" />, or from its own fields.

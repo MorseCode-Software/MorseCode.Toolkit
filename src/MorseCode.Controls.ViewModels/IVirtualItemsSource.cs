@@ -4,6 +4,8 @@ using SodaFlow.Functional;
 
 namespace MorseCode.Controls.ViewModels;
 
+// The control reports with actions, and it writes no value. A write to a two-way value throws after the disposal of
+// the view model.
 /// <summary>
 ///     The values that a virtualizing control reads from a view model, and the actions that it runs
 ///     to report to it. The view model gives them to the control as one object, and the control
@@ -20,9 +22,8 @@ namespace MorseCode.Controls.ViewModels;
 ///         and the control answers with <see cref="ScrollHandled" />.
 ///     </para>
 ///     <para>
-///         A report of the control is an action and not a value that the control writes. An action
-///         does nothing after the disposal of the view model, and a write to a two-way value throws
-///         then. Thus, a view that outlives its view model can report with no effect.
+///         An action does nothing after the disposal of the view model. Thus, a view that outlives
+///         its view model can report with no effect.
 ///     </para>
 ///     <para>
 ///         A source serves one control at a time, because it keeps one range and one request.

@@ -26,9 +26,7 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     <para>
 ///         Toward the control, a value gives the value, and no value gives null.
 ///         Toward the view model, null gives no value, and a value gives that value.
-///         The code knows <typeparamref name="T" /> when it compiles. Thus, it uses
-///         no reflection, and trimming and compilation ahead of time keep each
-///         part that it uses.
+///         The converter works with trimming and with compilation ahead of time.
 ///     </para>
 ///     <para>
 ///         A value of a different type gives a

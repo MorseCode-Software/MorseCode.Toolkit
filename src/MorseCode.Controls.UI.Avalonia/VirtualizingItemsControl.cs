@@ -40,10 +40,7 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         that number.
 ///     </para>
 ///     <para>
-///         In the view model, make the source with <c>CreateVirtualItemsSource</c>. It sends the
-///         range that the control wants rows for to the offset and the limit of <c>Slice</c>, and
-///         builds the rows with <c>Map</c> after it. The <c>Map</c> builds a row for a key only
-///         when the key is inside the slice.
+///         In the view model, make the source with <c>CreateVirtualItemsSource</c>.
 ///     </para>
 ///     <para>
 ///         To scroll, the view model makes a request in the source. The control scrolls there when
@@ -56,14 +53,11 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         Do not set <see cref="ItemsControl.ItemsSource" />. The control sets it.
 ///     </para>
 ///     <para>
-///         The default panel is <see cref="VirtualizingRowPanel" />. It puts each row at the sum
-///         of the heights of the rows before it. It gives a placeholder the average height of
-///         the rows. Thus, rows of different heights stay where they show. A different
-///         virtualizing panel also works. The <see cref="VirtualizingStackPanel" /> of Avalonia
-///         finds the first row that shows from an average height. With rows of different heights,
-///         the rows on the screen can then move when rows come. With such a panel, a placeholder
-///         must be about as high as a row. Otherwise, Avalonia shows more placeholders than the
-///         screen needs, and the view model builds rows that the user cannot see.
+///         The default panel is <see cref="VirtualizingRowPanel" />. With it, rows of different
+///         heights stay where they show. A different virtualizing panel also works. With the
+///         <see cref="VirtualizingStackPanel" /> of Avalonia, the rows on the screen can move when
+///         rows of different heights come. With such a panel, a placeholder must be about as high
+///         as a row. Otherwise, the view model builds rows that the user cannot see.
 ///     </para>
 ///     <para>
 ///         When the rows change, the control keeps the container of each position and gives it
@@ -74,10 +68,9 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         position, and not when the row of the position changes.
 ///     </para>
 ///     <para>
-///         Avalonia uses the container of a row that leaves the screen again, but it removes the
-///         view of the row from the container. For a row template that uses its view again, the
-///         control keeps that view. It gives the view to the next row that comes on the screen.
-///         Thus, a scroll builds no row view. <see cref="RecyclesRowViews" /> stops this.
+///         For a row template that uses its view again, the control keeps the view of a row that
+///         leaves the screen. It gives the view to the next row that comes on the screen.
+///         <see cref="RecyclesRowViews" /> stops this.
 ///     </para>
 ///     <para>
 ///         The control uses the style of <see cref="ListBox" />. Thus, a style in the application
@@ -253,9 +246,9 @@ public class VirtualizingItemsControl : ItemsControl
     ///         also when two controls show the same list.
     ///     </para>
     ///     <para>
-    ///         The control follows the source only while it is in a visual tree. A control that left the
-    ///         tree keeps no reference in the source. Thus, a view model that outlives its view does not
-    ///         keep the view alive. The control reads the source again when it returns to a tree.
+    ///         The control follows the source only while it is in a visual tree. Thus, a view model that
+    ///         outlives its view does not keep the view alive. The control reads the source again when
+    ///         it returns to a tree.
     ///     </para>
     /// </remarks>
     public IVirtualItemsSource? Source
@@ -280,7 +273,7 @@ public class VirtualizingItemsControl : ItemsControl
     ///         The control keeps a row view only for a row template that uses its view again. Each
     ///         XAML <c>DataTemplate</c> is such a template, and a <c>FuncDataTemplate</c> is one when
     ///         its <c>supportsRecycling</c> is <see langword="true" />. A different template builds a
-    ///         view for each row, as before.
+    ///         view for each row.
     ///     </para>
     ///     <para>
     ///         A view that the control gives to a row is not new. It gets the row as its data
@@ -289,10 +282,6 @@ public class VirtualizingItemsControl : ItemsControl
     ///         <see langword="false" /> when a row view has such state and a row must not show the
     ///         state of a different row. A scroll then builds a view for each row that comes on the
     ///         screen.
-    ///     </para>
-    ///     <para>
-    ///         The control keeps a view only for a container that is a
-    ///         <see cref="ContentPresenter" />, which is the container that it makes.
     ///     </para>
     /// </remarks>
     public bool RecyclesRowViews
@@ -322,6 +311,7 @@ public class VirtualizingItemsControl : ItemsControl
         set => this.SetValue(property: PlaceholderTemplateProperty, value: value);
     }
 
+    // Avalonia does not let a control override the method of ItemsControl. Thus, this method hides it.
     /// <summary>
     ///     Scrolls the list so that the position shows, and scrolls again when the row of
     ///     the position comes.
@@ -330,9 +320,8 @@ public class VirtualizingItemsControl : ItemsControl
     /// <remarks>
     ///     <para>
     ///         This method hides <see cref="ItemsControl.ScrollIntoView(int)" />, which
-    ///         Avalonia does not let a control override. That method scrolls one time. If
-    ///         the position has a placeholder then, the rows that come can be higher, and
-    ///         they push the position off the screen. Thus, call this method on a
+    ///         scrolls one time. If the position has a placeholder then, the rows that
+    ///         come can push the position off the screen. Thus, call this method on a
     ///         variable of the type <see cref="VirtualizingItemsControl" />.
     ///     </para>
     ///     <para>

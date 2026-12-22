@@ -36,17 +36,15 @@ public static partial class Disposable
     public static IDisposable Composite([InstantHandle] IEnumerable<IDisposable> disposables) =>
         new CompositeDisposable(disposables);
 
+    // A compiler before C# 13 and F# accept entries as separate arguments only for a params array. Thus, this
+    // overload has one.
     /// <summary>
     ///     Makes one disposable from the disposables that the call gives, as
     ///     <see cref="Composite(IEnumerable{IDisposable})" /> does.
     /// </summary>
     /// <remarks>
-    ///     <para>
-    ///         Each entry can be an argument of its own, as in
-    ///         <c>Disposable.Composite(first, second)</c>. A compiler before C# 13 and
-    ///         F# accept that call only for a params array. Thus, this overload has
-    ///         one.
-    ///     </para>
+    ///     Each entry can be an argument of its own, as in
+    ///     <c>Disposable.Composite(first, second)</c>.
     /// </remarks>
     /// <param name="disposables">
     ///     The entries, in the order of their disposal. The composite keeps a copy,

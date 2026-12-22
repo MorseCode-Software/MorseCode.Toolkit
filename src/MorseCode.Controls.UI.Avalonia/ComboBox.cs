@@ -21,23 +21,13 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     </para>
 ///     <para>
 ///         The <see cref="global::Avalonia.Controls.ComboBox" /> of Avalonia applies
-///         each change when it arrives. When
-///         its list changes, it clears its selection, and then it selects the item
-///         that it showed before, if the new list has that item. A two-way binding
-///         writes each of these values back to the view model. A view model can
-///         change the list and the selected item together. Then the combo box can
-///         write back a value that the view model never chose. When the selected
-///         item arrives before the list, the combo box cannot find it and loses it.
+///         each change when it arrives. Between two changes, it can write back a
+///         value that the view model never chose. This control does not.
 ///     </para>
 ///     <para>
-///         This control starts a batch at the first change of the list or of the
-///         selected item, with <see cref="StyledElement.BeginInit" />. It ends the
-///         batch with <see cref="StyledElement.EndInit" /> after the current work of
-///         the dispatcher. The combo box applies the two values together at that
-///         point, and writes nothing back. SodaFlow's
+///         Change the list and the selected item in one transaction. SodaFlow's
 ///         SynchronizationContextBindingScheduler sends all the changes of one
-///         transaction in one item of the dispatcher. Thus, the changes of one
-///         transaction always come in one batch.
+///         transaction in one turn of the dispatcher.
 ///     </para>
 ///     <para>
 ///         A selection that the user makes goes back through the binding, as on a
@@ -56,13 +46,13 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     ///     <para>
     ///         This property and the property of the base are the same property for
     ///         styles and notifications. A binding sets the value through the property
-    ///         that it names. Thus, a binding must name this property to start a
-    ///         batch.
+    ///         that it names. Thus, only a binding that names this property applies
+    ///         the list and the selected item together.
     ///     </para>
     ///     <para>
     ///         XAML on this control names this property. A binding that code makes
     ///         with <see cref="SelectingItemsControl.SelectedItemProperty" /> goes to
-    ///         the base and starts no batch. A set through a reference of the type
+    ///         the base, and does not. A set through a reference of the type
     ///         <see cref="global::Avalonia.Controls.ComboBox" /> does the same.
     ///     </para>
     /// </remarks>
@@ -116,6 +106,11 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         base.OnPropertyChanged(change: change);
     }
 
+    // Avalonia applies each change when it arrives. When its list changes, it clears its selection, and then it
+    // selects the item that it showed before, if the new list has that item. A two-way binding writes each of
+    // these values back. When the selected item arrives before the list, it cannot find the item and loses it.
+    // Between BeginInit and EndInit, the base holds the two values, applies them together, and writes nothing back.
+    //
     // The end of the batch runs after the work that the dispatcher already has, at the same priority.
     // Each change that the current item gives thus joins the batch. Normal priority comes before
     // the render, thus no frame shows the values of half a batch.

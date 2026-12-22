@@ -25,12 +25,9 @@ namespace MorseCode.StagedConstruction;
 ///     </para>
 ///     <para>
 ///         A base that needs a stage of its own derives from this class and
-///         implements <see cref="AdvanceCore{TResult}" />. It does not check for a
-///         second call.
-///         <see cref="Advance{TResult}" /> claims the stage before it calls
-///         <see cref="AdvanceCore{TResult}" />. Thus, a second call fails, also
-///         when two threads call at the same time, and also when the first call
-///         fails.
+///         implements <see cref="AdvanceCore{TResult}" />.
+///         <see cref="Advance{TResult}" /> refuses a second call. Thus,
+///         <see cref="AdvanceCore{TResult}" /> does not check for one.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TInput">
@@ -57,11 +54,9 @@ public abstract class Stage<TInput, TOutput, TNext>
     ///     handle for the subsequent step.
     /// </summary>
     /// <remarks>
-    ///     This method claims the stage, and then calls
-    ///     <see cref="AdvanceCore{TResult}" />. The claim occurs first. Thus, a call
-    ///     that fails also uses the stage, and a second call does not run the stage
-    ///     again. A null <paramref name="continuation" /> fails before the claim, and
-    ///     does not use the stage.
+    ///     A call that fails also uses the stage, and a second call does not run the
+    ///     stage again. A null <paramref name="continuation" /> does not use the
+    ///     stage.
     /// </remarks>
     /// <param name="input">The values that the subclass gives to the stage.</param>
     /// <param name="continuation">

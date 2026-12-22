@@ -324,22 +324,16 @@ public class ViewModelBase : IViewModel
         GC.SuppressFinalize(obj: this);
     }
 
+    // This event exists only to prevent a memory leak in WPF. WPF uses a PropertyDescriptor to monitor a binding
+    // source without INotifyPropertyChanged, and that monitor keeps the source alive after the view closes.
+    // IViewModel includes the interface only to prevent this leak. Do not remove the interface or this event.
     /// <summary>
     ///     This event does not occur, and it keeps no handler.
     /// </summary>
     /// <remarks>
-    ///     <para>
-    ///         The properties of a view model do not change, and each bindable value
-    ///         sends its own notifications. Thus, this event has no work to do.
-    ///     </para>
-    ///     <para>
-    ///         This event exists only to prevent a memory leak in WPF. WPF uses a
-    ///         <c>PropertyDescriptor</c> to monitor a binding source without
-    ///         <see cref="INotifyPropertyChanged" />, and that monitor keeps the
-    ///         source alive after the view closes. <see cref="IViewModel" /> includes
-    ///         the interface only to prevent this leak.
-    ///         Do not remove the interface or this event.
-    ///     </para>
+    ///     The properties of a view model do not change, and each bindable value
+    ///     sends its own notifications. The event is here so that WPF does not keep
+    ///     the view model in memory after its view closes.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage - The summary of INotifyPropertyChanged.PropertyChanged does not say that this event does not occur.
     public event PropertyChangedEventHandler? PropertyChanged
