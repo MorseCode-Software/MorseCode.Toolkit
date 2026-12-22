@@ -1138,7 +1138,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         if (index <= this.firstRealized)
         {
-            this.MoveRealized(from: 0, by: count);
+            this.MoveRealized(from: 0, by: count, firstBefore: this.firstRealized);
             this.firstRealized += count;
 
             return;
@@ -1146,7 +1146,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         // The new positions are in the range. They get empty slots, which the next measure fills.
         int slot = index - this.firstRealized;
-        this.MoveRealized(from: slot, by: count);
+        this.MoveRealized(from: slot, by: count, firstBefore: this.firstRealized);
         this.realized.InsertRange(index: slot, collection: Enumerable.Repeat<Control?>(element: null, count: count));
     }
 
@@ -1199,14 +1199,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             this.realized.RemoveRange(index: from - this.firstRealized, count: to - from);
         }
 
-        // The containers after the removed positions move down.
-        int firstAfter = Math.Max(val1: 0, val2: to - this.firstRealized - (to - from));
-        this.MoveRealized(from: firstAfter, by: -count);
+        // The slots now have no removed container. The first position of the range changes before the containers after
+        // the removed positions get their new positions. Thus, a slot gives the new position of its container.
+        int firstAfter = Math.Max(val1: 0, val2: from - this.firstRealized);
 
         this.firstRealized =
             this.firstRealized >= index + count
                 ? this.firstRealized - count
                 : Math.Min(val1: this.firstRealized, val2: index);
+
+        this.MoveRealized(from: firstAfter, by: -count, firstBefore: this.firstRealized + count);
     }
 
     private void Replace(int index, int count)
@@ -1249,14 +1251,14 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
-    // Gives each realized container from a slot on its new position.
-    private void MoveRealized(int from, int by)
+    // Gives each realized container from a slot on its new position. The first slot had the given position before.
+    private void MoveRealized(int from, int by, int firstBefore)
     {
         for (int slot = from; slot < this.realized.Count; slot++)
         {
             if (this.realized[index: slot] is { } container)
             {
-                int oldIndex = this.firstRealized + slot;
+                int oldIndex = firstBefore + slot;
                 this.MoveIndex(container: container, oldIndex: oldIndex, newIndex: oldIndex + by);
             }
         }

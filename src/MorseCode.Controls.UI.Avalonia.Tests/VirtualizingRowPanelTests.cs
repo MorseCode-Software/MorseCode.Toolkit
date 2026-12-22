@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
@@ -587,6 +587,61 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(focused.GetVisualParent()).IsNull();
             });
 
+    // The screen shows rows 10 to 16. The rows go before the range, across its start, in it, and across its end. Each
+    // container after them gets the position that it has now, and says which position it had before.
+    [Test]
+    [Arguments(2, 3)]
+    [Arguments(8, 4)]
+    [Arguments(12, 2)]
+    [Arguments(10, 1)]
+    [Arguments(15, 4)]
+    public Task RowsThatGoGiveEachContainerAfterThemItsNewPosition(int index, int count) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 10 * RowLength);
+
+                List<(Control Container, int From, int To)> changes = [];
+
+                shown.Items.ContainerIndexChanged +=
+                    (_, e) => changes.Add(item: (e.Container, e.OldIndex, e.NewIndex));
+
+                (Control Container, int From, int To)[] expected =
+                [
+                    .. shown.Containers()
+                        .Where(predicate: placed => placed.Position >= index + count)
+                        .Select(selector: placed => (placed.Container, placed.Position, placed.Position - count))
+                ];
+
+                shown.RemoveRange(index: index, count: count);
+
+                await Assert.That(changes.SequenceEqual(second: expected)).IsTrue();
+            });
+
+    // A list box shows the selection in the container of the new position. Row 5 is selected, and row 2 goes.
+    [Test]
+    public Task TheContainerOfTheSelectedRowStaysSelectedWhenARowBeforeItGoes() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                ListBox list = new();
+                using ShownPanel shown = ShownPanel.In(list: list, lengths: Rows(count: 100));
+                list.SelectedIndex = 5;
+                shown.Settle();
+                Control selected = shown.ContainerOf(index: 5);
+
+                shown.RemoveAt(index: 2, count: 1);
+
+                await Assert.That(list.SelectedIndex).IsEqualTo(expected: 4);
+
+                await Assert.That(
+                        list.GetRealizedContainers()
+                            .OfType<ListBoxItem>()
+                            .Single(predicate: static container => container.IsSelected))
+                    .IsSameReferenceAs(expected: selected);
+            });
+
     private static double[] Rows(int count) => [.. Enumerable.Repeat(element: RowLength, count: count)];
 
     // An items control that gives no recycle key, so each row gets a new container.
@@ -681,7 +736,7 @@ public sealed class VirtualizingRowPanelTests
             this.Items.ItemsPanelRoot as VirtualizingRowPanel
             ?? throw new InvalidOperationException(message: "The panel is not a VirtualizingRowPanel.");
 
-        private ObservableCollection<double> Lengths { get; }
+        private AvaloniaList<double> Lengths { get; }
 
         public double Offset =>
             this.orientation == Orientation.Vertical ? this.Scroller.Offset.Y : this.Scroller.Offset.X;
@@ -692,12 +747,18 @@ public sealed class VirtualizingRowPanelTests
         private ScrollViewer Scroller => this.Items.GetVisualDescendants().OfType<ScrollViewer>().First();
 
         // A list box with the panel, in the template of the theme. A list box item can get the focus.
-        public static ShownPanel InAListBox(IEnumerable<double> lengths) =>
-            new(lengths: lengths, orientation: Orientation.Vertical, items: new ListBox(), hasTemplate: false);
+        public static ShownPanel InAListBox(IEnumerable<double> lengths) => In(list: new ListBox(), lengths: lengths);
+
+        public static ShownPanel In(ItemsControl list, IEnumerable<double> lengths) =>
+            new(lengths: lengths, orientation: Orientation.Vertical, items: list, hasTemplate: false);
 
         public Control ContainerOf(int index) =>
             this.Items.ContainerFromIndex(index: index)
             ?? throw new InvalidOperationException(message: "The row has no container.");
+
+        // The containers of the rows that show, each with its position.
+        public IEnumerable<(Control Container, int Position)> Containers() =>
+            this.Realized().Select(selector: position => (this.ContainerOf(index: position), position));
 
         // The left of the container of a position on the screen.
         public double LeftOf(int index) =>
@@ -799,6 +860,13 @@ public sealed class VirtualizingRowPanelTests
                 this.Lengths.RemoveAt(index: index);
             }
 
+            this.Settle();
+        }
+
+        // Removes the rows in one change of the list.
+        public void RemoveRange(int index, int count)
+        {
+            this.Lengths.RemoveRange(index: index, count: count);
             this.Settle();
         }
 
