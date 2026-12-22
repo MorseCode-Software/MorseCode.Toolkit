@@ -75,7 +75,7 @@ public sealed class MaybeConverterGenericTests
                         m.SetSelected(value: Maybe.Some(value: "B"));
                     });
 
-                shown.Settle();
+                ShownMaybe.Settle();
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
@@ -90,7 +90,7 @@ public sealed class MaybeConverterGenericTests
                 using ShownMaybe shown = ShownMaybe.InXaml(model: model);
 
                 model.Post(change: static m => m.SetSelected(value: Maybe.None));
-                shown.Settle();
+                ShownMaybe.Settle();
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsNull();
@@ -105,7 +105,7 @@ public sealed class MaybeConverterGenericTests
                 using ShownMaybe shown = ShownMaybe.InXaml(model: model);
 
                 shown.Box.SelectedIndex = 1;
-                shown.Settle();
+                ShownMaybe.Settle();
 
                 await Assert.That(model.Writes)
                     .IsEquivalentTo(expected: [Maybe.Some(value: "A")], ordering: CollectionOrdering.Matching);
@@ -121,7 +121,7 @@ public sealed class MaybeConverterGenericTests
                 using ShownMaybe shown = ShownMaybe.InXaml(model: model);
 
                 model.Post(change: static m => m.SetSelected(value: Maybe.Some(value: "Z")));
-                shown.Settle();
+                ShownMaybe.Settle();
 
                 await Assert.That(model.Writes)
                     .IsEquivalentTo(expected: [Maybe<string>.None], ordering: CollectionOrdering.Matching);

@@ -53,7 +53,7 @@ public sealed class MaybeConverterTests
                 object? shownFirst = shown.Box.SelectedItem;
 
                 shown.Box.SelectedIndex = 1;
-                shown.Settle();
+                ShownMaybe.Settle();
 
                 await Assert.That(shownFirst).IsEqualTo(expected: "B");
                 await Assert.That(model.Writes).IsEmpty();

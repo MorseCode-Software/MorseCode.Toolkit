@@ -182,7 +182,11 @@ public class VirtualizingItemsControl : ItemsControl
     // The template for DisplayMemberBinding, and the binding that it shows. The template is the same object
     // until the binding changes, so that the row views that it built stay usable.
     private IRecyclingDataTemplate? displayMemberTemplate;
+#if NET9_0
+    private IBinding? displayMemberTemplateBinding;
+#else
     private BindingBase? displayMemberTemplateBinding;
+#endif
 
     // The handlers on the values of the source. They are set only while the control follows the source,
     // which is while it is in a visual tree. A handler is a reference from the source to the control, and
@@ -742,7 +746,11 @@ public class VirtualizingItemsControl : ItemsControl
         }
 
         this.isScrollPending = true;
+#if NET9_0
+        Dispatcher.UIThread.Post(action: this.ApplyScroll, priority: DispatcherPriority.Normal);
+#else
         this.Dispatcher.Post(action: this.ApplyScroll, priority: DispatcherPriority.Normal);
+#endif
     }
 
     // The request is a value of the view model, thus it stays until the control can use it. The control
@@ -1122,7 +1130,11 @@ public class VirtualizingItemsControl : ItemsControl
         }
 
         this.isReportPending = true;
+#if NET9_0
+        Dispatcher.UIThread.Post(action: this.Report, priority: DispatcherPriority.Normal);
+#else
         this.Dispatcher.Post(action: this.Report, priority: DispatcherPriority.Normal);
+#endif
     }
 
     private void Report()

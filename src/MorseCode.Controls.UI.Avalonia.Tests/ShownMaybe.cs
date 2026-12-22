@@ -2,6 +2,10 @@ using System;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using Avalonia.Threading;
+#if NET9_0
+using ReflectionBinding = Avalonia.Data.Binding;
+#endif
 
 namespace MorseCode.Controls.UI.Avalonia.Tests;
 
@@ -19,7 +23,7 @@ internal sealed class ShownMaybe : IDisposable
         this.Box = box;
         this.window = new Window { Content = content, Width = 300, Height = 200 };
         this.window.Show();
-        this.Settle();
+        Settle();
         model.Writes.Clear();
     }
 
@@ -63,7 +67,7 @@ internal sealed class ShownMaybe : IDisposable
     ///     Runs the work of the dispatcher, which includes the posted changes and the
     ///     end of a batch.
     /// </summary>
-    public void Settle() => this.window.Dispatcher.RunJobs();
+    public static void Settle() => Dispatcher.UIThread.RunJobs();
 
     /// <inheritdoc />
     public void Dispose() => this.window.Close();
