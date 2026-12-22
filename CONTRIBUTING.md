@@ -57,8 +57,9 @@ The samples have solutions of their own and use the published packages. See
 
 - The tests of the Avalonia controls run in one headless application, `TestApplication`, which
   starts before the first test. A test that touches a control runs through `TestApplication.Run`.
-- `MorseCode.Controls.UI.Avalonia.Tests` runs on net9.0 against Avalonia 11, and on net8.0 and
-  net10.0 against Avalonia 12.
+- `MorseCode.Controls.UI.Avalonia.Tests` runs on net10.0 against Avalonia 12, and on net472,
+  net6.0, and net8.0 against Avalonia 11. The tests that count allocated memory do not run on net472,
+  which has no method for that count.
 - Each WPF test makes a `DispatcherThread`, which runs a real dispatcher on a thread of its own.
 - The analyzer tests load a recent Roslyn. The programs `MorseCode.Analyzers.RoslynFloor` and
   `MorseCode.Analyzers.RoslynFloor.CSharp12` run the analyzers on the oldest ones they support, and
