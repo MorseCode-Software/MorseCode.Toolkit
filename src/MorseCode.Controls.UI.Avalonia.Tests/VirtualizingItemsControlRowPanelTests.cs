@@ -4,7 +4,9 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
@@ -16,7 +18,8 @@ using TUnit.Core;
 namespace MorseCode.Controls.UI.Avalonia.Tests;
 
 /// <summary>
-///     Checks a <see cref="VirtualizingItemsControl" /> with its default panel, whose rows have different heights.
+///     Checks a <see cref="VirtualizingItemsControl" /> with its default panel, whose rows have different heights or whose
+///     parent gives it no limit.
 ///     A test that gives no height has rows of 20 on a screen of 200.
 /// </summary>
 public sealed class VirtualizingItemsControlRowPanelTests
@@ -112,6 +115,91 @@ public sealed class VirtualizingItemsControlRowPanelTests
                     .IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
             });
 
+    // Each parent measures the list with no limit of its height. The list is as high as its five rows.
+    [Test]
+    [Arguments(nameof(StackPanel))]
+    [Arguments(nameof(Grid))]
+    [Arguments(nameof(ScrollViewer))]
+    [Arguments(nameof(Popup))]
+    public Task AListInAParentThatGivesNoLimitShowsEachRow(string parent) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualizingItemsControl list = MakeList(model: new VirtualModel(total: 5));
+                using ShownIn shown = new(content: ParentOf(list: list, parent: parent), height: ScreenHeight);
+
+                await Assert.That(list.GetRealizedContainers().Count()).IsEqualTo(expected: 5);
+                await Assert.That(ViewportOf(list: list)).IsEqualTo(expected: 5.0 * RowHeight);
+            });
+
+    // A long list is as high as the window, and it scrolls. It makes containers only for the rows that the window has
+    // place for, also after the window gets a different height.
+    [Test]
+    [Arguments(nameof(StackPanel))]
+    [Arguments(nameof(ScrollViewer))]
+    [Arguments(nameof(Popup))]
+    public Task ALongListInAParentThatGivesNoLimitIsAsHighAsTheWindow(string parent) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualizingItemsControl list = MakeList(model: new VirtualModel(total: 1_000_000));
+                using ShownIn shown = new(content: ParentOf(list: list, parent: parent), height: ScreenHeight);
+
+                int[] heights = [ScreenHeight, 2 * ScreenHeight, ScreenHeight / 2];
+
+                foreach (int height in heights)
+                {
+                    shown.SetHeight(height: height);
+
+                    await Assert.That(ViewportOf(list: list)).IsEqualTo(expected: height);
+                    await Assert.That(list.GetRealizedContainers().Count()).IsEqualTo(expected: height / RowHeight);
+                }
+
+                list.ScrollIntoView(index: 999_999);
+                shown.Settle();
+
+                await Assert.That(list.ContainerFromIndex(index: 999_999)).IsNotNull();
+            });
+
+    // The list has a limit here. The height of the window does not change the screen of the list.
+    [Test]
+    public Task AListWithALimitOfItsOwnKeepsItWhenTheWindowChanges() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualizingItemsControl list = MakeList(model: new VirtualModel(total: 1000));
+                list.MaxHeight = 60;
+
+                using ShownIn shown =
+                    new(content: new StackPanel { Children = { list } }, height: ScreenHeight);
+
+                shown.SetHeight(height: 2 * ScreenHeight);
+
+                await Assert.That(ViewportOf(list: list)).IsEqualTo(expected: 60);
+            });
+
+    // A window that is as large as its content grows with the rows that come, and gets smaller with the rows that go.
+    [Test]
+    public Task AWindowAsLargeAsItsContentFollowsTheNumberOfRows() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 3);
+                VirtualizingItemsControl list = MakeList(model: model);
+                using ShownIn shown = new(content: new StackPanel { Children = { list } });
+
+                int[] totals = [3, 12, 2];
+
+                foreach (int total in totals)
+                {
+                    model.Resize(total: total);
+                    shown.Settle();
+
+                    await Assert.That(shown.WindowHeight).IsEqualTo(expected: total * RowHeight);
+                    await Assert.That(ViewportOf(list: list)).IsEqualTo(expected: total * RowHeight);
+                }
+            });
+
     // A list whose row views have the heights that the function gives for their positions.
     private static ShownVirtual Show(IVirtualItemsSource model, Func<int, int> heightOf)
     {
@@ -142,4 +230,63 @@ public sealed class VirtualizingItemsControlRowPanelTests
             ?.TranslatePoint(point: default, relativeTo: shown.Scroller)
             ?.Y
         ?? double.NaN;
+
+    private static VirtualizingItemsControl MakeList(IVirtualItemsSource model) =>
+        new() { Source = model, ItemTemplate = RowTemplate(heightOf: static _ => RowHeight) };
+
+    private static Control ParentOf(Control list, string parent) =>
+        parent switch
+        {
+            nameof(StackPanel) => new StackPanel { Children = { list } },
+            nameof(Grid) => new Grid { RowDefinitions = new RowDefinitions(s: "Auto,*"), Children = { list } },
+            nameof(ScrollViewer) => new ScrollViewer { Content = list },
+            nameof(Popup) => new Popup { Child = new StackPanel { Children = { list } }, IsOpen = true },
+            _ => throw new ArgumentOutOfRangeException(paramName: nameof(parent))
+        };
+
+    // The height of the screen of the list itself, and not of a scroll viewer around it.
+    private static double ViewportOf(Visual list) =>
+        list.GetVisualDescendants().OfType<ScrollViewer>().First().Viewport.Height;
+
+    // A window with a content of the test. With no height, the window is as high as its content.
+    private sealed class ShownIn : IDisposable
+    {
+        private readonly Window window;
+
+        public ShownIn(Control content)
+            : this(window: new Window { Content = content, Width = 300, SizeToContent = SizeToContent.Height })
+        {
+        }
+
+        public ShownIn(Control content, double height)
+            : this(window: new Window { Content = content, Width = 300, Height = height })
+        {
+        }
+
+        private ShownIn(Window window)
+        {
+            this.window = window;
+            this.window.Show();
+            this.Settle();
+        }
+
+        public double WindowHeight => this.window.ClientSize.Height;
+
+        public void SetHeight(double height)
+        {
+            this.window.Height = height;
+            this.Settle();
+        }
+
+        public void Settle()
+        {
+            for (int pass = 0; pass < 8; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                this.window.UpdateLayout();
+            }
+        }
+
+        public void Dispose() => this.window.Close();
+    }
 }

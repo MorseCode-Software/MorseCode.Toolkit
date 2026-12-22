@@ -274,6 +274,13 @@ the distance of the scroll, and the offset takes the difference. When the scroll
 start of a row, the panel lays out from the row at the new offset instead, because the scroll must
 end at the start of that row.
 
+A parent such as a `StackPanel` measures the list with no limit. The panel then takes the height of
+the window as its screen, because the screen has to be known before the rows are measured. A popup, and
+a window that sizes to its content, take their size from the list, so they cannot limit it. For a
+popup the panel uses the window that opened it, and for such a window the working area of the screen.
+The parent does not measure the panel again when only the height of the window changes, so the panel
+listens for that change itself.
+
 Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
 estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes
 by the height of the placeholders themselves. A placeholder with no height looks like many short

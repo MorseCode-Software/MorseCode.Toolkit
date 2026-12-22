@@ -35,6 +35,10 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         The panel makes containers only for the rows that show.
 ///     </para>
 ///     <para>
+///         In a parent that does not limit its length, the panel is as long as its rows, but not longer than the
+///         window. The panel then scrolls.
+///     </para>
+///     <para>
 ///         The panel gives a scroll viewer one irregular snap point for each row, in the direction of the list.
 ///         A point after a row that did not show moves when that row shows.
 ///     </para>
@@ -108,6 +112,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     // True from a change of the count until the next measure.
     private bool isCountChanged;
+
+    // The top level that limits a list with no limit of its own. It is there while the panel is in a visual tree.
+    private TopLevel? topLevel;
+
+    // True when the last measure had no limit in the direction of the list.
+    private bool isWithoutLimit;
 
     private EventHandler? scrollInvalidated;
 
@@ -360,6 +370,38 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     }
 
     /// <inheritdoc />
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e: e);
+
+        this.topLevel = TopLevel.GetTopLevel(visual: this);
+
+        // A popup is as large as its content. Thus, it does not limit the list, and the window that opened it does.
+        while (this.topLevel is PopupRoot popup)
+        {
+            this.topLevel = popup.ParentTopLevel;
+        }
+
+        if (this.topLevel is not null)
+        {
+            this.topLevel.PropertyChanged += this.OnTopLevelPropertyChanged;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e: e);
+
+        if (this.topLevel is not null)
+        {
+            this.topLevel.PropertyChanged -= this.OnTopLevelPropertyChanged;
+        }
+
+        this.topLevel = null;
+    }
+
+    /// <inheritdoc />
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change: change);
@@ -589,10 +631,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         double screen = this.Along(size: availableSize);
 
-        // With no limit, the screen is what the panel shows of itself.
-        if (double.IsInfinity(d: screen))
+        this.isWithoutLimit = double.IsInfinity(d: screen);
+
+        // A panel with no limit is as long as its rows, up to the length of the top level. Then, the panel scrolls.
+        if (this.isWithoutLimit)
         {
-            screen = this.Along(size: this.viewport);
+            screen = this.LongestScreen();
         }
 
         Size constraint =
@@ -681,7 +725,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             newOffset: this.Vector(along: along, across: across),
             newExtent: this.Size(along: total, across: this.crossLength),
             newViewport: this.Size(
-                along: screen,
+                along: this.isWithoutLimit ? Math.Min(val1: total, val2: screen) : screen,
                 across: double.IsInfinity(d: acrossScreen) ? this.crossLength : acrossScreen));
 
         return this.Size(
@@ -689,6 +733,28 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             across: double.IsInfinity(d: acrossScreen)
                 ? this.crossLength
                 : Math.Min(val1: this.crossLength, val2: acrossScreen));
+    }
+
+    // The length of the screen of a panel with no limit. A window that is as large as its content does not limit the
+    // list. The screen of the computer limits that window.
+    private double LongestScreen() =>
+        this.topLevel switch
+        {
+            Window window when window.SizeToContent.HasFlag(
+                                   flag: this.IsVertical ? SizeToContent.Height : SizeToContent.Width)
+                               && window.Screens.ScreenFromWindow(window: window) is { } screen =>
+                this.Along(size: screen.WorkingArea.Size.ToSize(scale: screen.Scaling)),
+            { } root => this.Along(size: root.ClientSize),
+            null => this.Along(size: this.viewport)
+        };
+
+    // A parent that gives no limit does not measure the panel again when only the length of the top level changes.
+    private void OnTopLevelPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
+    {
+        if (change.Property == TopLevel.ClientSizeProperty && this.isWithoutLimit)
+        {
+            this.InvalidateMeasure();
+        }
     }
 
     // Makes and measures the containers from the anchor until they fill the screen, in the two directions.
