@@ -160,9 +160,9 @@ public class VirtualizingItemsControl : ItemsControl
     // value is not a new request, and the control does not scroll for it.
     private Maybe<long> leftRequestNumber = Maybe<long>.None;
 
-    // The position of the last call of ScrollIntoView that found a placeholder there, or a row before
-    // the start of the panel. The control scrolls to it again when its row comes or after a new measure,
-    // as for a request. It has nothing to report.
+    // The position of the last call of ScrollIntoView, if it must wait. It waits when it has a placeholder,
+    // when its row is before the start of the panel, and when the list cannot scroll yet. The control
+    // scrolls to it again as for a request, but it has nothing to report.
     private Maybe<int> positionToShow = Maybe<int>.None;
 
     // True from rows that came to the screen while the list was at its end until the next scroll.
@@ -323,7 +323,7 @@ public class VirtualizingItemsControl : ItemsControl
     // Avalonia does not let a control override the method of ItemsControl. Thus, this method hides it.
     /// <summary>
     ///     Scrolls the list so that the position shows, and scrolls again when the row of
-    ///     the position comes.
+    ///     the position comes. A list that does not show yet scrolls when it shows.
     /// </summary>
     /// <param name="index">The position.</param>
     /// <remarks>
@@ -345,10 +345,12 @@ public class VirtualizingItemsControl : ItemsControl
         this.EndWaits();
         this.ScrollTo(position: index);
 
-        bool waitsForItsRow =
+        // A list that does not show, or that had no layout yet, does not scroll. The position then waits,
+        // also when its row is there.
+        bool mustWait =
             index >= 0
             && index < this.items.Count
-            && this.items[index: index] is RowPlaceholder;
+            && (this.items[index: index] is RowPlaceholder || !this.CanScrollTo(position: index));
 
         // The control tries again after a new measure, as TryShowRow does for a request.
         bool isBeforeThePanel = this.IsBeforeThePanel(position: index);
@@ -359,7 +361,7 @@ public class VirtualizingItemsControl : ItemsControl
         }
 
         this.positionToShow =
-            waitsForItsRow || isBeforeThePanel ? Maybe<int>.Some(value: index) : Maybe<int>.None;
+            mustWait || isBeforeThePanel ? Maybe<int>.Some(value: index) : Maybe<int>.None;
     }
 
     // The request of the view model to show a position. The control scrolls until the row of the

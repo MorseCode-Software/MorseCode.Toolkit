@@ -314,12 +314,13 @@ These rules hold for every request:
   `TotalCount` of `Rows` before the view model has cleared the request does not scroll again.
 
 Code in the view can call `ScrollIntoView(int)` of the control instead. It scrolls at once, and
-scrolls again when the row arrives, as the control does for a request. Call it on a variable of the
-type `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls
-once, and rows that are higher than their placeholders can leave the position off the screen. A call
-while a request is waiting ends the wait of the request, as a scroll by the user does: the list
-stays at the position of `ScrollIntoView` and scrolls again for its row, and the control does not
-report the request.
+scrolls again when the row arrives, as the control does for a request. If the list is hidden, or has
+not been laid out yet, the control scrolls when the list shows. Call it on a variable of the type
+`VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls once, and
+does nothing while the list can't scroll. Rows that are higher than their placeholders can then
+leave the position off the screen. A call while a request is waiting ends the wait of the request,
+as a scroll by the user does: the list stays at the position of `ScrollIntoView` and scrolls again
+for its row, and the control does not report the request.
 
 ### Scroll to a key
 

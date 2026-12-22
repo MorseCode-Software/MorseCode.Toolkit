@@ -85,8 +85,10 @@ VirtualizingRowPanel, the default panel, puts each row at the sum of the heights
 puts a row before its start.
 
 New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
-position arrives, as the control does for a request. It hides the method of ItemsControl, which is
-not virtual, so a call through a variable of the type ItemsControl still scrolls once only.
+position arrives, as the control does for a request. A call before the first layout, or while the
+list is hidden, scrolls when the list shows. It hides the method of ItemsControl, which is not
+virtual, so a call through a variable of the type ItemsControl still scrolls once only, and does
+nothing while the list cannot scroll.
 
 Fixed: a list that was scrolled to its end did not stay there when the placeholders at the end
 became rows of another height. With no PlaceholderTemplate and rows of 40, moving the thumb to the
