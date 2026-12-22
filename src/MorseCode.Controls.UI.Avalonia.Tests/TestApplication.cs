@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Themes.Fluent;
 using MorseCode.Controls.UI.Avalonia.Tests;
+using TUnit.Core;
 
 [assembly: AvaloniaTestApplication(appBuilderEntryPointType: typeof(TestApplication))]
 
@@ -49,6 +50,20 @@ internal sealed class TestApplication : Application
                     return true;
                 },
                 cancellationToken: CancellationToken.None);
+
+    /// <summary>
+    ///     Starts the headless application before the first test.
+    /// </summary>
+    /// <returns>The task of the start.</returns>
+    // The start needs a thread of the thread pool, and it holds a lock while it waits for that thread. When
+    // a test starts the application, the other tests can block each thread of the pool on that lock, and the
+    // test run then stops. TUnit also calls this method in a lock. Thus, the start is in a task of its own,
+    // and the tests wait for that task and block no thread.
+    [Before(hookType: HookType.TestSession)]
+    public static Task Start() =>
+        Task.Run(
+            action: static () =>
+                _ = HeadlessUnitTestSession.GetOrStartForAssembly(assembly: typeof(TestApplication).Assembly));
 
     /// <inheritdoc />
     public override void Initialize() => this.Styles.Add(item: new FluentTheme());
