@@ -69,7 +69,7 @@ internal sealed class RecyclingPanel : VirtualizingPanel
 
         for (int index = 0; index < count; index++)
         {
-            if (!this.containers.TryGetValue(key: index, value: out Control? container))
+            if (this.ContainerFromIndex(index: index) is not { } container)
             {
                 container = this.Realize(index: index);
             }
@@ -126,7 +126,8 @@ internal sealed class RecyclingPanel : VirtualizingPanel
     protected override Control? ScrollIntoView(int index) => this.ContainerFromIndex(index: index);
 
     /// <inheritdoc />
-    protected override Control? ContainerFromIndex(int index) => this.containers.GetValueOrDefault(key: index);
+    protected override Control? ContainerFromIndex(int index) => 
+        this.containers.TryGetValue(key: index, value: out Control? container) ? container : null;
 
     /// <inheritdoc />
     protected override int IndexFromContainer(Control container) =>
@@ -161,10 +162,12 @@ internal sealed class RecyclingPanel : VirtualizingPanel
 
     private void Recycle(int index)
     {
-        if (!this.containers.Remove(key: index, value: out Control? container))
+        if (this.ContainerFromIndex(index: index) is not { } container)
         {
             return;
         }
+
+        this.containers.Remove(key: index);
 
         this.Generator.ClearItemContainer(container: container);
         this.RemoveInternalChild(child: container);

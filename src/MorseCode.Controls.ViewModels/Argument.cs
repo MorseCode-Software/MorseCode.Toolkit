@@ -11,8 +11,8 @@ internal static class Argument
     ///     Refuses an argument that is null.
     /// </summary>
     /// <remarks>
-    ///     <c>ArgumentNullException.ThrowIfNull</c> does this on .NET 6 and later. This package also has
-    ///     the targets netstandard2.0 and net472, which do not have that method.
+    ///     <c>ArgumentNullException.ThrowIfNull</c> does this on .NET 6 and later. netstandard2.0 and
+    ///     net472 do not have that method. The projects of the controls link this file.
     /// </remarks>
     /// <param name="argument">The value of the argument.</param>
     /// <param name="paramName">The name of the parameter, for the exception.</param>

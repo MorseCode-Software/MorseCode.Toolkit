@@ -182,7 +182,7 @@ public class VirtualizingItemsControl : ItemsControl
     // The template for DisplayMemberBinding, and the binding that it shows. The template is the same object
     // until the binding changes, so that the row views that it built stay usable.
     private IRecyclingDataTemplate? displayMemberTemplate;
-#if NET9_0
+#if !NET10_0_OR_GREATER
     private IBinding? displayMemberTemplateBinding;
 #else
     private BindingBase? displayMemberTemplateBinding;
@@ -732,7 +732,7 @@ public class VirtualizingItemsControl : ItemsControl
         this.rowViews.Push(item: rowView);
     }
 
-    private Control? TakeKeptRowView() => this.rowViews.TryPop(result: out Control? rowView) ? rowView : null;
+    private Control? TakeKeptRowView() => this.rowViews.Count > 0 ? this.rowViews.Pop() : null;
 
     private void RequestScroll()
     {
@@ -742,7 +742,7 @@ public class VirtualizingItemsControl : ItemsControl
         }
 
         this.isScrollPending = true;
-#if NET9_0
+#if !NET10_0_OR_GREATER
         Dispatcher.UIThread.Post(action: this.ApplyScroll, priority: DispatcherPriority.Normal);
 #else
         this.Dispatcher.Post(action: this.ApplyScroll, priority: DispatcherPriority.Normal);
@@ -1129,7 +1129,7 @@ public class VirtualizingItemsControl : ItemsControl
         }
 
         this.isReportPending = true;
-#if NET9_0
+#if !NET10_0_OR_GREATER
         Dispatcher.UIThread.Post(action: this.Report, priority: DispatcherPriority.Normal);
 #else
         this.Dispatcher.Post(action: this.Report, priority: DispatcherPriority.Normal);
@@ -1306,7 +1306,7 @@ public class VirtualizingItemsControl : ItemsControl
 
         double shown = Math.Min(val1: start + length, val2: to) - Math.Max(val1: start, val2: from);
 
-        return Math.Clamp(value: shown / length, min: 0.0, max: 1.0);
+        return Math.Max(val1: 0.0, val2: Math.Min(val1: shown / length, val2: 1.0));
     }
 
     // The part of a visual that the visuals above it do not clip, in the coordinates of the visual. This
@@ -1400,7 +1400,7 @@ public class VirtualizingItemsControl : ItemsControl
 
             if (view is not null)
             {
-                this.builtViews.AddOrUpdate(key: view, value: view);
+                _ = this.builtViews.GetValue(key: view, createValueCallback: static built => built);
             }
 
             return view;

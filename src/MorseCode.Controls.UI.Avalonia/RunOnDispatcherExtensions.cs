@@ -1,6 +1,7 @@
 using System;
 using Avalonia.Threading;
 using JetBrains.Annotations;
+using MorseCode.Controls.ViewModels;
 using SodaFlow;
 
 namespace MorseCode.Controls.UI.Avalonia;
@@ -58,7 +59,7 @@ public static class RunOnDispatcherExtensions
         IDispatcher dispatcher,
         Action<T> handler)
     {
-        ArgumentNullException.ThrowIfNull(argument: dispatcher);
+        Argument.ThrowIfNull(argument: dispatcher, paramName: nameof(dispatcher));
 
         return stream.ListenOn(post: action => Post(dispatcher: dispatcher, action: action), handler: handler);
     }
@@ -98,7 +99,7 @@ public static class RunOnDispatcherExtensions
     /// </exception>
     public static IListener RunOnDispatcher<T>(this Cell<T> cell, IDispatcher dispatcher, Action<T> handler)
     {
-        ArgumentNullException.ThrowIfNull(argument: dispatcher);
+        Argument.ThrowIfNull(argument: dispatcher, paramName: nameof(dispatcher));
 
         return cell.ListenOn(post: action => Post(dispatcher: dispatcher, action: action), handler: handler);
     }

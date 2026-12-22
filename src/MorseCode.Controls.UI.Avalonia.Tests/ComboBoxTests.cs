@@ -7,7 +7,7 @@ using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
-#if NET9_0
+#if !NET10_0_OR_GREATER
 using ReflectionBinding = Avalonia.Data.Binding;
 #endif
 

@@ -72,13 +72,11 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # 10.0 builds everything. 6.0, 8.0, and 9.0 run the net6.0, net8.0, and net9.0 builds of the
-          # test projects, which are the one check that those builds of the libraries get. Only
-          # MorseCode.Controls.UI.Avalonia has a net9.0 build, for Avalonia 11.
+          # 10.0 builds everything. 6.0 and 8.0 run the net6.0 and net8.0 builds of the test projects,
+          # which are the one check that those builds of the libraries get.
           dotnet-version: |
             6.0.x
             8.0.x
-            9.0.x
             10.0.x
           # The NuGet packages folder holds both the local tools and every restored package, so the
           # key covers both the lock files and the tool manifest. See SodaFlow's build.yml.

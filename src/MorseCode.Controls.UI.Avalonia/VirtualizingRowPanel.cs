@@ -191,7 +191,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
-#if !NET9_0
+#if NET10_0_OR_GREATER
     // Avalonia 11 has these two members on ILogicalScrollable only.
     /// <inheritdoc />
     bool IScrollable.CanHorizontallyScroll => this.Scrollable.CanHorizontallyScroll;
@@ -621,7 +621,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
                 along = this.lengths.PositionOf(index: anchor) - top;
 
                 double inside =
-                    Math.Clamp(value: along, min: 0.0, max: Math.Max(val1: 0.0, val2: this.lengths.Total - screen));
+                    Math.Max(val1: 0.0, val2: Math.Min(val1: along, val2: this.lengths.Total - screen));
 
                 if (Math.Abs(value: inside - along) < 0.5)
                 {
@@ -654,11 +654,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         double acrossScreen = this.Across(size: availableSize);
 
         double across =
-            Math.Clamp(
-                value: this.Across(vector: this.offset),
-                min: 0.0,
-                max: Math.Max(
-                    val1: 0.0,
+            Math.Max(
+                val1: 0.0,
+                val2: Math.Min(
+                    val1: this.Across(vector: this.offset),
                     val2: this.crossLength - (double.IsInfinity(d: acrossScreen) ? this.crossLength : acrossScreen)));
 
         this.SetScroll(
@@ -771,9 +770,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             this.measuring.Remove(key: index);
         }
 
-        foreach ((int index, Control container) in this.measuring)
+        foreach (KeyValuePair<int, Control> leftover in this.measuring)
         {
-            this.Recycle(container: container, index: index);
+            this.Recycle(container: leftover.Value, index: leftover.Key);
         }
 
         this.measuring.Clear();
@@ -882,11 +881,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         Vector newOffset =
             this.Vector(
-                along: Math.Clamp(value: along, min: 0.0, max: Math.Max(val1: 0.0, val2: total - screen)),
-                across: Math.Clamp(
-                    value: across,
-                    min: 0.0,
-                    max: Math.Max(val1: 0.0, val2: this.Across(size: this.extent) - this.Across(size: this.viewport))));
+                along: Math.Max(val1: 0.0, val2: Math.Min(val1: along, val2: total - screen)),
+                across: Math.Max(
+                    val1: 0.0,
+                    val2: Math.Min(
+                        val1: across,
+                        val2: this.Across(size: this.extent) - this.Across(size: this.viewport))));
 
         if (newOffset == this.offset)
         {
@@ -987,8 +987,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         if (recycleKey is not null
             && this.recyclePool.TryGetValue(key: recycleKey, value: out Stack<Control>? pool)
-            && pool.TryPop(result: out Control? recycled))
+            && pool.Count > 0)
         {
+            Control recycled = pool.Pop();
             recycled.SetCurrentValue(property: IsVisibleProperty, value: true);
             generator.PrepareItemContainer(container: recycled, item: item, index: index);
             this.AddInternalChild(control: recycled);

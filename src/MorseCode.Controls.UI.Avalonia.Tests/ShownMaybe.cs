@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Threading;
-#if NET9_0
+#if !NET10_0_OR_GREATER
 using ReflectionBinding = Avalonia.Data.Binding;
 #endif
 

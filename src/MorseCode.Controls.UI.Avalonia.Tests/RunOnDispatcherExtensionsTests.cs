@@ -120,7 +120,7 @@ public sealed class RunOnDispatcherExtensionsTests
                 Dispatcher dispatcher = Dispatcher.UIThread;
                 List<(int Value, bool IsOnTheThread)> found = [];
                 StreamSink<int> values = Stream.CreateSink<int>();
-                TaskCompletionSource last = new();
+                TaskCompletionSource<bool> last = new();
 
                 using IListener listener = values.RunOnDispatcher(
                     dispatcher: dispatcher,
@@ -130,7 +130,7 @@ public sealed class RunOnDispatcherExtensionsTests
 
                         if (value == 100)
                         {
-                            last.SetResult();
+                            last.SetResult(result: true);
                         }
                     });
 
@@ -219,9 +219,9 @@ public sealed class RunOnDispatcherExtensionsTests
 
         public void Run()
         {
-            while (this.posts.TryDequeue(result: out Action? action))
+            while (this.posts.Count > 0)
             {
-                action();
+                this.posts.Dequeue()();
             }
         }
     }

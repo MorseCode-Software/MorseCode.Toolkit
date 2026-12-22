@@ -183,6 +183,7 @@ public sealed class RowLengthsTests
         await Assert.That(lengths.IndexAt(distance: startOfTheLast - 1)).IsEqualTo(expected: last - 1);
     }
 
+#if !NETFRAMEWORK // net472 does not have GC.GetAllocatedBytesForCurrentThread.
     // The lengths use memory for the blocks that hold a measured row, and not for the count.
     [Test]
     public async Task TheMemoryGrowsWithTheMeasuredRowsAndNotWithTheCount()
@@ -208,6 +209,7 @@ public sealed class RowLengthsTests
 
         await Assert.That(allocated).IsLessThan(maximum: mostBytes);
     }
+#endif
 
     // Measured blocks far apart, with no block between them. Each position and each distance agrees with
     // the lengths one at a time.
