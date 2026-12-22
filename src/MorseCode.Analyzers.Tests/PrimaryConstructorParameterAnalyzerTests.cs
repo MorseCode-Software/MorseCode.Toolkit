@@ -274,6 +274,35 @@ internal sealed class PrimaryConstructorParameterAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // C# takes ref on any part of a partial struct. The part with the parameters can be without it, thus the
+    // rule asks the type and not the part.
+    [Test]
+    public async Task TheReportSaysScopedInWhenADifferentPartOfTheTypeHasRef()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await Analyze(
+                    source: """
+                            using System;
+
+                            public partial struct Open(ReadOnlySpan<int> values)
+                            {
+                                public int Length { get; } = values.Length;
+                            }
+
+                            public ref partial struct Open;
+                            """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "The primary constructor parameter values of Open is not in: write scoped in, or copy the value "
+                    + "to a field"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // An editor can analyze code before it loads the references. Then the compilation has no System.Attribute,
     // and the rule reports a parameter as it does for each class that is not an attribute.
     [Test]

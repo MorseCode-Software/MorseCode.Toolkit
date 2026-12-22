@@ -44,6 +44,21 @@ internal static class SampleCSharp12
             public int Length { get; } = values.Length;
         }
 
+        /* expect: MC0003+fix */
+        internal readonly partial struct Slice(ReadOnlySpan<int> values)
+        {
+            public int Length { get; } = values.Length;
+        }
+
+        internal ref partial struct Slice
+        {
+        }
+
+        internal static class Slices
+        {
+            public static Slice Make(ReadOnlySpan<int> values) => new(values: values);
+        }
+
         internal sealed class Kept(in int level, params int[] rest)
         {
             public int Sum { get; } = level + rest.Length;
