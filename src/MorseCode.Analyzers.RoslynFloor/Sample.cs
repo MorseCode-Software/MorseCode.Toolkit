@@ -118,6 +118,10 @@ internal static class Sample
 
             public static int Optional(int a = 1, int b = 2, int c = 3) => a + b + c;
 
+            public static void Parts(out int first, out int second) => first = second = 0;
+
+            public static int Counted(int count, int value) => count + value;
+
             public static int Next() => 0;
 
             public static int When(int a, bool b) => b ? a : 0;
@@ -166,6 +170,11 @@ internal static class Sample
                     b: 2, // two
                     a: 1 // one
                 );
+                int count = 0;
+                /* expect: MC0001+fix */
+                Parts(second: out _, first: out _);
+                /* expect: MC0001+fix */
+                Counted(value: count++, count: 1);
                 int written;
                 /* expect: MC0001 */
                 Three(c: written = 5, b: 1, a: written);

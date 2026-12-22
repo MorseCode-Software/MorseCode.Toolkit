@@ -114,9 +114,11 @@ writes a variable that another names: with `count = 5`, `count += 5`, `count++`,
 `ref count`, also inside a call in the argument. A new order could read `count` before it's written,
 and that doesn't compile when `count` has no value before the call. Writing a field of a local or a
 parameter whose type is a struct, such as `point.X = 5`, counts as writing `point`, also through a
-field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't. It
-isn't offered either when a directive such as `#if` sits between the arguments, because the
-directive would end up guarding a different argument, or when the move would leave something after a
+field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't.
+Neither does a discard: `out _` isn't a variable. A parameter's name before the colon isn't a use of
+a variable with the same name, so `Skip(value: count++, count: 1)` gets the fix. The fix isn't
+offered either when a directive such as `#if` sits between the arguments, because the directive
+would end up guarding a different argument, or when the move would leave something after a
 `//` comment on the same line. That happens when the list above ends with `a: 1);`, because the
 comment of `c` would land before the parenthesis, when the comment would land before another
 argument on its line, and when it would land before a second `//` comment, after a comma that has a
