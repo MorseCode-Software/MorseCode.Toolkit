@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The targets of the package. Each test runs a true dispatcher on a thread of its own. -->
+    <PropertyGroup>
+        <TargetFrameworks>net8.0-windows;net10.0-windows</TargetFrameworks>
+        <UseWPF>true</UseWPF>
+        <OutputType>Exe</OutputType>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <!-- The usings are listed per file here, as everywhere else in this repository. -->
+        <TUnitImplicitUsings>disable</TUnitImplicitUsings>
+        <TUnitAssertionsImplicitUsings>disable</TUnitAssertionsImplicitUsings>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <AssemblyName>MorseCode.Controls.UI.Wpf.Tests</AssemblyName>
+        <RootNamespace>MorseCode.Controls.UI.Wpf.Tests</RootNamespace>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="SodaFlow" Version="6.1.0"/>
+        <PackageReference Include="TUnit" Version="1.66.27"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="DispatcherThread.cs"/>
+        <Compile Include="RunOnDispatcherExtensionsTests.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Controls.UI.Wpf\MorseCode.Controls.UI.Wpf.csproj"/>
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="TargetFramework">
+
+    <!--
+        WPF is for Windows only, thus each target has the Windows platform. EnableWindowsTargeting lets
+        docs.yml, which runs on Linux, restore this project and read its API.
+    -->
+    <PropertyGroup>
+        <TargetFrameworks>net8.0-windows;net10.0-windows</TargetFrameworks>
+        <UseWPF>true</UseWPF>
+        <EnableWindowsTargeting>true</EnableWindowsTargeting>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <!--
+        docs/docfx.json reads the API of each library in one entry, with TargetFramework=net8.0. That is
+        a global property, and a project can change one only with TreatAsLocalProperty. No other build
+        asks this project for net8.0.
+    -->
+    <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
+        <TargetFramework>net8.0-windows</TargetFramework>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <PackageId>MorseCode.Controls.UI.Wpf</PackageId>
+        <MinVerTagPrefix>morsecode-controls-ui-wpf-</MinVerTagPrefix>
+        <Product>MorseCode.Controls.UI.Wpf</Product>
+        <Title>MorseCode.Controls.UI.Wpf</Title>
+        <Description>WPF helpers for views and controls that listen to the streams and the cells of SodaFlow.</Description>
+        <PackageIcon>MorseCode.png</PackageIcon>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <AssemblyName>MorseCode.Controls.UI.Wpf</AssemblyName>
+        <RootNamespace>MorseCode.Controls.UI.Wpf</RootNamespace>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    </PropertyGroup>
+
+    <!-- RunOnDispatcher listens to the streams and the cells of SodaFlow. -->
+    <ItemGroup>
+        <PackageReference Include="SodaFlow" Version="6.1.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="RunOnDispatcherExtensions.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="..\..\logo\MorseCode.png" Pack="true" PackagePath="\">
+            <Link>MorseCode.png</Link>
+        </None>
+        <None Include="README.md" Pack="true" PackagePath="\"/>
+    </ItemGroup>
+
+</Project>

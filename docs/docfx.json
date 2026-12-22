@@ -13,7 +13,11 @@
         "MorseCode.Controls.ViewModels, which references MorseCode.Mvvm. DocFX must see the same target",
         "for a project and for the reference to it. When the Controls entry was separate and pinned to",
         "net8.0 while Mvvm had no such target, DocFX reported that it found a project reference without",
-        "a matching metadata reference."
+        "a matching metadata reference.",
+        "",
+        "MorseCode.Controls.UI.Wpf has net8.0-windows and not net8.0. Its project file changes the net8.0",
+        "of this entry to net8.0-windows. It is not in an entry of its own, because each entry writes the",
+        "toc.yml of its dest, and the second one then replaces the list of all of the other namespaces."
       ],
       "src": [
         {
@@ -22,7 +26,8 @@
             "MorseCode.StagedConstruction/MorseCode.StagedConstruction.csproj",
             "MorseCode.Mvvm/MorseCode.Mvvm.csproj",
             "MorseCode.Controls.ViewModels/MorseCode.Controls.ViewModels.csproj",
-            "MorseCode.Controls.UI.Avalonia/MorseCode.Controls.UI.Avalonia.csproj"
+            "MorseCode.Controls.UI.Avalonia/MorseCode.Controls.UI.Avalonia.csproj",
+            "MorseCode.Controls.UI.Wpf/MorseCode.Controls.UI.Wpf.csproj"
           ]
         }
       ],
