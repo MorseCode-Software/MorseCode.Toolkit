@@ -1,0 +1,371 @@
+# Contributing to MorseCode.Toolkit
+
+This file is for people who work on the toolkit itself: how to build and test it, what the published
+documentation holds, and how parts of the packages work inside. To use the toolkit, start with the
+[documentation](https://morsecode-software.github.io/MorseCode.Toolkit/) instead. To release a
+package, follow [RELEASING.md](RELEASING.md).
+
+## Building and testing
+
+```bash
+dotnet build src/MorseCode.Toolkit.slnx --configuration Release -warnaserror
+```
+
+```bash
+dotnet test --solution src/MorseCode.Toolkit.slnx
+```
+
+A test project runs its tests on each framework it targets. To run them on one, name the project and
+the framework:
+
+```bash
+dotnet test --project src/MorseCode.Mvvm.Tests/MorseCode.Mvvm.Tests.csproj -f net8.0
+```
+
+The build needs Windows, because `MorseCode.Controls.UI.Wpf` and its tests do.
+
+The full CI build is in `build.cake`: restore, build, test with coverage, pack, run the analyzers on
+the oldest Roslyn they support, and inspect. It runs locally with:
+
+```bash
+dotnet tool restore
+```
+
+```bash
+dotnet cake
+```
+
+One target runs alone with `--target`. `Inspect-Code` is the one to run before a push, because CI
+fails on a finding of any severity:
+
+```bash
+dotnet cake --target=Inspect-Code
+```
+
+The rule set is `src/MorseCode.Toolkit.sln.DotSettings`. The copy beside each sample must be
+byte-identical to it, and the build checks that. SodaFlow holds the same rules, so a change to one
+goes to the other by hand.
+
+Each project restores through a committed `packages.lock.json`. A change to a `PackageReference` is
+not done until the lock file that the restore rewrites is committed with it.
+
+The samples have solutions of their own and use the published packages. See
+[samples/README.md](samples/README.md). To build the documentation site, follow
+[docs/README.md](docs/README.md).
+
+### Test conventions
+
+- The tests of the Avalonia controls run in one headless application, `TestApplication`, which
+  starts before the first test. A test that touches a control runs through `TestApplication.Run`.
+- `MorseCode.Controls.UI.Avalonia.Tests` runs on net9.0 against Avalonia 11, and on net8.0 and
+  net10.0 against Avalonia 12.
+- Each WPF test makes a `DispatcherThread`, which runs a real dispatcher on a thread of its own.
+- The analyzer tests load a recent Roslyn. The programs `MorseCode.Analyzers.RoslynFloor` and
+  `MorseCode.Analyzers.RoslynFloor.CSharp12` run the analyzers on the oldest ones they support, and
+  are not test projects. `dotnet cake --target=Verify-Roslyn-Floor` runs both.
+
+## The bar for published documentation
+
+The published documentation is for people who use the toolkit. It is:
+
+- the pages under `docs/`, which the documentation site publishes;
+- the XMLDoc of every public member, which builds the API reference and is what IntelliSense shows;
+- the root `README.md`;
+- the README of each package, which is its page on NuGet.
+
+A user wants the public API and how to use it in practice, and trusts that the library is correct
+and optimized. Hold every change to those files, as its author and as its reviewer, to these rules:
+
+1. **The current state only.** Say what the library does now. No history ("used to", "no longer",
+   "as before"). The release notes record what changed.
+2. **No performance characteristics of any kind.** No figures (bytes, milliseconds, percentages,
+   tables), and no qualitative claims either: "cheap", "free", "without a copy", "the most expensive
+   part". They describe an implementation that can change.
+3. **Advice that cost motivates stays, briefly.** Give the advice and a short mention that it is for
+   performance, with no figure and no mechanism: "For performance, keep the row view small."
+4. **No design decisions.** No reason a design was chosen, no alternative that was considered or
+   left out, and no comparison with another idiom that exists to justify the design. To say that
+   something does not exist is fine where a user would look for it ("There is no setting for it."),
+   without the reason.
+5. **At most one sentence of reason**, and only where it matters to the user: a rule that would
+   otherwise look arbitrary.
+6. **No internals that a user cannot act on**: internal types and members, how a type is built
+   inside, internal limits, and repository, test, CI, and build details. Behavior that a user
+   observes stays.
+
+Keep everything a user acts on: what a call does and guarantees, the threading rules for their own
+code, what can go wrong and what to do about it, and examples.
+
+The page of an analyzer rule keeps the one reason for the rule, because a user decides by it whether
+to turn the rule on.
+
+A page can describe a version before nuget.org lists it. Such a page says so in a note under its
+title, or marks the behavior with "From version 0.1.3". That is not history: it tells a user what
+the version they can install does. [RELEASING.md](RELEASING.md#after-a-release) says when each mark
+comes out.
+
+What comes out of a published page goes to a file that is not published:
+
+- A design reason, an internal mechanism, a cost, or a measured figure goes to this file, in the
+  section on that part of the toolkit, or to the README beside something that is not a package, such
+  as the docs site or the samples.
+- A reason in the XMLDoc of a member becomes an ordinary `//` comment beside the code it explains.
+
+SodaFlow holds its documentation to the same rules, in its own `CONTRIBUTING.md`.
+
+## View models inside the library
+
+The [View models](docs/docs/view-models.md) and [Disposal](docs/docs/disposal.md) pages give what a
+user relies on.
+
+### INotifyPropertyChanged
+
+`IViewModel` includes `INotifyPropertyChanged`, and the `PropertyChanged` of `ViewModelBase` never
+occurs and keeps no handler. The interface is there only because of WPF. For a binding source that
+does not implement it, WPF watches the source through a `PropertyDescriptor`, and that watcher keeps
+the source alive after the view closes. Implementing the interface prevents the leak. **Do not
+remove the interface or the event.**
+
+### Registrations
+
+- `Dispose` releases the last registration first. A registration can only use something that already
+  exists, so what it uses was normally registered before it, and stops after it. A loop is the
+  exception, and no fixed order suits every loop.
+- A null registration is refused at the call to `AddListener` or `AddDisposable`. One that reached
+  `Dispose` would stop the disposal of every entry after it, far from the mistake.
+- The methods of `BindableFactory` check that the registrations are open before they make the
+  object, so a refused call attaches nothing to the graph.
+- `CreateBase` compares the value it returns with the value the constructor returned, because the
+  compiler checks only the type. The analyzer reports the usual mistakes in the build, and this
+  check finds the rest at run time.
+
+### The Disposable helpers
+
+`ViewModelBase` uses the helpers. They are public because other code needs the same behavior.
+
+`Disposable.Composite` has an overload with a `params` array as well as one that takes an
+`IEnumerable<IDisposable>`. A compiler before C# 13, and F#, accept separate arguments only for an
+array.
+
+## Staged construction inside the library
+
+The [Staged construction](docs/docs/staged-construction.md) page gives the pattern and its
+guarantees.
+
+`Constructor<T>` and `Stage<,,>` are abstract classes, and there is no interface to implement
+instead, because an interface can't force an implementer to check for a second use. `Select` also
+needs a default, and .NET Framework and .NET Standard 2.0 have no default interface members.
+`Construct`, `Select`, and `Advance` claim the handle first, and then call `ConstructCore`,
+`SelectCore`, or `AdvanceCore`. The claim comes first so that a call that fails also uses the
+handle, and a failed construction can't be run a second time. A null argument fails before the
+claim. The handles of `Constructor.From`, `Select`, and `Stage.From` get the check in the same way.
+
+Only `Construct` makes a `Constructed<TResult>`, so a continuation that forgets the call does not
+compile. The compiler still accepts `null!`, the result of another handle, and a continuation that
+throws. The analyzer reports the first two, and `ViewModelBase.CreateBase` checks the value at run
+time.
+
+## VirtualizingItemsControl inside the library
+
+The [VirtualizingItemsControl](docs/docs/virtualizing-items-control.md) page is for a view model and
+a view. [Write a control for the source](docs/docs/write-a-control.md) is the contract that the
+control and every other control of a source keeps.
+
+### The source
+
+- **The control reports through actions, and writes no value.** An action does nothing once its view
+  model is disposed, so a view that outlives its view model can go on reporting. A write to a
+  two-way value would throw then.
+- **The count is inside `Rows`.** A change of the count and of the rows reaches the control as one
+  value, so the control can't show a count with the rows of a different instant. The count, the
+  offset, and the rows come from one cell for the same reason.
+- **The row type is a class** so that the list of rows is also an `IReadOnlyList<object?>`, and goes
+  to the control without a copy.
+- **The sink for the reports is required on the overload that takes the rows cell.** A report that
+  goes nowhere is a list whose rows never load. The overload for a list that has every row makes the
+  sink itself, which is why it is an overload of its own.
+- `Map` keeps the row of a key that left the slice, so scrolling back over rows that were just on
+  screen builds nothing.
+- A report that leaves `Constructed` as it was sends no rows, because the source of a collection
+  calms that range. The visibility amounts change with every pixel, so many reports change nothing
+  else.
+
+### Scroll requests
+
+- **A request is a value and not an event**, so one that the view model makes before the view is
+  bound or laid out is not lost.
+- **A request is a position and not an item**, because the control has a row only for the positions
+  on screen.
+- **A request has a number.** With the position alone, a second request for one position would equal
+  the first, and the control would scroll for it only if it saw the request go to `None` in between.
+  It does not see that when the second request arrives before the binding thread delivered the clear
+  of the first. The number also keeps a report that is on its way from clearing a newer request for
+  the same position.
+- The state of a request is an `Accum` over the positions, the clears, and the reports. The view
+  model doesn't supply the sink for the reports, because it is always the same.
+- **A request by key keeps the key.** Its position follows the key, and its number stays while the
+  position changes. A report that names a position the key has left means that the control scrolled
+  to where the item was, so the source keeps the request and gives it the next number.
+- **`CreateVirtualItemsSourceByKey` has its own name.** With a collection keyed by `int`, an
+  overload by key and an overload by position would be the same method.
+- `ScrollIntoView(int)` hides the method of `ItemsControl`, because Avalonia does not make that one
+  virtual.
+
+### Containers and row views
+
+When the rows change, the control keeps the container at each position and hands it the new row, so
+the panel keeps every container where it is. Avalonia's `VirtualizingStackPanel` estimates its
+position from an average row height when it loses every container on screen, and after a jump that
+estimate can be a different part of the list.
+
+Avalonia reuses the container of a row that scrolls out, but it takes the view out of that
+container. Left to itself, every row that scrolls in would get a new view from the row template, and
+the view that scrolled out would be garbage. The control keeps that view and hands it to the next
+row, so a scroll builds no views. It keeps a view only for a container that is a `ContentPresenter`,
+which is the container it makes, and only a view that the row template built. When the control
+returns to a visual tree, each row on screen still has its view, so the return builds none either.
+
+The view that is handed over still has to be attached, styled, and measured before the frame can
+draw, so the cost grows with what is in a row, and with how many rows arrive in a frame. A row that
+changes while it stays on screen costs less than one that scrolls in, because its view never leaves
+the tree.
+
+`VirtualItemList` raises one reset, and not one event for every position, when the count changes by
+more than 512 positions. Avalonia then clears its containers and makes them again.
+
+### What a scroll costs
+
+These figures come from probes that were not committed, so no benchmark in this repository takes
+them, and they are for one machine at the time of 0.3.0. They are the work before a frame is drawn,
+and leave out the drawing. The times vary from run to run, and the allocations do not.
+
+The probe ran with no screen on .NET 10. The list shows 20 rows of 40 px, and each case scrolls 600
+frames down and 600 back. A frame is late when its work on the UI thread took more than 8.3 ms,
+which is the time of a frame at 120 Hz. The speeds assume 120 frames each second.
+
+| Row view | Allocated for each row that scrolls in | Late frames of 600 at 3,000 px/s | Late frames of 600 at 12,000 px/s |
+| --- | --- | --- | --- |
+| One `TextBlock`, built in code | about 30 KB | 0 to 2 | 0 to 3 |
+| A picture, two lines of text, a value, and a button, in XAML (12 visuals) | about 125 KB | 0 to 4 | 8 to 31 |
+| The same with four more columns of text, a check box, a progress bar, and two more buttons (43 visuals) | about 310 KB | 25 to 56 | 96 to 206 |
+
+- With a row view that is a single `TextBlock`, one step of a scroll takes a millisecond or less on
+  the UI thread. So what a scroll costs is the row view, and not the control.
+- For the middle row, the typical frame takes under 2 ms, even at 12,000 px/s. Most of its late
+  frames are garbage collections.
+- With `RecyclesRowViews` set to `False`, the same runs allocated about 40 KB, 200 KB, and 650 KB
+  for each row. The middle row had 12 to 33 late frames at 3,000 px/s and 53 to 107 at 12,000 px/s.
+- A middle row that changes while it stays on screen allocates about 50 KB, against 125 KB for one
+  that scrolls in.
+
+### The panel and the placeholders
+
+`VirtualizingRowPanel` keeps the measured height of every row that showed, and puts each row at the
+sum of the heights of the rows before it. A row that did not show counts at the average of the
+measured rows. So does a placeholder, because it is not the row, and the screen then holds as many
+positions as it would hold rows. Until the first row arrives, the panel has only the placeholders to
+go by. When a row above the screen changes its height, the panel moves the offset by the same
+distance.
+
+Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
+estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes
+by the height of the placeholders themselves. A placeholder with no height looks like many short
+rows, so Avalonia asks for far more positions than fit on the screen. That panel can also move the
+offset to the end while it lays out placeholders that are lower than the rows, and the control keeps
+the list where a user stopped short of the end.
+
+The snap points come from the same sums as the rows, so the point of a row after one that did not
+show includes the estimate, and it moves when that row shows. The panel does not snap a second time.
+
+### How far ahead the control asks
+
+The control asks for one screen of positions on each side, and never fewer than 10, so that a step
+of one screen shows no placeholder. The slice of a source made from a collection reaches past the
+end of the list by `Ahead` positions, so a row added at the end arrives together with the new count.
+
+A view model that builds rows only for `Constructed` gets there in two steps: the control reports
+again as soon as it sees the new count, and the view model answers with the row. With
+`VirtualizingRowPanel` or `VirtualizingStackPanel` that happens before the next layout. With another
+panel the second report can wait for a layout, and that layout shows a placeholder.
+
+### The style
+
+The control takes the style key of `ListBox`, which gives it a template with a scroll viewer. That
+template passes the type of the snap points to the scroll viewer, and not the alignment.
+
+## The other view helpers inside the library
+
+### ComboBox
+
+Avalonia's `ComboBox` applies each property as it arrives:
+
+- When the list arrives first, it clears its selection, because the old selected item belongs to the
+  old list. Then it selects the item it showed before, if the new list has it. A two-way binding
+  writes both values back: first `null`, then the old item.
+- When the selection arrives first, it looks for the item in the old list, doesn't find it, and
+  writes `null` back.
+
+Avalonia's selecting controls can hold a new list and a new selection and apply them as a pair: that
+is what happens between `BeginInit()` and `EndInit()`, and it writes nothing back through the
+bindings. The `ComboBox` here calls `BeginInit()` at the first change of `ItemsSource` or
+`SelectedItem`, and posts `EndInit()` to the dispatcher at normal priority. That call runs after the
+work the dispatcher is already doing, so any other change in the same piece of work joins the batch.
+Normal priority comes before rendering, so no frame shows half a batch.
+
+The control declares its own `SelectedItem`, so that the batch starts before the value reaches the
+base. Avalonia treats it as the same property as the base's for styles and notifications, but a
+binding sets the value through whichever of the two it was created with. The property hides the
+base's rather than overriding it, so a variable of the base type skips the batch too.
+
+### MaybeConverter
+
+`MaybeConverter<T, TSelf>` knows `T` when it is compiled, so it uses no reflection, and trimming and
+ahead-of-time compilation keep everything it needs. Avalonia does not call a converter while the
+`DataContext` is null or the binding path does not resolve. So a null that reaches a converter comes
+from a property that is not a `Maybe<T>`, and the converter returns an error.
+
+### RunOnDispatcher
+
+Each `RunOnDispatcher` is one call of SodaFlow's `ListenOn`, with a post to the dispatcher. The
+dispatcher is a type of its UI framework, so each framework has its own method in its own package,
+and there is no package for common code. The WPF one posts with `BeginInvoke`, because `InvokeAsync`
+keeps an exception of the handler in a task that no code reads.
+
+## The analyzers inside the packages
+
+The analyzers compile against Roslyn 4.4.0, the oldest version that loads them.
+
+- **MC0001** reads the argument list as the source has it, and asks the compiler which parameter
+  each argument goes to. Its fix counts a write to a field of a struct as a write to the variable,
+  because C# tracks each field of a struct variable that has no value yet.
+- **MC0003** asks for `in` for immutability, and not for performance. Its fix compiles each part of
+  the type with the change, including a part in another file, and is not offered when that adds an
+  error. It does not look at the callers, which are often in another type or project. That is why a
+  parameter of a ref struct gets `scoped in`.
+- **MC1007** knows by name the SodaFlow members that run their function before they return. The
+  other way to know is `[InstantHandle]`, and that attribute is conditional: a library that does not
+  define `JETBRAINS_ANNOTATIONS` does not carry it in its assembly.
+
+`MorseCode.StagedConstruction.Analyzers.Benchmarks` times the continuation analyzer.
+
+## Packages
+
+The [Which package do I install?](docs/docs/packages.md) page tells a user which packages to take.
+This is how the repository produces them.
+
+- **Versions.** Each package takes its version from its own git tags, through MinVer.
+  [RELEASING.md](RELEASING.md) has the tags, the order, and the checks.
+- **Ranges.** A dependency on a package of this repository, or on a SodaFlow package, ends before
+  the next breaking version, so that NuGet warns about a pairing that could fail at run time. The
+  bound ends in `-0.0`, because NuGet sorts 0.4.0-rc.1 before 0.4.0, and a range that ends at 0.4.0
+  would take that prerelease with no warning. `src/Directory.Build.props` writes the ranges and
+  gives the rest of the reasoning. A SodaFlow major therefore needs a release of each package here
+  that depends on it, even when nothing here changes.
+- **The packages before 0.3.0** end their ranges at the next breaking version itself, so they do
+  take one of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
+  `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The one exception is `MorseCode.Mvvm` 0.1.0,
+  which depends on `MorseCode.StagedConstruction` `[0.1.0, 1.0.0)`.
+- **Trimming and native AOT.** The .NET 8 build of each library, and every build of the Avalonia
+  package, runs the .NET trim, AOT, and single-file analyzers and fails on any warning, so code that
+  needs reflection can't reach a release unnoticed. The older targets have no such analyzers, and
+  WPF doesn't support trimming.

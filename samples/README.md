@@ -28,3 +28,18 @@ The [sample application page](../docs/docs/sample-app.md) explains what to read 
 - The [samples workflow](../.github/workflows/samples.yml) builds, tests, and inspects a sample on every
   pull request and every push to `main`. It has no path filter, so a check of it can be required.
   Run the inspection yourself with `dotnet cake --target=Inspect-Sample --sample=Workbench`.
+
+## The tests of Workbench
+
+`samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Tests` checks the behavior, not the layout:
+
+- With no UI, a range builds exactly the rows in it, starting at the offset.
+- A row that leaves the range is disposed only after more rows than the bound have left.
+- Disposing the view model disposes every row. The tests do not start the application, so they do
+  not check that `App` calls `Dispose` when it exits.
+- The `Jump` action sets the request, and the write of `None` clears it.
+- With the real window and a headless Avalonia, the window builds a handful of rows. A click on the
+  button, with the pointer events of Avalonia, scrolls the list hundreds of thousands of positions
+  and builds only the rows it lands on.
+
+A change under `src/` does not affect a sample until someone changes the version that it pins.
