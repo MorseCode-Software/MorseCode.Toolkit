@@ -132,12 +132,15 @@ produce, and `??=` adds its value to the ones the variable already has. The hand
 so a `??` whose left side is the handle produces only that side, as in
 `next = construct ?? Constructor.From(...)`. The left side can also be a conditional, a `??`, or a
 switch expression, as long as every value it can produce is the handle. A `??=` on a variable that
-holds only the handle adds nothing. A branch or an arm that throws produces no value, and neither
-does one the compiler knows can't run, such as a branch behind a constant condition. A chain of
-variables is followed to its end. Where the analyzer can't know the value, it reports nothing: after
-an `out` or `ref` argument, or for a variable that a lambda or a `finally` block assigns, or that a
-`ref` local refers to. A lambda can run at any time, so when a lambda reads a variable of the
-continuation, the rule follows that variable only if it is assigned once.
+holds only the handle adds nothing. The exception is a right side that is a local variable, as in
+`next = construct ?? fallback` or `next ??= fallback`: the analyzer still counts the values of
+`fallback`, so MC1004 and MC1007 can report such code when it is correct. A branch or an arm that
+throws produces no value, and neither does one the compiler knows can't run, such as a branch behind
+a constant condition. A chain of variables is followed to its end. Where the analyzer can't know the
+value, it reports nothing: after an `out` or `ref` argument, or for a variable that a lambda or a
+`finally` block assigns, or that a `ref` local refers to. A lambda can run at any time, so when a
+lambda reads a variable of the continuation, the rule follows that variable only if it is assigned
+once.
 
 MC1003 and MC1004 read the values that the continuation can return. A call that returns the value of
 a lambda it gets, such as `Transaction.Run(() => ...)`, makes that lambda's returns part of the
