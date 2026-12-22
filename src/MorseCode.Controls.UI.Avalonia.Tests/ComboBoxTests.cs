@@ -2,10 +2,14 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using Avalonia.Threading;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
+#if NET9_0
+using ReflectionBinding = Avalonia.Data.Binding;
+#endif
 
 namespace MorseCode.Controls.UI.Avalonia.Tests;
 
@@ -24,7 +28,7 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InCode(model: model);
 
                 model.Post(Change.Items("None", "A", "B"), Change.Selected(value: "B"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
@@ -40,7 +44,7 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InCode(model: model);
 
                 model.Post(Change.Selected(value: "B"), Change.Items("None", "A", "B"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
@@ -60,7 +64,7 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InCodeThroughTheBase(model: model);
 
                 model.Post(Change.Selected(value: "B"), Change.Items("None", "A", "B"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes)
                     .IsEquivalentTo(expected: ["null"], ordering: CollectionOrdering.Matching);
@@ -77,7 +81,7 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InXaml(model: model);
 
                 model.Post(Change.Selected(value: "B"), Change.Items("None", "A", "B"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
@@ -92,7 +96,7 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InCode(model: model);
 
                 model.Post(Change.Items("None", "B", "A"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
@@ -107,9 +111,9 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InCode(model: model);
 
                 model.Post(Change.Items("None", "A", "B"));
-                shown.Settle();
+                Shown.Settle();
                 model.Post(Change.Selected(value: "B"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes).IsEmpty();
                 await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
@@ -125,7 +129,7 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InCode(model: model);
 
                 model.Post(Change.Selected(value: "Z"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes)
                     .IsEquivalentTo(expected: ["null"], ordering: CollectionOrdering.Matching);
@@ -143,9 +147,9 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.InCode(model: model);
 
                 shown.Box.SelectedIndex = 1;
-                shown.Settle();
+                Shown.Settle();
                 shown.Box.SelectedIndex = 0;
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes)
                     .IsEquivalentTo(expected: ["A", "None"], ordering: CollectionOrdering.Matching);
@@ -175,7 +179,7 @@ public sealed class ComboBoxTests
                 using Shown shown = Shown.Usual(model: model);
 
                 model.Post(Change.Selected(value: "B"), Change.Items("None", "A", "B"));
-                shown.Settle();
+                Shown.Settle();
 
                 await Assert.That(model.Writes)
                     .IsEquivalentTo(expected: ["null"], ordering: CollectionOrdering.Matching);
@@ -193,7 +197,7 @@ public sealed class ComboBoxTests
             this.Box = box;
             this.window = new Window { Content = content ?? box, Width = 300, Height = 200 };
             this.window.Show();
-            this.Settle();
+            Settle();
             model.Writes.Clear();
         }
 
@@ -243,7 +247,7 @@ public sealed class ComboBoxTests
         }
 
         // Runs the work of the dispatcher, which includes the posted changes and the end of a batch.
-        public void Settle() => this.window.Dispatcher.RunJobs();
+        public static void Settle() => Dispatcher.UIThread.RunJobs();
 
         public void Dispose() => this.window.Close();
     }

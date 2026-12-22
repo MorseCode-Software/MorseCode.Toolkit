@@ -242,13 +242,21 @@ asks for a SodaFlow major past the ceiling now gets NuGet warning NU1608 at rest
 it got nothing and could fail at run time. A SodaFlow major therefore needs a release of this
 package, even when nothing here changes.
 
+New: the package has a net9.0 build, for Avalonia 11. A project that targets net9.0 takes that build
+and Avalonia 11.3.24 or later, and each other target takes Avalonia 12 as before. It is for an iOS
+app that an older Xcode has to build: Avalonia 12 supports iOS only on net10.0-ios26.0, thus an app
+on net9.0-ios has only Avalonia 11. The controls and the converters are the same in each build. A
+net9.0 project cannot use this package with Avalonia 12: the restore gives NU1608, and the controls
+throw MissingMethodException. Such a project worked with 0.2.1, which gave it the net8.0 build. It
+can target net10.0 instead.
+
 Changed: the range of each dependency, apart from Avalonia, ends before the prereleases of the next
 breaking version, as in MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0). NuGet sorts a prerelease
 such as 0.4.0-rc.1 before 0.4.0, so a range that ends at 0.4.0 lets a restore take that prerelease
 with no warning. Such a restore gives NU1608, as a restore of 0.4.0 itself does. The bound is a
 SemVer 2.0.0 version, thus the package needs NuGet 4.3.0 or later.
 
-New: the net8.0 and net10.0 builds are marked as compatible with trimming and native AOT. The build
+New: each build is marked as compatible with trimming and native AOT. The build
 of the package runs the trim, AOT, and single-file analyzers on them and fails on a report, so code
 that needs reflection cannot be released by mistake. The assembly carries the metadata IsTrimmable
 and IsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now
@@ -405,7 +413,7 @@ a functional reactive style on SodaFlow. It is part of the MorseCode toolkit,
 which holds the conventions that MorseCode Software builds its own applications
 with.
 
-Targets net8.0 and net10.0, as Avalonia 12 does. Depends on Avalonia,
+Targets net8.0 and net10.0 for Avalonia 12, and net9.0 for Avalonia 11. Depends on Avalonia,
 MorseCode.Controls.ViewModels, SodaFlow.Bindable.ObjectModel, and SodaFlow.Functional.
 
 Source: https://github.com/MorseCode-Software/MorseCode.Toolkit

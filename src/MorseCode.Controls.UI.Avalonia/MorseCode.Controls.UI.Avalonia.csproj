@@ -3,9 +3,14 @@
     <!--
         Avalonia 12 ships for net8.0 and net10.0 only, so this package cannot take the net472,
         net6.0, and netstandard2.0 targets of the other packages here. It follows Avalonia instead.
+
+        The net9.0 build is for Avalonia 11. Avalonia.iOS 12 needs net10.0-ios26.0, thus an
+        application on net9.0-ios, which Xcode 16 can build, has only Avalonia 11. The assemblies of
+        the two versions are not interchangeable: with Avalonia 12, the net9.0 build stops with a
+        MissingMethodException on ItemsControl.DisplayMemberBinding.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+        <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
         <LangVersion>14</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>
@@ -32,8 +37,16 @@
         deferral of BeginInit and EndInit in SelectingItemsControl, and what Avalonia's ComboBox writes back
         when its list changes.
     -->
-    <ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' != 'net9.0'">
         <PackageReference Include="Avalonia" Version="12.1.3"/>
+    </ItemGroup>
+
+    <!--
+        The range ends before Avalonia 12, so that a net9.0 project that asks for Avalonia 12 gets
+        NU1608 from the restore, and not only the exception at run time.
+    -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+        <PackageReference Include="Avalonia" Version="[11.3.24, 12.0.0-0.0)"/>
     </ItemGroup>
 
     <!--

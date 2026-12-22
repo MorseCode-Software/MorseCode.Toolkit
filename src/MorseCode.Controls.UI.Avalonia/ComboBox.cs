@@ -128,7 +128,11 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
 
         this.isBatching = true;
         this.BeginInit();
+#if NET9_0
+        Dispatcher.UIThread.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);
+#else
         this.Dispatcher.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);
+#endif
     }
 
     private void EndBatch()
