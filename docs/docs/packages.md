@@ -14,7 +14,8 @@ The packages version independently, and all of them are pre-1.0.
 | `MorseCode.Mvvm` | You write view models on SodaFlow. | `SodaFlow.Bindable.ObjectModel`, `MorseCode.StagedConstruction` |
 | `MorseCode.StagedConstruction` | You want to build immutable objects in ordered stages. | Nothing |
 | `MorseCode.Controls.ViewModels` | Your view models give their data to a control of this toolkit. | `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Collections`, `SodaFlow.Functional`, `MorseCode.Mvvm` |
-| `MorseCode.Controls.UI.Avalonia` | Your views are Avalonia, and bind to view models on SodaFlow. | `Avalonia`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Functional`, `MorseCode.Controls.ViewModels` |
+| `MorseCode.Controls.UI.Avalonia` | Your views are Avalonia, and bind to view models on SodaFlow. | `Avalonia`, `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Functional`, `MorseCode.Controls.ViewModels` |
+| `MorseCode.Controls.UI.Wpf` | Your WPF views or controls listen to SodaFlow streams and cells. | `SodaFlow` |
 | `MorseCode.Analyzers` | You want the build to report code that breaks the conventions MorseCode writes C# with. | Nothing |
 
 ## MorseCode.Mvvm
@@ -87,6 +88,8 @@ namespace `MorseCode.Avalonia.Controls`. It holds:
   builds the heavy view model of a row only when the row is on screen. The view model builds what
   the control binds to with `MorseCode.Controls.ViewModels`. See
   [VirtualizingItemsControl](virtualizing-items-control.md).
+- `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
+  thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
 It targets `net8.0` and `net10.0`, as Avalonia 12 does, rather than the older targets of the other
 packages. From 0.3.0, it also has a `net9.0` build, for Avalonia 11.
@@ -106,6 +109,18 @@ Avalonia on each. The controls and converters are the same in both builds.
 
 A `net9.0` project can't use this package with Avalonia 12. The restore warns with NU1608, and the
 controls throw a `MissingMethodException` at run time. Target `net10.0` or `net8.0` instead.
+
+## MorseCode.Controls.UI.Wpf
+
+```bash
+dotnet add package MorseCode.Controls.UI.Wpf
+```
+
+Helpers for WPF views and controls on SodaFlow. Reference it from the project that holds your views.
+It holds `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
+thread. See [RunOnDispatcher](run-on-dispatcher.md).
+
+It targets `net8.0-windows` and `net10.0-windows`.
 
 ## MorseCode.Analyzers
 
@@ -137,7 +152,8 @@ From 0.3.0, the .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm
 compatible with trimming and native AOT. The build of each package runs the .NET trim, AOT, and
 single-file analyzers and fails on any warning, so code that needs reflection can't reach a release
 unnoticed. The .NET Framework, .NET 6, and .NET Standard builds aren't marked, because those
-analyzers don't exist for them.
+analyzers don't exist for them. `MorseCode.Controls.UI.Wpf` isn't marked either, because WPF doesn't
+support trimming or native AOT.
 
 The mark covers the code of these packages. `SodaFlow.Core` 6, which they depend on, carries the
 same mark on its .NET 8 build.

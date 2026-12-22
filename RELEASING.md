@@ -183,7 +183,10 @@ the version of the package that the page needs:
 - `MorseCode.Controls.UI.Avalonia` 0.3.0: `docs/docs/packages.md`,
   `docs/docs/virtualizing-items-control.md`, `docs/docs/combo-box.md`, and
   `docs/docs/maybe-converter.md`. This package depends on the other libraries at 0.3.0, so they are
-  listed by then, and `packages.md` describes all of them.
+  listed by then. `packages.md` describes all of them, and `MorseCode.Controls.UI.Wpf` too, so wait
+  for that package as well before you remove its note.
+- `MorseCode.Controls.UI.Wpf` 0.3.0: `docs/docs/run-on-dispatcher.md`, once
+  `MorseCode.Controls.UI.Avalonia` 0.3.0 is listed too.
 
 The pages of the analyzers do this another way. They install `MorseCode.Analyzers` 0.1.2, the
 newest version on nuget.org, and mark each behavior that only 0.1.3 has with "From version 0.1.3".

@@ -28,6 +28,11 @@
     - name: VirtualizingItemsControl
       href: virtualizing-items-control.md
 
+- name: Avalonia and WPF
+  items:
+    - name: RunOnDispatcher
+      href: run-on-dispatcher.md
+
 - name: Sample application
   items:
     - name: Sample application

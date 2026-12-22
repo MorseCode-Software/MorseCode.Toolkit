@@ -53,9 +53,15 @@ The documentation site is at <https://morsecode-software.github.io/MorseCode.Too
   chose. `MaybeConverter` and `MaybeConverter<T, TSelf>` bind a control to a view model's
   `Maybe<T>`, one-way and two-way, turning the control's `null` into `None` and back.
   `VirtualizingItemsControl` shows a long list and builds the view model of a row only when the row
-  is on screen.<br>
+  is on screen. `RunOnDispatcher` listens to a SodaFlow stream or cell and runs the handler on the UI
+  thread.<br>
   [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Controls.UI.Avalonia.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Avalonia/)
   [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Controls.UI.Avalonia.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Avalonia/)
+
+- **MorseCode.Controls.UI.Wpf**: WPF helpers for views and controls on SodaFlow. `RunOnDispatcher`
+  listens to a SodaFlow stream or cell and runs the handler on the UI thread.<br>
+  [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Controls.UI.Wpf.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Wpf/)
+  [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Controls.UI.Wpf.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Wpf/)
 
 - **MorseCode.Analyzers**: Roslyn analyzers for the conventions MorseCode Software writes C# with.
   They run in the compiler, so the build reports what they find. MC0001 reports a call whose
