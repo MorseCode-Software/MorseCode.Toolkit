@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Threading;
@@ -695,6 +696,102 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.ContainersWithNoPosition()).IsEmpty();
             });
 
+    // The list goes to its end or to its middle, thus the rows above the screen did not show. The wheel then moves up,
+    // and rows with other lengths than the estimate come above the screen. Each step moves the rows on the screen by the
+    // 50 of the wheel.
+    [Test]
+    [Arguments(Orientation.Vertical, 40, 80, 1.0)]
+    [Arguments(Orientation.Vertical, 20, 300, 0.5)]
+    [Arguments(Orientation.Vertical, 5, 40, 0.5)]
+    [Arguments(Orientation.Horizontal, 20, 300, 1.0)]
+    public Task AStepOfTheWheelUpMovesTheRowsOnTheScreenByTheStepWhenRowsComeThatDidNotShow(
+        Orientation orientation,
+        int least,
+        int most,
+        double from) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                double[] lengths = MixedRows(count: 1000, least: least, most: most);
+
+                using ShownPanel shown = new(lengths: lengths, orientation: orientation);
+                shown.ScrollTo(offset: Math.Floor(d: shown.Extent * from));
+                shown.ScrollTo(offset: shown.Offset);
+
+                for (int step = 0; step < 40; step++)
+                {
+                    Dictionary<int, double> before =
+                        shown.Realized()
+                            .ToDictionary(keySelector: static index => index, elementSelector: shown.StartOf);
+
+                    shown.Wheel(steps: 1);
+
+                    int[] stayed = [.. shown.Realized().Where(predicate: before.ContainsKey)];
+
+                    await Assert.That(stayed).IsNotEmpty();
+
+                    foreach (int index in stayed)
+                    {
+                        await Assert.That(shown.StartOf(index: index))
+                            .IsEqualTo(expected: before[key: index] + 50)
+                            .Within(tolerance: 1);
+                    }
+                }
+            });
+
+    // The row nearest to the top of the screen leaves the screen at its bottom. The row above it was in part above the
+    // screen, and it now starts on the screen. A row that did not show comes above that row.
+    [Test]
+    public Task AScrollUpKeepsTheOnlyRowThatStaysOnTheScreenInItsPlace() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 100).Select(selector: static i => i % 2 == 0 ? 150.0 : 250.0)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+                shown.Items.ScrollIntoView(index: 50);
+                shown.ScrollTo(offset: shown.Offset + shown.StartOf(index: 50) + 90);
+
+                // Row 50 ends at 60, and row 51 starts there.
+                await Assert.That(shown.StartOf(index: 50)).IsEqualTo(expected: -90);
+                await Assert.That(shown.StartOf(index: 51)).IsEqualTo(expected: 60);
+
+                shown.ScrollTo(offset: shown.Offset - 145);
+
+                await Assert.That(shown.StartOf(index: 50)).IsEqualTo(expected: 55);
+            });
+
+    // A scroll to the start shows the first row at the top of the screen, also when the rows that come are longer than
+    // the estimate.
+    [Test]
+    public Task AScrollToTheStartPutsTheFirstRowAtTheTopOfTheScreen() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 100).Select(selector: static i => i < 3 ? 60.0 : 20.0)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+                shown.ScrollTo(offset: 1500);
+                shown.ScrollTo(offset: 100);
+                shown.ScrollTo(offset: 0);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 0)).IsEqualTo(expected: 0);
+            });
+
+    // Rows of each length from the least to the most, in an order that mixes them.
+    private static double[] MixedRows(int count, int least, int most) =>
+    [
+        .. Enumerable.Range(start: 0, count: count)
+            .Select(selector: i => least + i * 7919.0 % (most - least + 1))
+    ];
+
     private static double[] Rows(int count) => [.. Enumerable.Repeat(element: RowLength, count: count)];
 
     // An items control that gives no recycle key, so each row gets a new container.
@@ -826,6 +923,16 @@ public sealed class VirtualizingRowPanelTests
         public void SetHeight(double height)
         {
             this.window.Height = height;
+            this.Settle();
+        }
+
+        // Turns the mouse wheel over the list. A positive number of steps goes to the start of the list.
+        public void Wheel(int steps)
+        {
+            this.window.MouseWheel(
+                point: new Point(x: 50, y: 50),
+                delta: this.orientation == Orientation.Vertical ? new Vector(x: 0, y: steps) : new Vector(x: steps, y: 0));
+
             this.Settle();
         }
 

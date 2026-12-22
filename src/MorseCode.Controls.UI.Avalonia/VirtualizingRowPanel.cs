@@ -5,6 +5,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Generators;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -610,7 +611,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
                 this.IsAtTheEnd()
                     ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
                     : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
-                        ? this.AnchorAt(distance: this.Along(vector: this.offset))
+                        ? this.AnchorAfterScroll(screen: screen)
                         : (this.anchorIndex, this.anchorTop);
 
             for (int layout = 0; layout < MostLayouts; layout++)
@@ -883,6 +884,51 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         return (index, this.lengths.PositionOf(index: index) - distance);
     }
+
+    // The anchor after a change of the offset that the panel did not make. A row that stays on the screen is the
+    // anchor. Thus, the rows on the screen move by the distance of the scroll, also when a row comes above them with a
+    // length that is different from the estimate. The row nearest to the top can leave the screen while the first
+    // realized row, whose top was above the screen, stays.
+    private (int Index, double Top) AnchorAfterScroll(double screen)
+    {
+        double distance = this.Along(vector: this.offset);
+
+        // At the start of the list, the first row is at the top. A snap to the start of a row puts that row at the
+        // top.
+        if (distance <= 0.0 || this.SnapsToTheStartOfARow())
+        {
+            return this.AnchorAt(distance: distance);
+        }
+
+        int index =
+            this.StartsOnTheScreen(index: this.anchorIndex, distance: distance, screen: screen)
+                ? this.anchorIndex
+                : this.FirstRealizedIndex;
+
+        return this.AnchorInPlace(index: index, distance: distance, screen: screen);
+    }
+
+    // The position at its place on a screen that starts at the distance. When the position does not start on that
+    // screen, the position that covers the distance.
+    private (int Index, double Top) AnchorInPlace(int index, double distance, double screen) =>
+        this.StartsOnTheScreen(index: index, distance: distance, screen: screen)
+            ? (index, this.lengths.PositionOf(index: index) - distance)
+            : this.AnchorAt(distance: distance);
+
+    private bool StartsOnTheScreen(int index, double distance, double screen) =>
+        index >= 0
+        && index < this.lengths.Count
+        && this.lengths.PositionOf(index: index) - distance is > 0.0 and var top
+        && top < screen;
+
+    // True when the scroll viewer moves each scroll in the direction of the list to the start of a row.
+    private bool SnapsToTheStartOfARow() =>
+        this.FindAncestorOfType<ScrollContentPresenter>() is { } presenter
+        && (this.IsVertical
+            ? presenter.VerticalSnapPointsType != SnapPointsType.None
+              && presenter.VerticalSnapPointsAlignment == SnapPointsAlignment.Near
+            : presenter.HorizontalSnapPointsType != SnapPointsType.None
+              && presenter.HorizontalSnapPointsAlignment == SnapPointsAlignment.Near);
 
     // Sets the offset from the panel, and lays out the rows from there.
     private bool ScrollTo(double along, double across)

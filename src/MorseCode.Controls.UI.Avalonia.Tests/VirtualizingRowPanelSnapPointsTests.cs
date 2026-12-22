@@ -116,6 +116,31 @@ public sealed class VirtualizingRowPanelSnapPointsTests
                 await Assert.That(shown.SnapPointsAcross().Count).IsEqualTo(expected: 0);
             });
 
+    // The setup did not measure most of the last rows. The wheel goes up from the end, and each step ends with the start
+    // or the end of a row at the edge of the screen, also when rows come with other lengths than the estimate.
+    [Test]
+    [Arguments(Orientation.Vertical, SnapPointsAlignment.Near)]
+    [Arguments(Orientation.Vertical, SnapPointsAlignment.Far)]
+    [Arguments(Orientation.Horizontal, SnapPointsAlignment.Near)]
+    [Arguments(Orientation.Horizontal, SnapPointsAlignment.Far)]
+    public Task AStepOfTheWheelUpIntoRowsThatDidNotShowEndsAtASnapPoint(
+        Orientation orientation,
+        SnapPointsAlignment alignment) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownSnap shown = new(orientation: orientation, alignment: alignment);
+                shown.ScrollTo(offset: ShownSnap.Lengths.Sum());
+
+                for (int step = 0; step < 6; step++)
+                {
+                    shown.Wheel(steps: 1);
+
+                    await Assert.That(shown.DistanceFromTheEdge(alignment: alignment))
+                        .IsLessThanOrEqualTo(maximum: 1);
+                }
+            });
+
     // A scroll presenter of Avalonia can subscribe before it reads the snap points. Thus, the panel tells a new
     // subscriber at its next arrange.
     [Test]
@@ -355,6 +380,24 @@ public sealed class VirtualizingRowPanelSnapPointsTests
                     : new Vector(x: steps, y: 0));
 
             this.Settle();
+        }
+
+        // The distance between an edge of the screen and the nearest row edge of the same kind.
+        public double DistanceFromTheEdge(SnapPointsAlignment alignment)
+        {
+            Rect screen = new(size: this.Scroller.Viewport);
+
+            return this.items.GetRealizedContainers()
+                .Min(
+                    selector: container =>
+                        Math.Abs(
+                            value: (this.orientation, alignment) switch
+                            {
+                                (Orientation.Vertical, SnapPointsAlignment.Near) => container.Bounds.Top,
+                                (Orientation.Vertical, _) => container.Bounds.Bottom - screen.Bottom,
+                                (_, SnapPointsAlignment.Near) => container.Bounds.Left,
+                                _ => container.Bounds.Right - screen.Right
+                            }));
         }
 
         // The snap points of the panel in the direction of the list.

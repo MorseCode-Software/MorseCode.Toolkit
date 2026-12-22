@@ -268,6 +268,12 @@ positions as it would hold rows. Until the first row arrives, the panel has only
 go by. When a row above the screen changes its height, the panel moves the offset by the same
 distance.
 
+A scroll up can bring rows that did not show yet, whose heights differ from the average. The panel
+lays out from a row that was on screen before the scroll and still is, so the rows on screen move by
+the distance of the scroll, and the offset takes the difference. When the scroll viewer snaps to the
+start of a row, the panel lays out from the row at the new offset instead, because the scroll must
+end at the start of that row.
+
 Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
 estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes
 by the height of the placeholders themselves. A placeholder with no height looks like many short
