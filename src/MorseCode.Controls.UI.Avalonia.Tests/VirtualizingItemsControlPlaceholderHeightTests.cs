@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
@@ -833,7 +834,7 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
     {
         for (int pass = 0; pass < 8; pass++)
         {
-            window.Dispatcher.RunJobs();
+            Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
     }

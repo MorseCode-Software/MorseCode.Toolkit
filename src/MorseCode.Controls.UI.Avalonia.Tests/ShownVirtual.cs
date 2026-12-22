@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
@@ -297,7 +298,7 @@ internal sealed class ShownVirtual : IDisposable
     {
         for (int pass = 0; pass < 8; pass++)
         {
-            this.window.Dispatcher.RunJobs();
+            Dispatcher.UIThread.RunJobs();
             this.window.UpdateLayout();
         }
     }

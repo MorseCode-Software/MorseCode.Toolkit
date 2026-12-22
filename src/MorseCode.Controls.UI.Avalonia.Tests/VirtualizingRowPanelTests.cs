@@ -10,6 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -329,7 +330,12 @@ public sealed class VirtualizingRowPanelTests
                 using ShownPanel shown = new(lengths: Rows(count: 100), orientation: Orientation.Vertical);
                 VirtualizingRowPanel panel = shown.Panel;
                 ILogicalScrollable scrollable = panel;
+#if NET9_0
+                // Avalonia 11 has the two directions on ILogicalScrollable only.
+                ILogicalScrollable plain = panel;
+#else
                 IScrollable plain = panel;
+#endif
 
                 await Assert.That(plain.CanVerticallyScroll).IsTrue();
                 await Assert.That(plain.CanHorizontallyScroll).IsTrue();
@@ -802,7 +808,7 @@ public sealed class VirtualizingRowPanelTests
         {
             for (int pass = 0; pass < 4; pass++)
             {
-                this.window.Dispatcher.RunJobs();
+                Dispatcher.UIThread.RunJobs();
                 this.window.UpdateLayout();
             }
         }
