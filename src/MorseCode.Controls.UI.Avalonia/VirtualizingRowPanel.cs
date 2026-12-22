@@ -360,9 +360,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         base.OnPropertyChanged(change: change);
 
-        // The snap points go to the other direction.
+        // The snap points go to the other direction. The lengths of the rows were in the direction from before.
         if (change.Property == OrientationProperty)
         {
+            this.lengths.Reset(count: this.lengths.Count);
             this.areHorizontalSnapPointsChanged = true;
             this.areVerticalSnapPointsChanged = true;
         }

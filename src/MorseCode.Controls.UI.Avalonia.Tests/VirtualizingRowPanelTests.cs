@@ -642,6 +642,30 @@ public sealed class VirtualizingRowPanelTests
                     .IsSameReferenceAs(expected: selected);
             });
 
+    // The rows are 20 high and 100 wide. Rows that showed from top to bottom count at their widths from left to right.
+    [Test]
+    public Task AChangeOfTheOrientationForgetsTheHeightsOfTheRowsThatShowed() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Border[] rows =
+                [
+                    .. Enumerable.Range(start: 0, count: 100)
+                        .Select(selector: static _ => new Border { Height = 20, Width = 100 })
+                ];
+
+                using ShownPanel shown = new(rows: rows);
+                shown.ScrollTo(offset: 150);
+                shown.ScrollTo(offset: 300);
+
+                await Assert.That(shown.ExtentSize.Height).IsEqualTo(expected: 100 * 20);
+
+                shown.Panel.Orientation = Orientation.Horizontal;
+                shown.Settle();
+
+                await Assert.That(shown.ExtentSize.Width).IsEqualTo(expected: 100 * 100);
+            });
+
     private static double[] Rows(int count) => [.. Enumerable.Repeat(element: RowLength, count: count)];
 
     // An items control that gives no recycle key, so each row gets a new container.
@@ -743,6 +767,8 @@ public sealed class VirtualizingRowPanelTests
 
         public double Extent =>
             this.orientation == Orientation.Vertical ? this.Scroller.Extent.Height : this.Scroller.Extent.Width;
+
+        public Size ExtentSize => this.Scroller.Extent;
 
         private ScrollViewer Scroller => this.Items.GetVisualDescendants().OfType<ScrollViewer>().First();
 
