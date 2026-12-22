@@ -209,7 +209,75 @@ public sealed class RowLengthsTests
 
         await Assert.That(allocated).IsLessThan(maximum: mostBytes);
     }
+
+    // A list that a user follows at its end gets new positions after each measured row. The lengths that the list has do
+    // not move, thus they are not copied.
+    [Test]
+    [Arguments(1_000)]
+    [Arguments(100_000)]
+    public async Task ANewPositionAfterTheMeasuredRowsCopiesNoLength(int count)
+    {
+        const int appends = 100;
+        const long mostBytes = 100 * 1024;
+
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: count);
+
+        for (int index = 0; index < count; index++)
+        {
+            lengths.Set(index: index, length: 30);
+        }
+
+        long start = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int append = 0; append < appends; append++)
+        {
+            lengths.Insert(index: lengths.Count, count: 1);
+            lengths.Set(index: lengths.Count - 1, length: 30);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+
+        await Assert.That(lengths.Total).IsEqualTo(expected: (count + appends) * 30.0);
+        await Assert.That(allocated).IsLessThan(maximum: mostBytes);
+    }
 #endif
+
+    // Positions that come at each place around the last measured row, and with no measured row.
+    [Test]
+    [Arguments(0)]
+    [Arguments(299)]
+    [Arguments(300)]
+    [Arguments(301)]
+    [Arguments(400)]
+    public async Task NewPositionsNearTheLastMeasuredRowMoveOnlyTheRowsAfterThem(int index)
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: 400);
+        lengths.Insert(index: index, count: 3);
+
+        await Assert.That(lengths.Count).IsEqualTo(expected: 403);
+        await Assert.That(lengths.Total).IsEqualTo(expected: 403 * FirstEstimate);
+
+        lengths.Reset(count: 400);
+        lengths.Set(index: 10, length: 40);
+        lengths.Set(index: 300, length: 60);
+        lengths.Insert(index: index, count: 3);
+
+        int last = index <= 300 ? 303 : 300;
+
+        await Assert.That(lengths.Count).IsEqualTo(expected: 403);
+        await Assert.That(lengths.IsMeasured(index: last)).IsTrue();
+        await Assert.That(lengths.LengthOf(index: last)).IsEqualTo(expected: 60);
+        await Assert.That(lengths.Total).IsEqualTo(expected: 401 * 50.0 + 40 + 60);
+
+        // The last measured row goes. A new position then can come before it with no other measured row after.
+        lengths.Forget(index: last);
+        lengths.Insert(index: 200, count: 1);
+
+        await Assert.That(lengths.Count).IsEqualTo(expected: 404);
+        await Assert.That(lengths.LengthOf(index: index <= 10 ? 13 : 10)).IsEqualTo(expected: 40);
+    }
 
     // Measured blocks far apart, with no block between them. Each position and each distance agrees with
     // the lengths one at a time.
