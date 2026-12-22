@@ -55,6 +55,11 @@ internal sealed class RecyclingPanel : VirtualizingPanel
     /// </summary>
     public int Recycled { get; private set; }
 
+    /// <summary>
+    ///     Gets the number of times that the control asked the panel to show a position.
+    /// </summary>
+    public int ScrollsAsked { get; private set; }
+
     private ItemContainerGenerator Generator =>
         this.ItemContainerGenerator
         ?? throw new InvalidOperationException(message: "The panel is not in an items control.");
@@ -123,7 +128,12 @@ internal sealed class RecyclingPanel : VirtualizingPanel
     }
 
     /// <inheritdoc />
-    protected override Control? ScrollIntoView(int index) => this.ContainerFromIndex(index: index);
+    protected override Control? ScrollIntoView(int index)
+    {
+        this.ScrollsAsked++;
+
+        return this.ContainerFromIndex(index: index);
+    }
 
     /// <inheritdoc />
     protected override Control? ContainerFromIndex(int index) => 

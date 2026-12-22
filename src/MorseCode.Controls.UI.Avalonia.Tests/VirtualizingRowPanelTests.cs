@@ -785,6 +785,62 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.StartOf(index: 0)).IsEqualTo(expected: 0);
             });
 
+    // The rows near the position are longer or shorter than the rows that showed. Each call shows the row in full, down
+    // and up the list, and near each end.
+    [Test]
+    [Arguments(20, 40)]
+    [Arguments(20, 150)]
+    [Arguments(150, 20)]
+    [Arguments(60, 199)]
+    public Task ScrollIntoViewShowsARowInFullWhenTheRowsNearItHaveOtherLengths(int first, int second) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 1000)
+                        .Select(selector: i => i < 500 ? first : second - i % 3 * 5.0)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+
+                int[] positions = [726, 512, 997, 3, 998, 490, 999, 0, 650, 610];
+
+                foreach (int index in positions)
+                {
+                    Control? container = shown.ScrollIntoView(index: index);
+
+                    await Assert.That(container).IsNotNull();
+                    await Assert.That(shown.StartOf(index: index)).IsGreaterThanOrEqualTo(minimum: 0);
+
+                    await Assert.That(shown.StartOf(index: index) + lengths[index])
+                        .IsLessThanOrEqualTo(maximum: 200);
+                }
+            });
+
+    // A row that is longer than the screen shows from its start. A row that shows in full does not move.
+    [Test]
+    public Task ScrollIntoViewShowsALongRowFromItsStartAndLeavesARowThatShows() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 100).Select(selector: static i => i == 50 ? 300.0 : RowLength)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+                shown.ScrollIntoView(index: 50);
+
+                await Assert.That(shown.StartOf(index: 50)).IsEqualTo(expected: 0);
+
+                shown.ScrollIntoView(index: 80);
+                double offset = shown.Offset;
+                shown.ScrollIntoView(index: 78);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: offset);
+            });
+
     // Rows of each length from the least to the most, in an order that mixes them.
     private static double[] MixedRows(int count, int least, int most) =>
     [
@@ -934,6 +990,14 @@ public sealed class VirtualizingRowPanelTests
                 delta: this.orientation == Orientation.Vertical ? new Vector(x: 0, y: steps) : new Vector(x: steps, y: 0));
 
             this.Settle();
+        }
+
+        public Control? ScrollIntoView(int index)
+        {
+            this.Items.ScrollIntoView(index: index);
+            this.Settle();
+
+            return this.Items.ContainerFromIndex(index: index);
         }
 
         public void SetOffsetWithNoLayout(Vector offset) => this.Scroller.Offset = offset;

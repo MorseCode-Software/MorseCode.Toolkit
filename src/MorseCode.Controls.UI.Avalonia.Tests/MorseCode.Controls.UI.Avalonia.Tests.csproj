@@ -98,6 +98,7 @@
         <Compile Include="VirtualizingItemsControlPlaceholderHeightTests.cs"/>
         <Compile Include="VirtualizingItemsControlPlaceholderTests.cs"/>
         <Compile Include="VirtualizingItemsControlRecipeTests.cs"/>
+        <Compile Include="VirtualizingItemsControlRowPanelTests.cs"/>
         <Compile Include="VirtualizingItemsControlRowViewTests.cs"/>
         <Compile Include="VirtualizingItemsControlTests.cs"/>
         <Compile Include="VirtualizingItemsControlVisibilityTests.cs"/>

@@ -103,6 +103,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     private bool isInLayout;
 
+    // The position that ScrollIntoView shows with the next measure, or -1.
+    private int indexToShow = -1;
+
     // True from a change of the count until the next measure.
     private bool isCountChanged;
 
@@ -535,20 +538,18 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             return null;
         }
 
-        // The first layout gives the row its measured length. A row that is longer than its estimate can
-        // then end below the screen. The second layout shows it.
-        for (int attempt = 0; attempt < 2; attempt++)
+        // The rows near the position can have other lengths than the estimate. Thus, an offset that the panel finds now
+        // can miss the row. The measure puts the row on the screen, and gets the offset from that place.
+        this.indexToShow = index;
+
+        try
         {
-            double start = this.lengths.PositionOf(index: index);
-            double end = start + this.lengths.LengthOf(index: index);
-            double along = this.Along(vector: this.offset);
-
-            this.ScrollTo(
-                along: along
-                       + Distance(start: start - along, end: end - along, length: this.Along(size: this.viewport)),
-                across: this.Across(vector: this.offset));
-
+            this.InvalidateMeasure();
             this.UpdateLayout();
+        }
+        finally
+        {
+            this.indexToShow = -1;
         }
 
         return this.ContainerFromIndex(index: index);
@@ -608,11 +609,13 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         if (count > 0)
         {
             (int anchor, double top) =
-                this.IsAtTheEnd()
-                    ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
-                    : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
-                        ? this.AnchorAfterScroll(screen: screen)
-                        : (this.anchorIndex, this.anchorTop);
+                this.indexToShow >= 0 && this.indexToShow < count
+                    ? this.AnchorToShow(items: items, constraint: constraint, screen: screen)
+                    : this.IsAtTheEnd()
+                        ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
+                        : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
+                            ? this.AnchorAfterScroll(screen: screen)
+                            : (this.anchorIndex, this.anchorTop);
 
             for (int layout = 0; layout < MostLayouts; layout++)
             {
@@ -643,7 +646,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
                 }
 
                 along = inside;
-                (anchor, top) = this.AnchorAt(distance: along);
+
+                // The anchor keeps its place in the next layout. Thus, a row that comes above it does not move it.
+                (anchor, top) = this.AnchorInPlace(index: anchor, distance: along, screen: screen);
             }
         }
         else
@@ -866,14 +871,29 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         int last = items.Count - 1;
 
-        foreach ((int index, Control container) in this.RealizedByIndex())
+        return (last, screen - this.MeasureFirst(items: items, index: last, constraint: constraint));
+    }
+
+    // The position that ScrollIntoView shows, at the place on the screen that needs the shortest scroll.
+    private (int Index, double Top) AnchorToShow(IReadOnlyList<object?> items, Size constraint, double screen)
+    {
+        double length = this.MeasureFirst(items: items, index: this.indexToShow, constraint: constraint);
+        double start = this.lengths.PositionOf(index: this.indexToShow) - this.Along(vector: this.offset);
+
+        return (this.indexToShow, start - Distance(start: start, end: start + length, length: screen));
+    }
+
+    // Measures the row of a position before the layout of the rows, and keeps its length.
+    private double MeasureFirst(IReadOnlyList<object?> items, int index, Size constraint)
+    {
+        foreach ((int position, Control container) in this.RealizedByIndex())
         {
-            this.measuring[key: index] = container;
+            this.measuring[key: position] = container;
         }
 
         this.realized.Clear();
 
-        return (last, screen - this.MeasureRow(items: items, index: last, constraint: constraint));
+        return this.MeasureRow(items: items, index: index, constraint: constraint);
     }
 
     // The position that covers a distance from the start of the list. Also, the top of that position on a screen that

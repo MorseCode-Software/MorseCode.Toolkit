@@ -66,10 +66,11 @@ is on screen: it scrolls again after the row has arrived and been laid out, and 
 once, then. While a request waits for its row, the control does not scroll, unless the position
 leaves the screen. A scroll by the user, or a call of ScrollIntoView, ends that wait: the control
 does not scroll back and does not report the request, which stays in the source until the view
-model clears it or makes a new one. A request for a position that already has its row is reported
-as before, after one scroll, except in the case of the next paragraph. A control of your own that
-reads an IVirtualItemsSource must do the same, and the remarks of IVirtualItemsSource.ScrollRequest
-now say so.
+model clears it or makes a new one. A request for a position that already has its row is also
+reported only when that row is on screen after the scroll. If it is not, the control scrolls again
+after the next layout. A panel that cannot show the position gets three scrolls, and the control then
+reports the request. A control of your own that reads an IVirtualItemsSource must wait for the row
+too, and the remarks of IVirtualItemsSource.ScrollRequest now say so.
 
 Fixed: a scroll request for a position that already had its row could be reported as handled while
 that row was partly above the screen. When the count dropped while the list was far down, so that
