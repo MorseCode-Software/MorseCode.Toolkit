@@ -351,6 +351,12 @@
           "SodaFlow.Functional": "[4.1.0, 5.0.0-0.0)"
         }
       },
+      "morsecode.controls.viewmodels.netstandardclient": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.mvvm": {
         "type": "Project",
         "dependencies": {
@@ -560,6 +566,12 @@
           "SodaFlow.Bindable.ObjectModel": "[5.1.0, 6.0.0-0.0)",
           "SodaFlow.Collections": "[3.1.0, 4.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.0, 5.0.0-0.0)"
+        }
+      },
+      "morsecode.controls.viewmodels.netstandardclient": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
         }
       },
       "morsecode.mvvm": {
@@ -827,6 +839,12 @@
           "SodaFlow.Functional": "[4.1.0, 5.0.0-0.0)"
         }
       },
+      "morsecode.controls.viewmodels.netstandardclient": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.mvvm": {
         "type": "Project",
         "dependencies": {
@@ -1065,6 +1083,12 @@
           "SodaFlow.Bindable.ObjectModel": "[5.1.0, 6.0.0-0.0)",
           "SodaFlow.Collections": "[3.1.0, 4.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.0, 5.0.0-0.0)"
+        }
+      },
+      "morsecode.controls.viewmodels.netstandardclient": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
         }
       },
       "morsecode.mvvm": {
