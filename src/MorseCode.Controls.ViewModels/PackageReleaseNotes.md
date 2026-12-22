@@ -41,10 +41,11 @@ with the same number, and the request is none while the collection does not have
 of the control clears the request only if it has the number of the request and the position that
 the key has when the report arrives. A report with the position from before an edit leaves the
 request and gives it the next number, so the control scrolls again, to where the key is. A request
-whose key leaves the collection comes back if the key does, and a report that arrives while the
-collection does not have the key gives the request the next number, so the request comes back with a
-new number. The method has its own name because a collection with int keys would make an overload by
-key the same as the overload by position. It is the same pair, with onEvicted and without it.
+whose key leaves the collection comes back if the key does, but the control does not scroll for it
+again once the user has scrolled away. A report that arrives while the collection does not have the
+key gives the request the next number, so the request comes back with a new number. The method has
+its own name because a collection with int keys would make an overload by key the same as the
+overload by position. It is the same pair, with onEvicted and without it.
 
 Moved: the helper CreateScrollRequest of MorseCode.Mvvm 0.2.4 is now inside this package and is
 not public. CreateVirtualItemsSource uses it to make the request and the report.

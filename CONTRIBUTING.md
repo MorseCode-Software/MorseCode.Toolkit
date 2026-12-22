@@ -207,6 +207,9 @@ control and every other control of a source keeps.
 - **A request by key keeps the key.** Its position follows the key, and its number stays while the
   position changes. A report that names a position the key has left means that the control scrolled
   to where the item was, so the source keeps the request and gives it the next number.
+- **The control remembers the number of the request that the user left.** The source doesn't know
+  that the user scrolled away, so it goes on moving the request with its key. Without the number,
+  the next edit above the key would take the list from the user, however much later it came.
 - **`CreateVirtualItemsSourceByKey` has its own name.** With a collection keyed by `int`, an
   overload by key and an overload by position would be the same method.
 - `ScrollIntoView(int)` hides the method of `ItemsControl`, because Avalonia does not make that one

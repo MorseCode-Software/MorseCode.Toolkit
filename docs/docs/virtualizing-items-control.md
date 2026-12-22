@@ -279,8 +279,8 @@ because rows above it got higher: then it scrolls back to it.
 A scroll by the user ends that wait, and so does a call of `ScrollIntoView`. Either one is newer
 than the request, so the control does not scroll back to the position, and it does not report the
 request, because the row never showed. The request stays in the source until the view model clears
-it or makes a new one, and a new request scrolls again. A source that answers late, or never, thus
-does not hold the list on the position.
+it or makes a new one, and only a new request scrolls again. A source that answers late, or never,
+thus does not hold the list on the position.
 
 `CreateVirtualItemsSource` takes a `Stream<int>` of positions. The request starts as `None`, and
 each position makes it `Some` of a `ScrollRequest`: the position, and a number that goes up with
@@ -343,6 +343,10 @@ its position follows the key: an edit that moves the item changes the `ScrollReq
 position and keeps its number, so the control scrolls to where the item is by the time it can
 scroll. While the collection doesn't have the key, the request is `None`, and it comes back if the
 key does.
+
+Once the user has scrolled away from the request, the list stays where the user put it. An edit that
+moves the item, or that removes it and adds it again, does not scroll the list. Request the key
+again to scroll to it.
 
 If the item moves or leaves the collection after the control has scrolled, and before the view model
 gets the report, the request stays. The control then scrolls again, to where the item is, as soon as
