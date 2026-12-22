@@ -44,8 +44,9 @@ public static class RunOnDispatcherExtensions
     ///         dispatcher at that time does not get to the handler.
     ///     </para>
     ///     <para>
-    ///         A throw from the handler comes out of the dispatcher, as a
-    ///         throw from each other post does.
+    ///         A throw from the handler comes out of the dispatcher. The
+    ///         <see cref="Dispatcher" /> of Avalonia raises
+    ///         <see cref="Dispatcher.UnhandledException" />.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
@@ -86,8 +87,9 @@ public static class RunOnDispatcherExtensions
     ///         dispatcher at that time does not get to the handler.
     ///     </para>
     ///     <para>
-    ///         A throw from the handler comes out of the dispatcher, as a
-    ///         throw from each other post does.
+    ///         A throw from the handler comes out of the dispatcher. The
+    ///         <see cref="Dispatcher" /> of Avalonia raises
+    ///         <see cref="Dispatcher.UnhandledException" />.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">

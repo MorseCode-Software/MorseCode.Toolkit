@@ -152,6 +152,57 @@ public sealed class RunOnDispatcherExtensionsTests
                         ordering: CollectionOrdering.Matching);
             });
 
+    // The dispatcher gets the exception, and the code that sends does not. After an event handler of the
+    // dispatcher handles it, the listener gives the next value.
+    [Test]
+    public Task AThrowFromTheHandlerRaisesUnhandledExceptionOfTheDispatcher() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Dispatcher dispatcher = Dispatcher.UIThread;
+                List<string> unhandled = [];
+                List<int> found = [];
+                StreamSink<int> values = Stream.CreateSink<int>();
+
+                using IListener listener = values.RunOnDispatcher(
+                    dispatcher: dispatcher,
+                    handler: value =>
+                    {
+                        if (value == 1)
+                        {
+                            throw new InvalidOperationException(message: "Value 1");
+                        }
+
+                        found.Add(item: value);
+                    });
+
+                dispatcher.UnhandledException += Handle;
+
+                try
+                {
+                    values.Send(value: 1);
+                    values.Send(value: 2);
+                    dispatcher.RunJobs();
+                }
+                finally
+                {
+                    dispatcher.UnhandledException -= Handle;
+                }
+
+                await Assert.That(unhandled)
+                    .IsEquivalentTo(expected: ["Value 1"], ordering: CollectionOrdering.Matching);
+
+                await Assert.That(found).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+
+                return;
+
+                void Handle(object sender, DispatcherUnhandledExceptionEventArgs args)
+                {
+                    unhandled.Add(item: args.Exception.Message);
+                    args.Handled = true;
+                }
+            });
+
     // A dispatcher that keeps each post until the test runs them.
     // ReSharper disable once InheritdocConsiderUsage - The summary of IDispatcher does not say that this one waits for the test.
     private sealed class HeldDispatcher : IDispatcher

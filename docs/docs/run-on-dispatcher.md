@@ -95,8 +95,9 @@ public sealed class StatusText : TextBlock
 - **The handler can send.** It runs after the transaction, so unlike a handler of `Listen`, it can
   send to a sink.
 - **The sender doesn't wait** for the handler. A value of a transaction that fails never reaches it.
-- **An exception in the handler** comes out of the dispatcher. In WPF, it raises
-  `Dispatcher.UnhandledException`.
+- **An exception in the handler** raises `Dispatcher.UnhandledException`, in Avalonia and in WPF. The
+  code that sent the value doesn't see it. If you set `Handled` to `true` in that event, the listener
+  goes on with the next value. For your own handling in one place, catch the exception in the handler.
 
 ## Keep the listener
 
