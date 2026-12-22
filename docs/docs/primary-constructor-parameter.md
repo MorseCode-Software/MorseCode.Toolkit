@@ -44,8 +44,26 @@ public sealed class Greeter(in string name)
 }
 ```
 
-A lambda can't read an `in` parameter either (CS1628); the same field serves it. On a struct
-parameter, call only `readonly` members, or the compiler makes a defensive copy.
+A lambda can't read an `in` parameter either (CS1628). A lambda inside a member reads the field
+instead. A lambda in a field or property initializer, or in a call to the base constructor, can't read
+the field either, so pass the value to a static method that makes the lambda:
+
+```csharp
+public sealed class Greeter(in string name)
+{
+    private readonly Func<string> greet = MakeGreet(name);
+
+    public string Greet() => this.greet();
+
+    private static Func<string> MakeGreet(string name) => () => $"Hello, {name}";
+}
+```
+
+The same method works in a call to the base constructor, as in
+`class Welcome(in string name) : Button(MakeClick(name))`. An ordinary constructor, which can read its
+own parameters in a lambda, works too.
+
+On a struct parameter, call only `readonly` members, or the compiler makes a defensive copy.
 
 ## What `in` changes for callers
 
@@ -128,7 +146,8 @@ the fix can't check.
 
 It's offered only where `in` compiles in every part of the type. It isn't offered where a member
 captures the parameter (CS9109), where a lambda or a local function uses it (CS1628), or where code
-writes it. Those need the value copied to a field, as above, and the fix leaves that to you.
+writes it. Those need the value copied to a field, or passed to a static method, as
+[above](#why-in), and the fix leaves that to you.
 
 A ref struct needs `scoped in` because plain `in` lets the value the constructor makes hold the
 reference. A caller that returns that value from one of its own parameters, from a constant, or from
