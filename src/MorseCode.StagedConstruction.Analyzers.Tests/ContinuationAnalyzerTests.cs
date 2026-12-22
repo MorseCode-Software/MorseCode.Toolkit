@@ -3943,6 +3943,82 @@ internal sealed class ContinuationAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // A member of a C# 14 extension block has the handle as its instance, as a member of the handle does. It
+    // is code that the analyzer does not follow, as an extension method with a this parameter is. Each
+    // sample gets the report that the same use of such a method gets.
+    [Test]
+    [Arguments("return construct.Finish();", "construct", "is given to Finish")]
+    [Arguments(
+        "return construct.Same.Construct(constructor: static values => new Thing(values: values));",
+        "construct",
+        "is given to Same")]
+    [Arguments(
+        "return construct.Select(selector: static values => values).Finish();",
+        "construct",
+        "is given to Finish")]
+    [Arguments("Constructor<Values> next = construct;\nreturn next.Finish();", "next", "is given to Finish")]
+    [Arguments(
+        "return Helpers.Later(f: construct.Finish);",
+        "construct",
+        "is in the method group Finish, which Later gets and can call after the continuation returns")]
+    public async Task AMemberOfAnExtensionBlockThatGetsTheHandleIsReported(
+        string statements,
+        string covered,
+        string reason)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await Analyze(
+                    source: Samples.OfBase(continuation: $"(output, construct) =>\n{{\n{statements}\n}}")
+                            + """
+
+                              public static class HandleExtensions
+                              {
+                                  extension(Constructor<Values> handle)
+                                  {
+                                      public Constructor<Values> Same => handle;
+
+                                      public Constructed<Thing> Finish() => Helpers.Finish(handle: handle);
+                                  }
+                              }
+                              """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                [$"MC1007 on {covered}: The handle construct {reason}, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The extension block is in a compiled library, where the compiler reads it from the metadata.
+    [Test]
+    public async Task AMemberOfAnExtensionBlockInALibraryIsReported()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ContinuationAnalyzer(),
+                    source: Samples.OfBase(
+                        continuation: $"(output, construct) => construct.Same().Construct({Samples.Make})"),
+                    library: """
+                             using MorseCode.StagedConstruction;
+
+                             public static class HandleExtensions
+                             {
+                                 extension<T>(Constructor<T> handle)
+                                 {
+                                     public Constructor<T> Same() => handle;
+                                 }
+                             }
+                             """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                ["MC1007 on construct: The handle construct is given to Same, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // The attribute is conditional, and a library that does not define its symbol does not have it in
     // its assembly. The analyzer then cannot read it, and it reports the lambda. This is why it knows
     // the members of SodaFlow by name.

@@ -23,12 +23,13 @@
 
     <!--
         The compiler that compiles the samples is later than the Roslyn of the analyzer, as the
-        compiler of a user is. SodaFlow is here because the samples call the members of it that the
+        compiler of a user is. Roslyn 5.0 is the first with C# 14, and a sample with an extension block
+        does not compile on an earlier one. SodaFlow is here because the samples call the members of it that the
         analyzer knows by name. A sample that names a member that SodaFlow does not have does not
         compile, and its test fails.
     -->
     <ItemGroup>
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0"/>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0"/>
         <PackageReference Include="SodaFlow" Version="6.1.0"/>
         <PackageReference Include="TUnit" Version="1.66.27"/>
     </ItemGroup>

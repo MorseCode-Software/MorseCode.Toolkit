@@ -714,9 +714,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return OperationTree.User(operation: StoredValue(continuation: continuation, handle: handle)) switch
         {
             // A member of the handle. Construct and Advance are the usual ones, and the other rules examine them.
-            IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) => null,
+            IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) =>
+                ExtensionOfTheHandle(member: call.TargetMethod),
             IMemberReferenceOperation member and not IMethodReferenceOperation
-                when OperationTree.Same(first: member.Instance, second: handle) => null,
+                when OperationTree.Same(first: member.Instance, second: handle) =>
+                ExtensionOfTheHandle(member: member.Member),
 
             // A method of the handle that is not called makes a delegate that holds the handle.
             IMethodReferenceOperation group when OperationTree.Same(first: group.Instance, second: handle) =>
@@ -774,6 +776,12 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             _ => "is used in an expression"
         };
     }
+
+    // Null for a member of the handle itself. A member of a C# 14 extension block also has the handle as its
+    // instance. But it is code that the analyzer does not read, as each other extension method is. Roslyn 4.4
+    // cannot ask for an extension block. The type that stands for one has no name.
+    private static string? ExtensionOfTheHandle(ISymbol member) =>
+        member.ContainingType is { Name.Length: 0 } ? $"is given to {member.Name}" : null;
 
     // The operation that uses the handle and is also the handle: a Select of it, a ?? that has it on the left
     // side, or a conditional or a switch expression that gives only the handle. Null if the use is not such
