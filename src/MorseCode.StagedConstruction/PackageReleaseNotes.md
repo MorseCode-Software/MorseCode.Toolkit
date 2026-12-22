@@ -33,7 +33,8 @@ coalescing whose left side is the handle gives only that side, and ??= on a vari
 only the handle adds no value. Such a null coalescing is the handle itself, so
 (construct ?? other).Construct(...) is a call on the handle. A conditional or a switch expression
 whose every value is the handle is the handle too, also on the left side of a null coalescing.
-A variable that a pattern declares for
+MC1004 also reads each value of such an expression where Construct is called on it, so it reports
+(flag ? construct : Constructor.From(...)).Construct(...). A variable that a pattern declares for
 the value it tests, such as is var next, gets that value. A local variable is the handle at a read
 only when each value that can reach the read is the handle. The analyzer decides that for all
 the reads of a continuation in one pass, so a variable that many branches of a loop write, a long

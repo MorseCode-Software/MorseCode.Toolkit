@@ -699,6 +699,21 @@ internal static class ContinuationSample
                     continuation: static (output, construct) =>
                         (Helpers.Kept ?? /* at: MC1007 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
 
+            public static Thing ConditionalAsTheInstanceWithADifferentHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        /* at: MC1004 */ (Helpers.Flag ? /* at: MC1007 "is used in an expression" */ construct : Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing SwitchAsTheInstanceWithADifferentHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        /* at: MC1004 */ (output.Length switch { 0 => /* at: MC1007 "is used in an expression" */ construct, _ => Constructor.From(values: new Values()) }).Construct(constructor: static values => new Thing(values: values)));
+
+            public static Thing CoalescingAsTheInstanceWithADifferentHandle() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                        /* at: MC1004 */ (Constructor.From(values: new Values()) ?? /* at: MC1007 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
+
             public static Thing ConditionalArgument() =>
                 Base.Create(
                     continuation: static (output, construct) =>

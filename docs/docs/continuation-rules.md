@@ -118,10 +118,11 @@ doesn't hold the values of the base.
 }
 ```
 
-The rule follows the returned value back through local variables and `Select` to the call that
-made its handle. It reports only when that call is `Constructor.From` inside the continuation. A
-value that comes out of a helper method is not reported, because the analyzer can't see where it
-came from.
+The rule follows the returned value back through local variables, `Select`, and each value that a
+conditional, a `??`, or a switch expression can produce, to the call that made its handle. It
+reports only when that call is `Constructor.From` inside the continuation, as in
+`(flag ? construct : Constructor.From(...)).Construct(...)`. A value that comes out of a helper
+method or a field is not reported, because the analyzer can't see where it came from.
 
 For a local variable, the rule reads every value that can reach the point where the variable is
 read, along any path through the code. A later assignment replaces an earlier one, and a branch, a

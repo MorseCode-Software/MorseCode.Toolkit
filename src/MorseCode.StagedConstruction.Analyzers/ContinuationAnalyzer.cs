@@ -522,10 +522,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return [];
     }
 
-    // Each operation that can make a handle. The search goes back through each Select and through each
-    // value that a local variable can hold. A Select in a loop can read the value that it gave before,
-    // thus the search reads each operation one time. The search also stops when the compiler cancels the
-    // analysis.
+    // Each operation that can make a handle. The search goes back through each Select, through each value
+    // that a local variable can hold, and through each value of a conditional, a ??, and a switch
+    // expression. A Select in a loop can read the value that it gave before, thus the search reads each
+    // operation one time. The search also stops when the compiler cancels the analysis.
     private static IEnumerable<IOperation> Sources(
         Continuation continuation,
         IOperation? handle,
@@ -550,6 +550,13 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                     break;
                 case ILocalReferenceOperation local:
                     foreach (IOperation value in continuation.ValuesOf(read: local))
+                    {
+                        toRead.Push(item: value);
+                    }
+
+                    break;
+                case IConditionalOperation or ICoalesceOperation or ISwitchExpressionOperation:
+                    foreach (IOperation value in continuation.ChoiceValues(choice: current))
                     {
                         toRead.Push(item: value);
                     }

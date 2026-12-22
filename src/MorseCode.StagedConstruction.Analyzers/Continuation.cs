@@ -215,6 +215,18 @@ internal sealed class Continuation
             .Values.RemoveAll(match: value => this.IsOnlyForNull(value: value, isHandleRead: this.IsHandleRead));
 
     /// <summary>
+    ///     Gives each value that a conditional, a <c>??</c>, or a switch expression
+    ///     can give. The right side of a <c>??</c> is not in the result when the
+    ///     left side gives only the handle, because the handle is never null.
+    /// </summary>
+    /// <param name="choice">The operation.</param>
+    /// <returns>The values. Empty for a different operation.</returns>
+    public IEnumerable<IOperation> ChoiceValues(IOperation choice) =>
+        choice is ICoalesceOperation coalescing
+            ? this.IsHandle(operation: coalescing) ? [coalescing.Value] : [coalescing.Value, coalescing.WhenNull]
+            : OperationTree.ChoiceValues(choice: choice);
+
+    /// <summary>
     ///     Gives true if <paramref name="function" /> is a continuation with a handle
     ///     of its own. The analyzer examines that lambda by itself.
     /// </summary>
