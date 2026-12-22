@@ -20,6 +20,8 @@ the code exactly. Pick a namespace from the sidebar, or start with the types you
 | @MorseCode.Controls.UI.Avalonia.VirtualizingItemsControl | `MorseCode.Controls.UI.Avalonia` | A list that asks the view model for rows only where the user can see them. |
 | @MorseCode.Controls.UI.Avalonia.ComboBox | `MorseCode.Controls.UI.Avalonia` | A `ComboBox` that applies a new list and a new selected item together. |
 | @MorseCode.Controls.UI.Avalonia.MaybeConverter | `MorseCode.Controls.UI.Avalonia` | Binds a control to a view model property of type `Maybe<T>`. |
+| @MorseCode.Controls.UI.Avalonia.RunOnDispatcherExtensions | `MorseCode.Controls.UI.Avalonia` | Listens to a stream or a cell and runs the handler on an Avalonia dispatcher. |
+| @MorseCode.Controls.UI.Wpf.RunOnDispatcherExtensions | `MorseCode.Controls.UI.Wpf` | Listens to a stream or a cell and runs the handler on a WPF dispatcher. |
 
 ## How the API is split across packages
 
@@ -36,6 +38,8 @@ the project of your view models can reference it.
 
 `MorseCode.Controls.UI.Avalonia` holds the Avalonia controls. It depends on
 `MorseCode.Controls.ViewModels`, so a project of views gets that package too.
+
+`MorseCode.Controls.UI.Wpf` holds the helpers for WPF. It depends on SodaFlow only.
 
 `MorseCode.Analyzers` has no API to call, so it has no pages here. Its rules have pages of their
 own. See [Which package do I install?](../docs/packages.md).

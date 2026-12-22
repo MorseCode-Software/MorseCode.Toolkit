@@ -15,12 +15,15 @@ Reference it from the project that holds your views. It holds:
   `Maybe<T>`, one-way and two-way, turning the control's `null` into `None` and back.
 - `VirtualizingItemsControl`, which shows a long list and builds the view model of a row only when
   the row is on screen. The view model builds what it binds to with MorseCode.Controls.ViewModels.
+- `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
+  thread.
 
 ## Documentation
 
 - [ComboBox](https://morsecode-software.github.io/MorseCode.Toolkit/docs/combo-box.html)
 - [MaybeConverter](https://morsecode-software.github.io/MorseCode.Toolkit/docs/maybe-converter.html)
 - [VirtualizingItemsControl](https://morsecode-software.github.io/MorseCode.Toolkit/docs/virtualizing-items-control.html)
+- [RunOnDispatcher](https://morsecode-software.github.io/MorseCode.Toolkit/docs/run-on-dispatcher.html)
 - [API reference](https://morsecode-software.github.io/MorseCode.Toolkit/api/index.html)
 
 The source is at <https://github.com/MorseCode-Software/MorseCode.Toolkit>, under the BSD 3-Clause

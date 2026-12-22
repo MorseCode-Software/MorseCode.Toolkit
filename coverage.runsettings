@@ -27,6 +27,7 @@
                 <ModulePath>.*\MorseCode\.StagedConstruction\.Analyzers\.dll$</ModulePath>
                 <ModulePath>.*\MorseCode\.Controls\.ViewModels\.dll$</ModulePath>
                 <ModulePath>.*\MorseCode\.Controls\.UI\.Avalonia\.dll$</ModulePath>
+                <ModulePath>.*\MorseCode\.Controls\.UI\.Wpf\.dll$</ModulePath>
                 <ModulePath>.*\MorseCode\.Analyzers\.dll$</ModulePath>
                 <ModulePath>.*\MorseCode\.Analyzers\.CodeFixes\.dll$</ModulePath>
               </Include>
