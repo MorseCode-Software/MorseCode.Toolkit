@@ -51,9 +51,11 @@
 
     <!--
         MaybeConverter converts the Maybe of SodaFlow view models. The control reads the bindable
-        values of SodaFlow and runs its bindable actions.
+        values of SodaFlow and runs its bindable actions. RunOnDispatcher listens to the streams and
+        the cells of SodaFlow.
     -->
     <ItemGroup>
+        <PackageReference Include="SodaFlow" Version="6.1.0"/>
         <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.0"/>
         <PackageReference Include="SodaFlow.Functional" Version="4.1.0"/>
     </ItemGroup>
@@ -74,6 +76,7 @@
         <Compile Include="MaybeConverter.Generic.cs"/>
         <Compile Include="RowLengths.cs"/>
         <Compile Include="RowPlaceholder.cs"/>
+        <Compile Include="RunOnDispatcherExtensions.cs"/>
         <Compile Include="VirtualizingItemsControl.cs"/>
         <Compile Include="VirtualItemList.cs"/>
         <Compile Include="VirtualizingRowPanel.cs"/>

@@ -264,6 +264,12 @@ no width would never fill the panel, and Avalonia would make a container for eve
 A PlaceholderTemplate that is set or changed while placeholders are on screen now reaches them.
 Before, they kept the old look until Avalonia used their containers for other positions.
 
+New: RunOnDispatcher, an extension method of the Stream and the Cell of SodaFlow. It listens to the
+stream or the cell, and runs the handler on the IDispatcher that the caller gives, such as
+Dispatcher.UIThread. The handler runs after the transaction, in the sequence of the transactions, so
+it can use a control and it can send to a sink. For it, the package now depends on SodaFlow
+[6.1.0, 7.0.0-0.0) directly.
+
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
 [5.1.0, 6.0.0-0.0) and SodaFlow.Functional [4.1.0, 5.0.0-0.0). Before, the one on
