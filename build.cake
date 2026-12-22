@@ -675,36 +675,42 @@ List<string> PrefixesOf(string tag, IEnumerable<string> prefixes) =>
 bool IsTagOf(string tag, string prefix) =>
     tag.StartsWith(prefix, StringComparison.Ordinal) && tag.Length > prefix.Length && char.IsDigit(tag[prefix.Length]);
 
-// True for a version that a release tag can name. MinVer reads it from the tag, nuget.org takes a
-// package that has it, and its prerelease part has no capital letter. MinVer reads 0.3.0-0 and
-// nuget.org refuses it, thus a tag with that version builds a package that the push cannot publish.
+// True for a version that a release tag can name. MinVer reads it from the tag, and nuget.org takes a
+// package that has it. It has no build metadata, and its prerelease part has no capital letter. MinVer
+// reads 0.3.0-0 and nuget.org refuses it, thus a tag with that version builds a package that the push
+// cannot publish.
 bool IsReleaseVersion(string text) =>
-    IsVersionThatMinVerReads(text) && IsVersionThatNuGetOrgAccepts(text) && !HasCapitalInPrerelease(text);
+    IsVersionThatMinVerReads(text) &&
+    !HasBuildMetadata(text) &&
+    IsVersionThatNuGetOrgAccepts(text) &&
+    !HasCapitalInPrerelease(text);
+
+// True for a version with build metadata, as in 0.3.0+build. MinVer reads such a version, and nuget.org
+// compares versions without it. Thus, two such tags can name one version.
+bool HasBuildMetadata(string version) => version.Contains('+');
 
 // True for a version with a capital letter in its prerelease part. MinVer and nuget.org ignore the
-// case of a prerelease part. Thus, for them, 0.3.0-RC.1 and 0.3.0-rc.1 are one version, and
-// 0.3.0-RC.1 is after 0.3.0-alpha. CompareReleaseVersions uses the ASCII order of SemVer 2.0.0, and
-// puts 0.3.0-RC.1 before 0.3.0-alpha. With no capital letter in a release tag, the orders agree.
+// case of a prerelease part. Thus, for them, 0.3.0-RC.1 and 0.3.0-rc.1 are one version, and two such
+// tags can name it.
 bool HasCapitalInPrerelease(string version) =>
     version.Contains('-') &&
     version.Substring(version.IndexOf('-')).Any(character => character >= 'A' && character <= 'Z');
 
-// True for three numbers and an optional prerelease part, as SemVer 2.0.0 writes them. MinVer reads
-// only such a tag. It ignores each other tag, and the package then keeps the version of an earlier
-// tag, or gets 0.0.0-alpha.0 when it has none. Measured with MinVer 8.0.0 on 2026-12-08: it reads
-// 0.3.0, 0.3.0-rc.1, and 0.3.0-0, and it ignores 0.3, 0.3.0.0, 0.03.0, 0.3.0-01, and 0.3.0-rc_1.
+// True for three numbers, an optional prerelease part, and optional build metadata, as SemVer 2.0.0
+// writes them. MinVer reads only such a tag. It ignores each other tag, and the package then keeps the
+// version of an earlier tag, or gets 0.0.0-alpha.0 when it has none. Measured with MinVer 8.0.0 on
+// 2026-12-08: it reads 0.3.0, 0.3.0-rc.1, 0.3.0-0, and 0.3.0+build, and it ignores 0.3, 0.3.0.0, 0.03.0,
+// 0.3.0-01, and 0.3.0-rc_1.
 //
 // MinVer keeps each of the three numbers in an int, thus it ignores 2147483648.0.0. A label of the
 // prerelease part is text, thus it reads 0.3.0-rc.2147483648.
-//
-// MinVer also reads build metadata, as in 0.3.0+build. A release tag must not have it. nuget.org
-// compares versions without it, thus two such tags can name one version.
 bool IsVersionThatMinVerReads(string text)
 {
     var match = Regex.Match(
         text,
         @"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)" +
-        @"(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?\z",
+        @"(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?" +
+        @"(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z",
         RegexOptions.CultureInvariant);
 
     return match.Success &&
@@ -751,7 +757,7 @@ bool IsVersionThatMinVerReads(string text)
     var (id, project) = packages[prefix];
     var version = tag.Substring(prefix.Length);
 
-    if (!IsVersionThatMinVerReads(version))
+    if (!IsVersionThatMinVerReads(version) || HasBuildMetadata(version))
     {
         throw new Exception(
             $"Tag '{tag}' names {id}, but '{version}' is not a version that a release tag can have. After " +
@@ -776,9 +782,7 @@ bool IsVersionThatMinVerReads(string text)
         throw new Exception(
             $"Tag '{tag}' names {id}, but the prerelease part of '{version}' has a capital letter. MinVer and " +
             "nuget.org ignore the case of a prerelease part, so for them 0.3.0-RC.1 and 0.3.0-rc.1 are one " +
-            "version, and 0.3.0-RC.1 is after 0.3.0-alpha. The release checks sort tags in the order of " +
-            "SemVer, where a capital letter is before each lowercase letter, so they could compare a package " +
-            "with a different tag from the one MinVer takes. Delete the tag, and push one in lowercase, such as " +
+            "version, and two tags could name it. Delete the tag, and push one in lowercase, such as " +
             $"{prefix}1.2.3-rc.1.");
     }
 
@@ -797,67 +801,132 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
             System.IO.Path.Combine(project.GetDirectory().FullPath, include.Replace('\\', '/')))))
         .ToList();
 
-// The last tag of a package: the highest version with its prefix, of the tags in the history of this
-// commit. A tag whose version IsReleaseVersion refuses is not a release of the package, thus it does
-// not count.
-//
-// This is not always the version that MinVer gives the package. MinVer goes back from the commit on
-// each path, and stops at the first commit with a tag of the package. It takes the highest version on
-// those commits. Thus, the two are different when a later commit has a lower version, for example
-// 0.2.5 after 0.3.0.
-//
-// The order is that of CompareReleaseVersions, and not that of git. With --sort=-v:refname, git puts
-// 0.3.0-rc.1 before 0.3.0, and the check then compares a package with its release candidate.
-string LastTag(string prefix)
+// The lines that a git command writes. It throws when git ends with a code that is not in exitCodes.
+List<string> GitLines(ProcessArgumentBuilder arguments, int[] exitCodes)
 {
     var exitCode = StartProcess(
         "git",
-        new ProcessSettings
-        {
-            Arguments = new ProcessArgumentBuilder()
-                .Append("tag").Append("--merged").Append("HEAD")
-                .Append("--list").AppendQuoted(prefix + "*"),
-            RedirectStandardOutput = true,
-        },
-        out var tags);
+        new ProcessSettings { Arguments = arguments, RedirectStandardOutput = true },
+        out var lines);
 
-    if (exitCode != 0)
+    if (!exitCodes.Contains(exitCode))
     {
-        throw new Exception($"git tag failed with exit code {exitCode}.");
+        throw new Exception($"git {arguments.Render()} failed with exit code {exitCode}.");
     }
 
-    return tags
-        .Where(tag => IsTagOf(tag, prefix) && IsReleaseVersion(tag.Substring(prefix.Length)))
-        .OrderByDescending(tag => tag.Substring(prefix.Length), Comparer<string>.Create(CompareReleaseVersions))
+    return lines.ToList();
+}
+
+// The last tag of a package: the tag that MinVer takes the version of the package from at this commit.
+//
+// This function goes through the history as MinVer 8.0.0 does in Versioner.GetCandidates. It goes back
+// from this commit through each parent, and stops on each path at the first commit that has a tag of the
+// package. The last tag is the highest version of the tags on those commits. It is not always the highest
+// tag of the history. When 0.2.5 is on a later commit than 0.3.0, MinVer gives 0.2.5 to the package, and
+// this function gives that tag. With a different result, the check compares the package with a tag that
+// the build does not use.
+//
+// Each tag that MinVer reads counts, also one whose version IsReleaseVersion refuses. MinVer stops at
+// such a tag too, and ignores the case of the letters in the prefix.
+//
+// For two tags with the same version, MinVer takes the one that it finds first, and OrderByDescending
+// keeps that order.
+string LastTag(string prefix)
+{
+    static string TagOf(string reference)
+    {
+        var tag = reference.Substring("refs/tags/".Length);
+        return tag.EndsWith("^{}", StringComparison.Ordinal) ? tag.Substring(0, tag.Length - "^{}".Length) : tag;
+    }
+
+    // Each line is a commit and then its parents. The first line is this commit.
+    var history = GitLines(
+            new ProcessArgumentBuilder().Append("rev-list").Append("--parents").Append("HEAD"),
+            exitCodes: new[] { 0 })
+        .Select(line => line.Split(' '))
+        .ToList();
+    var parentsOf = history.ToDictionary(shas => shas[0], shas => shas.Skip(1).ToList(), StringComparer.Ordinal);
+
+    // Each line is an object and then a tag that names it. An annotated tag has two lines. The first line
+    // has the tag object, which is not in the history. The second line has the commit, and ^{} after the
+    // tag. git show-ref ends with 1 when the repository has no tag.
+    var tagsOf = GitLines(
+            new ProcessArgumentBuilder().Append("show-ref").Append("--tags").Append("--dereference"),
+            exitCodes: new[] { 0, 1 })
+        .Select(line => line.Split(' '))
+        .Select(fields => (Sha: fields[0], Tag: TagOf(fields[1])))
+        .Where(pair =>
+            pair.Tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && IsVersionThatMinVerReads(pair.Tag.Substring(prefix.Length)))
+        .ToLookup(pair => pair.Sha, pair => pair.Tag, StringComparer.Ordinal);
+
+    var nearest = new List<string>();
+    var visited = new HashSet<string>(StringComparer.Ordinal);
+    var next = new Stack<string>();
+    next.Push(history[0][0]);
+    while (next.Count > 0)
+    {
+        var commit = next.Pop();
+        if (!visited.Add(commit))
+        {
+            continue;
+        }
+
+        if (tagsOf.Contains(commit))
+        {
+            nearest.AddRange(tagsOf[commit]);
+            continue;
+        }
+
+        // The stack gives the first parent first, which is the order of MinVer.
+        foreach (var parent in Enumerable.Reverse(parentsOf[commit]))
+        {
+            next.Push(parent);
+        }
+    }
+
+    return nearest
+        .OrderByDescending(tag => tag.Substring(prefix.Length), Comparer<string>.Create(CompareVersionsAsMinVer))
         .FirstOrDefault();
 }
 
-// Compares two versions that IsReleaseVersion accepts, in the order that SemVer 2.0.0 gives them. A
-// version is after each of its prereleases: 0.3.0-0.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0, 0.10.0.
-int CompareReleaseVersions(string left, string right)
+// Compares two versions that IsVersionThatMinVerReads accepts, in the order of MinVer, which is that of
+// NuGet.Versioning. A version is after each of its prereleases: 0.3.0-0.1, 0.3.0-rc.1, 0.3.0-rc.2,
+// 0.3.0, 0.10.0. The order is not that of git. With --sort=-v:refname, git puts 0.3.0-rc.1 before 0.3.0.
+//
+// It is also not that of SemVer 2.0.0 in two points. It ignores the case of a prerelease part. And a label
+// is a number only when an int can hold it, thus a larger number is text, and -5 is a number.
+int CompareVersionsAsMinVer(string left, string right)
 {
-    static string[] NumbersOf(string version) => version.Split('-')[0].Split('.');
+    static string WithoutMetadata(string version) => version.Split('+')[0];
+
+    static IEnumerable<int> NumbersOf(string version) =>
+        version.Split('-')[0].Split('.').Select(number => int.Parse(number, CultureInfo.InvariantCulture));
 
     static string[] LabelsOf(string version) =>
         version.Contains('-') ? version.Substring(version.IndexOf('-') + 1).Split('.') : Array.Empty<string>();
 
-    static bool IsNumber(string label) => label.All(character => character >= '0' && character <= '9');
+    static int? NumberOf(string label) =>
+        int.TryParse(label, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null;
 
-    // A number has no zero before it, thus the longer number is the larger one.
-    static int CompareNumbers(string left, string right) =>
-        left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left, right);
-
-    // A label that is a number is before a label that is not one. Two other labels are in ASCII order.
+    // A label that is a number is before a label that is not one.
     static int CompareLabels(string left, string right) =>
-        (IsNumber(left), IsNumber(right)) switch
+        (NumberOf(left), NumberOf(right)) switch
         {
-            (true, true) => CompareNumbers(left, right),
-            (true, false) => -1,
-            (false, true) => 1,
-            _ => string.CompareOrdinal(left, right),
+            (int leftNumber, int rightNumber) => leftNumber.CompareTo(rightNumber),
+            (int, null) => -1,
+            (null, int) => 1,
+            _ => StringComparer.OrdinalIgnoreCase.Compare(left, right),
         };
 
-    var numbers = NumbersOf(left).Zip(NumbersOf(right), CompareNumbers).FirstOrDefault(result => result != 0);
+    left = WithoutMetadata(left);
+    right = WithoutMetadata(right);
+
+    var numbers = NumbersOf(left)
+        .Zip(NumbersOf(right), (leftNumber, rightNumber) => leftNumber.CompareTo(rightNumber))
+        .FirstOrDefault(result => result != 0);
     if (numbers != 0)
     {
         return numbers;
