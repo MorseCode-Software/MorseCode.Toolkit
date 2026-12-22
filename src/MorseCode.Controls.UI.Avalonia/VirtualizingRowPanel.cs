@@ -152,11 +152,14 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
+#if !NET9_0
+    // Avalonia 11 has these two members on ILogicalScrollable only.
     /// <inheritdoc />
     bool IScrollable.CanHorizontallyScroll => this.Scrollable.CanHorizontallyScroll;
 
     /// <inheritdoc />
     bool IScrollable.CanVerticallyScroll => this.Scrollable.CanVerticallyScroll;
+#endif
 
     /// <inheritdoc />
     bool ILogicalScrollable.IsLogicalScrollEnabled => true;
