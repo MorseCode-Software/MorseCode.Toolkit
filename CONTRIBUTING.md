@@ -313,6 +313,12 @@ normal priority. That call runs after the work the dispatcher is already doing, 
 in the same piece of work joins the batch. Normal priority comes before rendering, so no frame shows
 half a batch.
 
+A batch can also start inside a layout, when a template that the layout builds gets its values, or
+just before one, when a window opens and runs its first layout at once. Nothing on the dispatcher runs
+before that layout. Avalonia also gives no style to a control between `BeginInit()` and `EndInit()`,
+so the combo box would have no size in it. So the control ends the batch when it is measured, if the
+dispatcher hasn't yet.
+
 `EndInit()` still applies the list first and the selection second. When the new list doesn't have the
 old item, the base's `SelectedItem` changes to `null` between the two, and a two-way binding on it
 writes that. So the control registers a `SelectedItem` property of its own, which changes once, after

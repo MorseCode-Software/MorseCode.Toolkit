@@ -283,6 +283,13 @@ the new list lost, where it was raised after.
 Fixed: ComboBox could select an item that it had shown with an earlier list, and write it to the view
 model, when a new list had that item again and the view model had no selected item.
 
+Fixed: ComboBox had no style and no size in a layout that ran before the dispatcher did its next work,
+which is so for the first layout of a window and for a template that a layout builds. A dialog with
+SizeToContent and CenterOwner whose content came from a data template opened with no size, and then
+stayed off the center of its owner. A list made containers for more rows than fit on the screen, one
+for each item when the combo box was all of the row. The combo box now has its style, its values, and
+its size in that layout.
+
 New: RunOnDispatcher, an extension method of the Stream and the Cell of SodaFlow. It listens to the
 stream or the cell, and runs the handler on the IDispatcher that the caller gives, such as
 Dispatcher.UIThread. The handler runs after the transaction, in the sequence of the transactions, so

@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -297,6 +300,107 @@ public sealed class ComboBoxTests
                 await Assert.That(failures).IsEmpty();
             });
 
+    // Window.Show runs the first layout before the dispatcher runs its next work. A window that takes the
+    // size of its content uses that layout for its size and its place.
+    [Test]
+    public Task AWindowThatTheControlFillsHasItsSizeWhenItOpens() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                (Size opened, Size settled) = OpenAWindowAround(isUsual: false);
+                (Size usual, _) = OpenAWindowAround(isUsual: true);
+
+                await Assert.That(opened).IsEqualTo(expected: usual);
+                await Assert.That(settled).IsEqualTo(expected: usual);
+            });
+
+    // A panel makes a container until the containers fill the screen. A row with no height gets it to make
+    // one for each item.
+    [Test]
+    public Task ARowOfAListHasItsHeightInTheLayoutThatMakesIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                IReadOnlyList<object?> rows =
+                [
+                    .. Enumerable.Range(start: 0, count: 200)
+                        .Select(selector: static _ => new SelectionModel(items: ["A", "B"], selected: "B"))
+                ];
+
+                GivenRowsModel source = new();
+                source.Give(value: new VirtualRows(TotalCount: rows.Count, Offset: 0, Items: rows));
+
+                VirtualizingItemsControl list = new()
+                {
+                    ItemTemplate =
+                        new FuncDataTemplate<SelectionModel>(
+                            build: static (_, _) => Shown.Bound(mode: BindingMode.TwoWay),
+                            supportsRecycling: true),
+                    Source = source
+                };
+
+                Window window = new() { Content = list, Width = 300, Height = 200 };
+                window.Show();
+                int containersAtTheStart = list.GetRealizedContainers().Count();
+                Shown.Settle();
+                window.UpdateLayout();
+                int firstPosition = list.GetRealizedContainers().Min(selector: list.IndexFromContainer);
+                window.Close();
+
+                await Assert.That(containersAtTheStart).IsLessThan(maximum: 20);
+                await Assert.That(firstPosition).IsEqualTo(expected: 0);
+            });
+
+    // A panel that uses its rows again gives a row the next view model in its measure. The combo box of the row
+    // keeps its size and its place in the tree, thus only the batch can ask for the measure.
+    [Test]
+    public Task AViewModelThatALayoutGivesShowsInThatLayout() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                ComboBox box = Shown.Bound(mode: BindingMode.TwoWay);
+
+                ModelInMeasure row = new()
+                {
+                    Child = box,
+                    Next = new SelectionModel(items: ["A", "B"], selected: "B")
+                };
+
+                Window window = new() { Content = row, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                SelectionModel next = new(items: ["C", "D"], selected: "D");
+                row.Next = next;
+                row.InvalidateMeasure();
+                window.UpdateLayout();
+                object? shownItem = box.SelectionBoxItem;
+                window.Close();
+
+                await Assert.That(shownItem).IsEqualTo(expected: "D");
+                await Assert.That(next.Writes).IsEmpty();
+            });
+
+    // With an open list, the end of a batch scrolls to the new item. That scroll runs a layout, which measures
+    // the control while the batch ends.
+    [Test]
+    public Task ABatchEndsWhileTheListIsOpen() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+                shown.Box.IsDropDownOpen = true;
+                shown.Layout();
+
+                model.Post(Change.Items("C", "D"), Change.Selected(value: "D"));
+                Shown.Settle();
+                shown.Layout();
+
+                await Assert.That(model.Writes).IsEmpty();
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "D");
+            });
+
     [Test]
     public Task ABindingInXamlBatches() =>
         TestApplication.Run(
@@ -412,6 +516,44 @@ public sealed class ComboBoxTests
                 await Assert.That(shown.Box.SelectedItem).IsNull();
             });
 
+    private static (Size Opened, Size Settled) OpenAWindowAround(bool isUsual)
+    {
+        SelectionModel model = new(items: ["A long name of an item", "B"], selected: "A long name of an item");
+
+        Window window = new()
+        {
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ContentTemplate =
+                new FuncDataTemplate<SelectionModel>(
+                    build: (_, _) => isUsual ? Shown.UsualBound() : Shown.Bound(mode: BindingMode.TwoWay)),
+            Content = model
+        };
+
+        window.Show();
+        Size opened = window.ClientSize;
+        Shown.Settle();
+        window.UpdateLayout();
+        Size settled = window.ClientSize;
+        window.Close();
+
+        return (Opened: opened, Settled: settled);
+    }
+
+    private sealed class ModelInMeasure : Decorator
+    {
+        public SelectionModel? Next { get; set; }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            if (this.Child is { } child)
+            {
+                child.DataContext = this.Next;
+            }
+
+            return base.MeasureOverride(availableSize: availableSize);
+        }
+    }
+
     // A combo box in a window. It binds to a model and has the first values of the model.
     private sealed class Shown : IDisposable
     {
@@ -430,14 +572,22 @@ public sealed class ComboBoxTests
 
         public static Shown InCode(SelectionModel model, BindingMode mode = BindingMode.TwoWay)
         {
-            ComboBox box = new() { DataContext = model };
+            ComboBox box = Bound(mode: mode);
+            box.DataContext = model;
+
+            return new Shown(box: box, model: model);
+        }
+
+        public static ComboBox Bound(BindingMode mode)
+        {
+            ComboBox box = new();
             box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
 
             box.Bind(
                 property: ComboBox.SelectedItemProperty,
                 binding: new ReflectionBinding(path: "Selected") { Mode = mode });
 
-            return new Shown(box: box, model: model);
+            return box;
         }
 
         public static Shown InCodeThroughTheBase(SelectionModel model)
@@ -461,18 +611,28 @@ public sealed class ComboBoxTests
 
         public static Shown Usual(SelectionModel model)
         {
-            global::Avalonia.Controls.ComboBox box = new() { DataContext = model };
+            global::Avalonia.Controls.ComboBox box = UsualBound();
+            box.DataContext = model;
+
+            return new Shown(box: box, model: model);
+        }
+
+        public static global::Avalonia.Controls.ComboBox UsualBound()
+        {
+            global::Avalonia.Controls.ComboBox box = new();
             box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
 
             box.Bind(
                 property: SelectingItemsControl.SelectedItemProperty,
                 binding: new ReflectionBinding(path: "Selected") { Mode = BindingMode.TwoWay });
 
-            return new Shown(box: box, model: model);
+            return box;
         }
 
         // Runs the work of the dispatcher, which includes the posted changes and the end of a batch.
         public static void Settle() => Dispatcher.UIThread.RunJobs();
+
+        public void Layout() => this.window.UpdateLayout();
 
         public void Dispose() => this.window.Close();
     }

@@ -68,8 +68,11 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
             defaultBindingMode: BindingMode.TwoWay,
             enableDataValidation: true);
 
-    // True from the start of a batch until the end that the dispatcher runs.
+    // True from the start of a batch until EndInit returns.
     private bool isBatching;
+
+    // True while EndInit runs.
+    private bool isEnding;
 
     // The index of the selected item at the start of the batch.
     private int indexAtStart;
@@ -131,6 +134,17 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
             state: state,
             error: error);
 
+    // A template that a layout builds, and the first layout of a window, can start a batch that no work of the
+    // dispatcher ends before the frame. Between BeginInit and EndInit, the control also gets no style, thus it
+    // has no size. The changes of the current item are here by the time of the measure, so the batch ends.
+    /// <inheritdoc />
+    protected override Size MeasureCore(Size availableSize)
+    {
+        this.EndBatch();
+
+        return base.MeasureCore(availableSize: availableSize);
+    }
+
     // Avalonia applies each change when it arrives. When its list changes, it clears its selection, and then it
     // selects the item that it showed before, if the new list has that item. A two-way binding writes each of
     // these values back. When the selected item arrives before the list, it cannot find the item and loses it.
@@ -139,8 +153,9 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     // old item. Thus, this control has a property of its own, which a binding does not see change in a batch.
     //
     // The end of the batch runs after the work that the dispatcher already has, at the same priority.
-    // Each change that the current item gives thus joins the batch. Normal priority comes before
-    // the render, thus no frame shows the values of half a batch.
+    // Each change that the current item gives thus joins the batch. Normal priority comes before the render.
+    // A batch that starts in the render, which runs the layout, ends in the measure. Thus, no frame shows the
+    // values of half a batch.
     private void StartBatch()
     {
         if (this.isBatching)
@@ -150,6 +165,9 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
 
         this.isBatching = true;
         this.indexAtStart = this.SelectedIndex;
+
+        // The measure ends the batch, and a change of the two values does not always ask for one.
+        this.InvalidateMeasure();
         this.BeginInit();
 #if !NET10_0_OR_GREATER
         Dispatcher.UIThread.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);
@@ -160,6 +178,15 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
 
     private void EndBatch()
     {
+        // The measure ended the batch before the dispatcher did, or EndInit runs a layout. With an open list, it
+        // scrolls to the selected item, and that scroll measures this control again.
+        if (!this.isBatching || this.isEnding)
+        {
+            return;
+        }
+
+        this.isEnding = true;
+
         try
         {
             this.KeepSelectedItem();
@@ -168,6 +195,7 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         finally
         {
             this.isBatching = false;
+            this.isEnding = false;
         }
 
         this.RaiseSelectedItem();
