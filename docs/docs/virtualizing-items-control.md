@@ -283,8 +283,9 @@ it or makes a new one, and only a new request scrolls again. A source that answe
 thus does not hold the list on the position.
 
 `CreateVirtualItemsSource` takes a `Stream<int>` of positions. The request starts as `None`, and
-each position makes it `Some` of a `ScrollRequest`: the position, and a number that goes up with
-every request. A report of that same request clears it. Two requests for one position have different
+each position makes it `Some` of a `ScrollRequest`: the position, a number that goes up with every
+request, and an attempt, which is 0 here. Only a request [by key](#scroll-to-a-key) can have a later
+attempt. A report of that same request clears it. Two requests for one position have different
 numbers, so the control scrolls for the second one too.
 
 Every overload takes an optional `Stream<Unit>` of clears. Each firing of it sets the request to

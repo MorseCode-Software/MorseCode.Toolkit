@@ -38,7 +38,8 @@ one value, so the control applies both in one update and never shows a count wit
 different instant. Before, the two arrived one after the other, and the list was updated twice.
 
 The scroll protocol is also new. The control no longer writes none to ScrollRequest. A request is
-now a ScrollRequest: the position, and a number that goes up at each request. The control runs
+now a ScrollRequest: the position, a number that goes up at each request, and an attempt that goes
+up when the source refuses the report of a request. The control runs
 ScrollHandled with the request that it handled, and the view model clears a request only if it is
 still that one. A request that the view model made while the report was on its way was cleared
 with the old one before. The control also reports each request once and does not scroll for it

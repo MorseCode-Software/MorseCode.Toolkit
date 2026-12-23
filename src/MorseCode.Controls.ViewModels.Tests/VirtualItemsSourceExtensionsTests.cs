@@ -69,7 +69,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 5, number: 0));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 5, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 5, Number: 0, Attempt: 0));
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -512,7 +512,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 0));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
         requests.Send(value: 10);
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 0, number: 1));
@@ -743,10 +743,10 @@ public sealed class VirtualItemsSourceExtensionsTests
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
         Maybe<ScrollRequest> afterTheEdit = source.ScrollRequest.Value;
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
         Maybe<ScrollRequest> afterTheReportOfTheOldPosition = source.ScrollRequest.Value;
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0) { Attempt = 1 });
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0, Attempt: 1));
         Maybe<ScrollRequest> afterTheReportOfTheNewValue = source.ScrollRequest.Value;
 
         // A refusal uses no number of the sequence of the requests, and a new request has no attempt.
@@ -782,7 +782,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         requests.Send(value: 30);
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0, Attempt: 0));
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -807,13 +807,13 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         requests.Send(value: 30);
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
         List<Maybe<ScrollRequest>> values = [];
         using IListener listener = source.ScrollRequest.Cell.Updates().Listen(handler: values.Add);
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0));
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0, Attempt: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
         await Assert.That(source.ScrollRequest.Value)
             .IsEqualTo(expected: Asked(position: 1, number: 0, attempt: 1));
@@ -845,7 +845,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         Maybe<ScrollRequest> handledByTheControl = source.ScrollRequest.Value;
 
         edits.Send(value: CollectionEdit<int, int, int>.Remove(0));
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0, Attempt: 0));
         Maybe<ScrollRequest> afterTheReport = source.ScrollRequest.Value;
 
         edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 100, state: 0)));
@@ -853,7 +853,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 11, state: 0)));
         Maybe<ScrollRequest> afterTheReturn = source.ScrollRequest.Value;
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0) { Attempt = 1 });
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0, Attempt: 1));
 
         await Assert.That(handledByTheControl).IsEqualTo(expected: Asked(position: 11, number: 0));
         await Assert.That(afterTheReport).IsEqualTo(expected: Asked(position: 10, number: 0, attempt: 1));
@@ -890,7 +890,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         using (source.ScrollRequest.Cell.Updates().Listen(handler: valuesOfTheReport.Add))
         {
-            source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 3, Number: 0));
+            source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 3, Number: 0, Attempt: 0));
         }
 
         Maybe<ScrollRequest> afterTheReport = source.ScrollRequest.Value;
@@ -928,7 +928,7 @@ public sealed class VirtualItemsSourceExtensionsTests
             action: () =>
             {
                 edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
-                source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+                source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
             });
 
         await Assert.That(source.ScrollRequest.Value)
@@ -957,7 +957,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         requests.Send(value: 40);
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 1));
     }
@@ -1544,7 +1544,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
     private static Maybe<ScrollRequest> Asked(int position, long number, int attempt = 0) =>
         Maybe<ScrollRequest>.Some(
-            value: new ScrollRequest(Position: position, Number: number) { Attempt = attempt });
+            value: new ScrollRequest(Position: position, Number: number, Attempt: attempt));
 
     // A report of a control with no positions on each side: it wants rows for the positions that show.
     private static ReportedRange Reported(int first, int count) =>

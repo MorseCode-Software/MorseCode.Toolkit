@@ -201,7 +201,8 @@ internal static class ScrollRequestExtensions
 
         internal State Ask(int position) =>
             new(
-                Request: Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: position, Number: this.Next)),
+                Request: Maybe<ScrollRequest>.Some(
+                    value: new ScrollRequest(Position: position, Number: this.Next, Attempt: 0)),
                 Next: this.Next + 1);
 
         internal State Clear() => this with { Request = Maybe<ScrollRequest>.None };
@@ -257,6 +258,6 @@ internal static class ScrollRequestExtensions
             this.Asked.SelectMany(
                 transformation: asked => keys.IndexOf(key: asked.Key),
                 collation: static (asked, position) =>
-                    new ScrollRequest(Position: position, Number: asked.Number) { Attempt = asked.Attempt });
+                    new ScrollRequest(Position: position, Number: asked.Number, Attempt: asked.Attempt));
     }
 }

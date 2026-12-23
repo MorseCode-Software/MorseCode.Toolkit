@@ -124,7 +124,8 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
                 await Assert.That(list.Request)
                     .IsEqualTo(
-                        expected: Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: 703, Number: 0)));
+                        expected: Maybe<ScrollRequest>.Some(
+                            value: new ScrollRequest(Position: 703, Number: 0, Attempt: 0)));
 
                 // A new request for the same key has a new number, and the control scrolls for it.
                 list.Requests.Send(value: 299);
@@ -173,7 +174,8 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
                 await Assert.That(list.Request)
                     .IsEqualTo(
-                        expected: Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: 700, Number: 0)));
+                        expected: Maybe<ScrollRequest>.Some(
+                            value: new ScrollRequest(Position: 700, Number: 0, Attempt: 0)));
 
                 await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 6000);
             });
@@ -307,7 +309,8 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
                 await Assert.That(list.Request)
                     .IsEqualTo(
-                        expected: Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: 701, Number: 0)));
+                        expected: Maybe<ScrollRequest>.Some(
+                            value: new ScrollRequest(Position: 701, Number: 0, Attempt: 0)));
 
                 Control? container = shown.List.ContainerFromIndex(index: 900);
                 double top = container?.TranslatePoint(point: default, relativeTo: shown.Scroller)?.Y ?? double.NaN;

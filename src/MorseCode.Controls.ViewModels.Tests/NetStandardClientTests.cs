@@ -47,11 +47,11 @@ public sealed class NetStandardClientTests
         await Assert
             .That(
                 ValueEdits.Edit(
-                    request: new ScrollRequest(Position: 1, Number: 1),
+                    request: new ScrollRequest(Position: 1, Number: 1, Attempt: 0),
                     position: 7,
                     number: 2,
                     attempt: 3))
-            .IsEqualTo(expected: new ScrollRequest(Position: 7, Number: 2) { Attempt = 3 });
+            .IsEqualTo(expected: new ScrollRequest(Position: 7, Number: 2, Attempt: 3));
 
     [Test]
     public async Task ANetStandardLibrarySetsThePropertiesOfTheRows()

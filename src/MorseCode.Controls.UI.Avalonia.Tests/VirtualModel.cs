@@ -64,7 +64,7 @@ internal sealed class VirtualModel : IVirtualItemsSource
                             f: held =>
                                 new Held(
                                     Request: Maybe<ScrollRequest>.Some(
-                                        value: new ScrollRequest(Position: position, Number: held.Next)),
+                                        value: new ScrollRequest(Position: position, Number: held.Next, Attempt: 0)),
                                     Next: held.Next + 1)))
                 .OrElse(
                     stream2: handledReports.Map(

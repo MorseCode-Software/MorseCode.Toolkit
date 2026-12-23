@@ -57,7 +57,7 @@ public sealed class ScrollRequestExtensionsTests
         ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
 
         requests.Send(value: 700);
-        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
+        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -71,7 +71,7 @@ public sealed class ScrollRequestExtensionsTests
 
         requests.Send(value: 700);
         requests.Send(value: 800);
-        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
+        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 800, number: 1));
     }
@@ -105,7 +105,7 @@ public sealed class ScrollRequestExtensionsTests
 
         requests.Send(value: 700);
         requests.Send(value: 700);
-        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
+        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 1));
     }
@@ -136,7 +136,7 @@ public sealed class ScrollRequestExtensionsTests
         scroll.Request.PropertyChanged += (_, _) => seen.Add(item: scroll.Request.Value);
 
         requests.Send(value: 700);
-        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0));
+        scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
         requests.Send(value: 700);
 
         await Assert.That(seen)
@@ -238,7 +238,7 @@ public sealed class ScrollRequestExtensionsTests
     }
 
     private static Maybe<ScrollRequest> Asked(int position, long number) =>
-        Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: position, Number: number));
+        Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: position, Number: number, Attempt: 0));
 
     private static Exception Catch(Action action)
     {
