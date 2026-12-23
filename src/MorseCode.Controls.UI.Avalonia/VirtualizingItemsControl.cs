@@ -1105,8 +1105,12 @@ public class VirtualizingItemsControl : ItemsControl
 
         this.ReadSource(source: newSource);
 
-        // A request of the new source can equal the request that the control handled before. Then, the
-        // value does not change, and no change asks for a scroll or keeps the number.
+        // The control forgets the last number of the previous source. Without that, a scroll of the user before
+        // the first request of the new source marks that number as left. The control then ignores the request of
+        // the new source with the same number.
+        //
+        // The new source can already have a request, and that request can equal the last value. Then, the value
+        // does not change, and no change keeps the number or asks for a scroll. Thus, this method does both.
         this.lastRequestNumber = Maybe<long>.None;
         this.KeepRequestNumber();
         this.RequestScroll();

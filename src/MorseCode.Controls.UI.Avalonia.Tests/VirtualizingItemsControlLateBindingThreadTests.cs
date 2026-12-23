@@ -343,6 +343,33 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 await Assert.That(second.Request).IsEqualTo(expected: Maybe<ScrollRequest>.None);
             });
 
+    // The user scrolls the list of the second source before that source has a request. The user left no request
+    // of it, thus its request 0 scrolls the list.
+    [Test]
+    public Task AScrollBeforeTheFirstRequestOfANewSourceDoesNotLeaveThatRequest() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                KeyedList first = new();
+                KeyedList second = new();
+                using ViewModelBase firstOwner = first.ViewModel;
+                using ViewModelBase secondOwner = second.ViewModel;
+                using ShownVirtual shown = new(model: first.Source, buffer: 0);
+                AskAndLeave(list: first, shown: shown);
+
+                shown.List.Source = second.Source;
+                Drain(scheduler: second.Scheduler, shown: shown);
+
+                shown.Scroller.Offset = new Vector(x: 0, y: 3000);
+                shown.Settle();
+
+                second.Requests.Send(value: 99);
+                Drain(scheduler: second.Scheduler, shown: shown);
+
+                await Assert.That(PositionOf(shown: shown, text: "Row 99")).IsEqualTo(expected: 900);
+                await Assert.That(second.Request).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+            });
+
     // The second source has a request that equals the request of the first, thus the value of the control
     // does not change with the source. The user leaves the request of the second source too.
     [Test]
