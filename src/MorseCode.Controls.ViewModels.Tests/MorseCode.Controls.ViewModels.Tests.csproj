@@ -44,6 +44,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="NetStandardClientTests.cs"/>
         <Compile Include="ScrollRequestExtensionsTests.cs"/>
         <Compile Include="VirtualItemsSourceExtensionsTests.cs"/>
         <Compile Include="VirtualRow.cs"/>
@@ -51,6 +52,8 @@
 
     <ItemGroup>
         <ProjectReference Include="..\MorseCode.Controls.ViewModels\MorseCode.Controls.ViewModels.csproj"/>
+        <!-- A netstandard2.0 library, which these tests run with the build of their own target. -->
+        <ProjectReference Include="..\MorseCode.Controls.ViewModels.NetStandardClient\MorseCode.Controls.ViewModels.NetStandardClient.csproj"/>
         <!-- The tests build a ViewModelBase, as a view model does. -->
         <ProjectReference Include="..\MorseCode.Mvvm\MorseCode.Mvvm.csproj"/>
     </ItemGroup>
