@@ -112,14 +112,18 @@ public interface IVirtualItemsSource
     ///     <para>
     ///         A scroll of the user ends the wait of a value. The control then does not scroll back
     ///         and does not report the value, because its row did not show. The value stays until the
-    ///         view model clears or replaces it.
+    ///         view model clears or replaces it. The control also does not scroll for a later value
+    ///         with the same number. Only a value with a different number is a new request.
     ///     </para>
     ///     <para>
     ///         A source that <c>CreateVirtualItemsSourceByKey</c> makes moves a request that waits
     ///         to the new position of its key, and keeps the number. That is a different value.
-    ///         Thus, the control scrolls to the position of the value that it has. After a report
-    ///         with a position that the key left, the request has a new number. That is a
-    ///         different value too, and the control scrolls and reports again.
+    ///         Thus, a control that still waits scrolls to the position of the value that it has. The
+    ///         request is none while the collection does not have the key, and comes back with the
+    ///         key. A scroll of the user in that time also ends the wait. After a report with a
+    ///         position that the key left, the request has the same number and the next
+    ///         <see cref="ViewModels.ScrollRequest.Attempt" />. That is a different value too, and
+    ///         the control scrolls and reports again, unless the user scrolled after the report.
     ///     </para>
     /// </remarks>
     IOneWayBindableValue<Maybe<ScrollRequest>> ScrollRequest { get; }
@@ -139,8 +143,8 @@ public interface IVirtualItemsSource
     ///         The request of a source that <c>CreateVirtualItemsSourceByKey</c> makes can move
     ///         before the report arrives. The report then has the number of the request and a
     ///         position that the key left. Such a report does not clear the request. The request
-    ///         gets a new number, and the control handles it as a new request. Thus, a request
-    ///         never has a number that the control reported.
+    ///         keeps its number and gets the next attempt. Thus, a request is never equal to a
+    ///         value that the control reported.
     ///     </para>
     /// </remarks>
     IBindableAction<ScrollRequest> ScrollHandled { get; }

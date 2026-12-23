@@ -147,13 +147,23 @@ public class VirtualizingItemsControl : ItemsControl
 
     // True from the moment that the control is done with the request that it holds until the request or
     // the source changes. The control is done when it handled the request, and when a newer scroll ended
-    // the wait of the request. The view model clears the request after it receives the report, and that
-    // can take a moment.
+    // the wait of the request. In the second case, it stays done when the request gets only a new
+    // position. The view model clears the request after it receives the report, and that can take a moment.
     private bool isRequestDone;
 
-    // The position of the last call of ScrollIntoView that found a placeholder there, or a row before
-    // the start of the panel. The control scrolls to it again when its row comes or after a new measure,
-    // as for a request. It has nothing to report.
+    // The number of the last request of the source. It stays when the request goes to none, because a
+    // source by key gives the same request again when its key returns.
+    private Maybe<long> lastRequestNumber = Maybe<long>.None;
+
+    // The number of the last request at the last scroll of the user, or call of ScrollIntoView. A source
+    // by key gives that request a new position with the same number when an edit moves its key, and a new
+    // attempt when it refuses the report. Such a value is not a new request, and the control does not scroll
+    // for it.
+    private Maybe<long> leftRequestNumber = Maybe<long>.None;
+
+    // The position of the last call of ScrollIntoView, if it must wait. It waits when it has a placeholder,
+    // when its row is before the start of the panel, and when the list cannot scroll yet. The control
+    // scrolls to it again as for a request, but it has nothing to report.
     private Maybe<int> positionToShow = Maybe<int>.None;
 
     // True from rows that came to the screen while the list was at its end until the next scroll.
@@ -314,7 +324,7 @@ public class VirtualizingItemsControl : ItemsControl
     // Avalonia does not let a control override the method of ItemsControl. Thus, this method hides it.
     /// <summary>
     ///     Scrolls the list so that the position shows, and scrolls again when the row of
-    ///     the position comes.
+    ///     the position comes. A list that does not show yet scrolls when it shows.
     /// </summary>
     /// <param name="index">The position.</param>
     /// <remarks>
@@ -330,16 +340,25 @@ public class VirtualizingItemsControl : ItemsControl
     ///         wait of that request. The control does not report it.
     ///     </para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The call is not on the UI thread.
+    /// </exception>
     public new void ScrollIntoView(int index)
     {
+        // Avalonia checks the thread only when the panel scrolls, which is after the change of the fields.
+        // For a list that cannot scroll yet, it does not check at all.
+        this.VerifyAccess();
+
         // The call is a newer wish of the app than the scrolls that wait.
         this.EndWaits();
         this.ScrollTo(position: index);
 
-        bool waitsForItsRow =
+        // A list that does not show, or that had no layout yet, does not scroll. The position then waits,
+        // also when its row is there.
+        bool mustWait =
             index >= 0
             && index < this.items.Count
-            && this.items[index: index] is RowPlaceholder;
+            && (this.items[index: index] is RowPlaceholder || !this.CanScrollTo(position: index));
 
         // The control tries again after a new measure, as TryShowRow does for a request.
         bool isBeforeThePanel = this.IsBeforeThePanel(position: index);
@@ -350,7 +369,7 @@ public class VirtualizingItemsControl : ItemsControl
         }
 
         this.positionToShow =
-            waitsForItsRow || isBeforeThePanel ? Maybe<int>.Some(value: index) : Maybe<int>.None;
+            mustWait || isBeforeThePanel ? Maybe<int>.Some(value: index) : Maybe<int>.None;
     }
 
     // The request of the view model to show a position. The control scrolls until the row of the
@@ -507,13 +526,17 @@ public class VirtualizingItemsControl : ItemsControl
             this.RefreshContainers();
         }
 
-        // A new request value is a request that the control has not handled. A request comes after
-        // the last call of ScrollIntoView, thus it replaces the position of that call.
+        // A new request value is a request that the control has not handled, unless its number is that of
+        // a request that the user left. A request comes after the last call of ScrollIntoView, thus it
+        // replaces the position of that call.
         if (change.Property == ScrollRequestProperty)
         {
-            this.isRequestDone = false;
+            this.KeepRequestNumber();
 
-            if (this.ScrollRequest.HasValue())
+            this.isRequestDone =
+                this.ScrollRequest.HasValue() && this.lastRequestNumber.Equals(other: this.leftRequestNumber);
+
+            if (this.WaitingRequest().HasValue())
             {
                 this.positionToShow = Maybe<int>.None;
             }
@@ -1004,12 +1027,17 @@ public class VirtualizingItemsControl : ItemsControl
 
     // Stops the wait of the request and the scrolls that the control does for itself. The row of the
     // request did not show, thus the control does not report the request. The source keeps it, and only
-    // a new request value scrolls again.
+    // a request with a different number scrolls again.
     private void EndWaits()
     {
         this.isRequestDone = true;
+        this.leftRequestNumber = this.lastRequestNumber;
         this.StopOwnScrolls();
     }
+
+    private void KeepRequestNumber() =>
+        this.lastRequestNumber =
+            this.ScrollRequest.Map(f: static request => request.Number).OrElse(b: this.lastRequestNumber);
 
     private void OnContainerChange()
     {
@@ -1056,7 +1084,9 @@ public class VirtualizingItemsControl : ItemsControl
 
         // The control handled no request of the new source. The clear of the previous source can come after
         // this change, and the control does not follow that source now. Thus, the mark must not wait for it.
+        // The numbers of each source start at 0, thus the control also forgets the number that the user left.
         this.isRequestDone = false;
+        this.leftRequestNumber = Maybe<long>.None;
         this.StopOwnScrolls();
 
         if (newSource is null)
@@ -1075,8 +1105,14 @@ public class VirtualizingItemsControl : ItemsControl
 
         this.ReadSource(source: newSource);
 
-        // A request of the new source can equal the request that the control handled before. Then, the
-        // value does not change, and no change asks for a scroll.
+        // The control forgets the last number of the previous source. Without that, a scroll of the user before
+        // the first request of the new source marks that number as left. The control then ignores the request of
+        // the new source with the same number.
+        //
+        // The new source can already have a request, and that request can equal the last value. Then, the value
+        // does not change, and no change keeps the number or asks for a scroll. Thus, this method does both.
+        this.lastRequestNumber = Maybe<long>.None;
+        this.KeepRequestNumber();
         this.RequestScroll();
 
         // The new source has no report yet.

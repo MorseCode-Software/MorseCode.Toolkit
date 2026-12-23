@@ -4,7 +4,10 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using MorseCode.Mvvm;
 using SodaFlow;
@@ -26,6 +29,18 @@ public sealed class VirtualizingItemsControlTests
     private const string Placeholder = "placeholder";
 
     private static readonly int[] Source = [1, 2, 3];
+
+    /// <summary>
+    ///     The states in which a list cannot scroll.
+    /// </summary>
+    public enum CannotScroll
+    {
+        BeforeTheWindowShows,
+        HiddenFromTheStart,
+        Hidden,
+        HiddenByAParent,
+        OutOfTheTree
+    }
 
     [Test]
     public Task AFirstLayoutBuildsOnlyTheRowsThatShow() =>
@@ -390,6 +405,219 @@ public sealed class VirtualizingItemsControlTests
                     .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
             });
 
+    // A list that cannot scroll yet keeps the position of ScrollIntoView, as it keeps a request. It does so
+    // also when each row is there and no placeholder shows. The list then ends at the same place as a list
+    // that builds its rows on demand.
+    [Test]
+    [Arguments(CannotScroll.BeforeTheWindowShows, true)]
+    [Arguments(CannotScroll.BeforeTheWindowShows, false)]
+    [Arguments(CannotScroll.HiddenFromTheStart, true)]
+    [Arguments(CannotScroll.HiddenFromTheStart, false)]
+    [Arguments(CannotScroll.Hidden, true)]
+    [Arguments(CannotScroll.Hidden, false)]
+    [Arguments(CannotScroll.HiddenByAParent, true)]
+    [Arguments(CannotScroll.HiddenByAParent, false)]
+    [Arguments(CannotScroll.OutOfTheTree, true)]
+    [Arguments(CannotScroll.OutOfTheTree, false)]
+    public Task ScrollIntoViewOfAListThatCannotScrollYetScrollsWhenItCan(CannotScroll state, bool hasAllRows) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                IVirtualItemsSource model = hasAllRows ? AllRows(count: 1000) : new VirtualModel(total: 1000);
+
+                if (state == CannotScroll.BeforeTheWindowShows)
+                {
+                    VirtualizingItemsControl list = new() { Source = model };
+
+                    list.ItemTemplate = list.PlaceholderTemplate =
+                        new FuncDataTemplate<object>(
+                            build: static (_, _) => new Border { Height = 20 },
+                            supportsRecycling: true);
+
+                    Window window = new() { Content = list, Width = 300, Height = 200 };
+                    list.ScrollIntoView(index: 500);
+                    window.Show();
+
+                    for (int pass = 0; pass < 8; pass++)
+                    {
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+                    }
+
+                    double offset = list.GetVisualDescendants().OfType<ScrollViewer>().First().Offset.Y;
+                    window.Close();
+
+                    await Assert.That(offset).IsEqualTo(expected: 9820);
+
+                    return;
+                }
+
+                using ShownVirtual shown =
+                    state == CannotScroll.HiddenFromTheStart
+                        ? ShownVirtual.HiddenAtTheStart(model: model, buffer: 0)
+                        : new ShownVirtual(model: model, buffer: 0);
+
+                Visual hidden = state == CannotScroll.HiddenByAParent ? shown.PutInAParent() : shown.List;
+
+                if (state == CannotScroll.OutOfTheTree)
+                {
+                    shown.Remove();
+                }
+                else
+                {
+                    hidden.IsVisible = false;
+                }
+
+                shown.Settle();
+                shown.List.ScrollIntoView(index: 500);
+                shown.Settle();
+
+                if (state == CannotScroll.OutOfTheTree)
+                {
+                    shown.Return();
+                }
+
+                hidden.IsVisible = true;
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 9820);
+
+                // The scroll occurs one time. The user can then scroll away, and the list stays there after it
+                // goes away and shows again.
+                shown.Scroller.Offset = new Vector(x: 0, y: 100);
+                shown.Settle();
+                hidden.IsVisible = false;
+                shown.Settle();
+                hidden.IsVisible = true;
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 100);
+            });
+
+    // The panel of a list that cannot scroll does nothing, thus Avalonia does not check the thread there. The
+    // control checks the thread before it changes anything. The request that waits thus stays, and the list
+    // scrolls to it.
+    [Test]
+    [Arguments(CannotScroll.HiddenFromTheStart)]
+    [Arguments(CannotScroll.Hidden)]
+    public Task ScrollIntoViewOnAnotherThreadThrowsAndKeepsTheRequestThatWaits(CannotScroll state) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+
+                using ShownVirtual shown =
+                    state == CannotScroll.HiddenFromTheStart
+                        ? ShownVirtual.HiddenAtTheStart(model: model, buffer: 0)
+                        : new ShownVirtual(model: model, buffer: 0);
+
+                VirtualizingItemsControl list = shown.List;
+
+                list.IsVisible = false;
+                model.Request(position: 700);
+                shown.Settle();
+
+                await Assert.That(() => Task.Run(action: () => list.ScrollIntoView(index: 500)))
+                    .Throws<InvalidOperationException>();
+
+                list.IsVisible = true;
+                shown.Settle();
+
+                await Assert.That(Texts(shown: shown).Any(predicate: static text => text == "Row 700")).IsTrue();
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
+            });
+
+    [Test]
+    public Task ScrollIntoViewOnAnotherThreadThrowsForAListThatWasNeverShown() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualizingItemsControl list = new() { Source = AllRows(count: 1000) };
+
+                await Assert.That(() => Task.Run(action: () => list.ScrollIntoView(index: 500)))
+                    .Throws<InvalidOperationException>();
+            });
+
+    // The position goes away with the row. A list that gets long again after that does not scroll to it.
+    [Test]
+    public Task ScrollIntoViewOfAHiddenListForgetsAPositionThatTheListLoses() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                GivenRowsModel model = AllRows(count: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0);
+
+                shown.List.IsVisible = false;
+                shown.Settle();
+                shown.List.ScrollIntoView(index: 500);
+                shown.Settle();
+
+                model.Give(value: RowsOf(count: 100));
+                shown.List.IsVisible = true;
+                shown.Settle();
+                model.Give(value: RowsOf(count: 1000));
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 0);
+            });
+
+    // The newer of a request and a call of ScrollIntoView wins, also while the list does not show. Each row
+    // is there, thus only the hidden list makes the two wait.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task TheNewerOfARequestAndScrollIntoViewWinsWhileTheListIsHidden(bool requestIsNewer) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                StreamSink<int> requests = Stream.CreateSink<int>();
+
+                (ViewModelBase viewModel, IVirtualItemsSource source) =
+                    ViewModelBase.CreateBase(
+                        bindingScheduler: BindingScheduler.Immediate,
+                        continuation: (output, construct) =>
+                        {
+                            IVirtualItemsSource made =
+                                output.CreateVirtualItemsSource(
+                                    rows: Cell.Constant<IReadOnlyList<VirtualRow>>(
+                                    [
+                                        .. Enumerable.Range(start: 0, count: 1000)
+                                            .Select(selector: static position => new VirtualRow(Position: position))
+                                    ]),
+                                    scrollRequests: requests);
+
+                            return construct.Construct(constructor: viewModelBase => (viewModelBase, made));
+                        });
+
+                using ViewModelBase owner = viewModel;
+                using ShownVirtual shown = new(model: source, buffer: 0);
+
+                shown.List.IsVisible = false;
+                shown.Settle();
+
+                if (requestIsNewer)
+                {
+                    shown.List.ScrollIntoView(index: 500);
+                    requests.Send(value: 700);
+                }
+                else
+                {
+                    requests.Send(value: 700);
+                    shown.List.ScrollIntoView(index: 500);
+                }
+
+                shown.Settle();
+                shown.List.IsVisible = true;
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: requestIsNewer ? 13820 : 9820);
+
+                // ScrollIntoView ends the wait of the request, and the control does not report it.
+                await Assert.That(source.ScrollRequest.Value.HasValue()).IsEqualTo(expected: !requestIsNewer);
+            });
+
     // The request and the count change in one turn of the dispatcher, before the posted scroll runs. The
     // second change finds the scroll already posted, and the scroll reads both values when it runs.
     [Test]
@@ -716,4 +944,23 @@ public sealed class VirtualizingItemsControlTests
     [
         .. shown.Shown().Select(selector: static pair => pair.Text)
     ];
+
+    // A source that has each of its rows from the start.
+    private static GivenRowsModel AllRows(int count)
+    {
+        GivenRowsModel model = new();
+        model.Give(value: RowsOf(count: count));
+
+        return model;
+    }
+
+    private static VirtualRows RowsOf(int count) =>
+        new(
+            TotalCount: count,
+            Offset: 0,
+            Items:
+            [
+                .. Enumerable.Range(start: 0, count: count)
+                    .Select(selector: static position => new VirtualRow(Position: position))
+            ]);
 }

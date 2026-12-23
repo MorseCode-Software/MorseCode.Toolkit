@@ -69,7 +69,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 5, number: 0));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 5, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 5, Number: 0, Attempt: 0));
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -512,7 +512,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 0));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
         requests.Send(value: 10);
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 0, number: 1));
@@ -711,12 +711,12 @@ public sealed class VirtualItemsSourceExtensionsTests
 
     // The control reports the value that it handled, and an edit can move the key before the report
     // arrives. The control then scrolled to a position that is not the position of the key. Thus, the
-    // report does not clear the request, and the request gets the next number at the position of the key.
-    // The new number makes the request a value that the control did not handle.
+    // report does not clear the request, and the request gets the next attempt at the position of the key.
+    // The new attempt makes the request a value that the control did not handle.
     [Test]
     [Arguments(false)]
     [Arguments(true)]
-    public async Task AReportWithAPositionThatTheKeyLeftGivesTheRequestByKeyTheNextNumber(bool withOnEvicted)
+    public async Task AReportWithAPositionThatTheKeyLeftGivesTheRequestByKeyTheNextAttempt(bool withOnEvicted)
     {
         StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
         StreamSink<int> requests = Stream.CreateSink<int>();
@@ -743,20 +743,22 @@ public sealed class VirtualItemsSourceExtensionsTests
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
         Maybe<ScrollRequest> afterTheEdit = source.ScrollRequest.Value;
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
         Maybe<ScrollRequest> afterTheReportOfTheOldPosition = source.ScrollRequest.Value;
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 1));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0, Attempt: 1));
         Maybe<ScrollRequest> afterTheReportOfTheNewValue = source.ScrollRequest.Value;
 
-        // The number of the refusal is from the sequence of the requests. Thus, the next request gets the
-        // number after it.
+        // A refusal uses no number of the sequence of the requests, and a new request has no attempt.
         requests.Send(value: 40);
 
         await Assert.That(afterTheEdit).IsEqualTo(expected: Asked(position: 1, number: 0));
-        await Assert.That(afterTheReportOfTheOldPosition).IsEqualTo(expected: Asked(position: 1, number: 1));
+
+        await Assert.That(afterTheReportOfTheOldPosition)
+            .IsEqualTo(expected: Asked(position: 1, number: 0, attempt: 1));
+
         await Assert.That(afterTheReportOfTheNewValue).IsEqualTo(expected: Maybe<ScrollRequest>.None);
-        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 2));
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 1));
     }
 
     // The request moved before the control read it. The report has the number of the request and the
@@ -780,15 +782,15 @@ public sealed class VirtualItemsSourceExtensionsTests
         requests.Send(value: 30);
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0, Attempt: 0));
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
 
-    // A report that the source refused used its number. A second report with that number changes nothing
+    // A report that the source refused used its attempt. A second report with that attempt changes nothing
     // and sends no value, also when it has the position of the key.
     [Test]
-    public async Task AReportWithTheNumberFromBeforeARefusalChangesNothing()
+    public async Task AReportWithTheAttemptFromBeforeARefusalChangesNothing()
     {
         StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
         StreamSink<int> requests = Stream.CreateSink<int>();
@@ -805,24 +807,26 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         requests.Send(value: 30);
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
         List<Maybe<ScrollRequest>> values = [];
         using IListener listener = source.ScrollRequest.Cell.Updates().Listen(handler: values.Add);
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0));
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0, Attempt: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
-        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 1, number: 1));
+        await Assert.That(source.ScrollRequest.Value)
+            .IsEqualTo(expected: Asked(position: 1, number: 0, attempt: 1));
+
         await Assert.That(values).IsEmpty();
     }
 
     // The key goes from position 11 to position 10, and the control reports the value from before the
     // edit. The key then leaves and comes back at position 11. A control does not see a value that is
-    // equal to the value that it handled as a new request. Thus, with the number of the report, the
-    // request stays in the graph. The request has the next number here, and the control reports it.
+    // equal to the value that it handled as a new request. Thus, with the attempt of the report, the
+    // request stays in the graph. The request has the next attempt here, and the control reports it.
     [Test]
-    public async Task AKeyThatReturnsToThePositionOfARefusedReportHasARequestWithTheNextNumber()
+    public async Task AKeyThatReturnsToThePositionOfARefusedReportHasARequestWithTheNextAttempt()
     {
         StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
         StreamSink<int> requests = Stream.CreateSink<int>();
@@ -841,7 +845,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         Maybe<ScrollRequest> handledByTheControl = source.ScrollRequest.Value;
 
         edits.Send(value: CollectionEdit<int, int, int>.Remove(0));
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0, Attempt: 0));
         Maybe<ScrollRequest> afterTheReport = source.ScrollRequest.Value;
 
         edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 100, state: 0)));
@@ -849,20 +853,20 @@ public sealed class VirtualItemsSourceExtensionsTests
         edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 11, state: 0)));
         Maybe<ScrollRequest> afterTheReturn = source.ScrollRequest.Value;
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 1));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0, Attempt: 1));
 
         await Assert.That(handledByTheControl).IsEqualTo(expected: Asked(position: 11, number: 0));
-        await Assert.That(afterTheReport).IsEqualTo(expected: Asked(position: 10, number: 1));
-        await Assert.That(afterTheReturn).IsEqualTo(expected: Asked(position: 11, number: 1));
+        await Assert.That(afterTheReport).IsEqualTo(expected: Asked(position: 10, number: 0, attempt: 1));
+        await Assert.That(afterTheReturn).IsEqualTo(expected: Asked(position: 11, number: 0, attempt: 1));
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
 
     // The key has no position while the collection does not have it. Thus, no report clears the request
-    // then, and a report with the number of the request gives it the next number. The request stays none
+    // then, and a report with the number of the request gives it the next attempt. The request stays none
     // and the report sends no value. The key comes back at the position of the report, and only the
-    // number tells the control that it did not handle this value.
+    // attempt tells the control that it did not handle this value.
     [Test]
-    public async Task AReportWhileTheCollectionDoesNotHaveTheKeyGivesTheRequestByKeyTheNextNumber()
+    public async Task AReportWhileTheCollectionDoesNotHaveTheKeyGivesTheRequestByKeyTheNextAttempt()
     {
         StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
         StreamSink<int> requests = Stream.CreateSink<int>();
@@ -886,7 +890,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         using (source.ScrollRequest.Cell.Updates().Listen(handler: valuesOfTheReport.Add))
         {
-            source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 3, Number: 0));
+            source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 3, Number: 0, Attempt: 0));
         }
 
         Maybe<ScrollRequest> afterTheReport = source.ScrollRequest.Value;
@@ -896,7 +900,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         await Assert.That(handledByTheControl).IsEqualTo(expected: Asked(position: 3, number: 0));
         await Assert.That(afterTheReport).IsEqualTo(expected: Maybe<ScrollRequest>.None);
         await Assert.That(valuesOfTheReport).IsEmpty();
-        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 3, number: 1));
+        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 3, number: 0, attempt: 1));
     }
 
     // The action runs inside the transaction of a removal. It sends the report after that transaction,
@@ -924,10 +928,11 @@ public sealed class VirtualItemsSourceExtensionsTests
             action: () =>
             {
                 edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
-                source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+                source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
             });
 
-        await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 1, number: 1));
+        await Assert.That(source.ScrollRequest.Value)
+            .IsEqualTo(expected: Asked(position: 1, number: 0, attempt: 1));
     }
 
     // A report that is on its way cannot clear a newer request, also when an edit gives the newer request
@@ -952,7 +957,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         requests.Send(value: 40);
         edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
 
-        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0));
+        source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 1));
     }
@@ -1537,8 +1542,9 @@ public sealed class VirtualItemsSourceExtensionsTests
                 ordering: CollectionOrdering.Matching);
     }
 
-    private static Maybe<ScrollRequest> Asked(int position, long number) =>
-        Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: position, Number: number));
+    private static Maybe<ScrollRequest> Asked(int position, long number, int attempt = 0) =>
+        Maybe<ScrollRequest>.Some(
+            value: new ScrollRequest(Position: position, Number: number, Attempt: attempt));
 
     // A report of a control with no positions on each side: it wants rows for the positions that show.
     private static ReportedRange Reported(int first, int count) =>

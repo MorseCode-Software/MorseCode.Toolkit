@@ -279,12 +279,13 @@ because rows above it got higher: then it scrolls back to it.
 A scroll by the user ends that wait, and so does a call of `ScrollIntoView`. Either one is newer
 than the request, so the control does not scroll back to the position, and it does not report the
 request, because the row never showed. The request stays in the source until the view model clears
-it or makes a new one, and a new request scrolls again. A source that answers late, or never, thus
-does not hold the list on the position.
+it or makes a new one, and only a new request scrolls again. A source that answers late, or never,
+thus does not hold the list on the position.
 
 `CreateVirtualItemsSource` takes a `Stream<int>` of positions. The request starts as `None`, and
-each position makes it `Some` of a `ScrollRequest`: the position, and a number that goes up with
-every request. A report of that same request clears it. Two requests for one position have different
+each position makes it `Some` of a `ScrollRequest`: the position, a number that goes up with every
+request, and an attempt, which is 0 here. Only a request [by key](#scroll-to-a-key) can have a later
+attempt. A report of that same request clears it. Two requests for one position have different
 numbers, so the control scrolls for the second one too.
 
 Every overload takes an optional `Stream<Unit>` of clears. Each firing of it sets the request to
@@ -314,12 +315,14 @@ These rules hold for every request:
   `TotalCount` of `Rows` before the view model has cleared the request does not scroll again.
 
 Code in the view can call `ScrollIntoView(int)` of the control instead. It scrolls at once, and
-scrolls again when the row arrives, as the control does for a request. Call it on a variable of the
-type `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls
-once, and rows that are higher than their placeholders can leave the position off the screen. A call
-while a request is waiting ends the wait of the request, as a scroll by the user does: the list
-stays at the position of `ScrollIntoView` and scrolls again for its row, and the control does not
-report the request.
+scrolls again when the row arrives, as the control does for a request. If the list is hidden, or has
+not been laid out yet, the control scrolls when the list shows. Call it on the UI thread, because a
+call on another thread throws an `InvalidOperationException`. Call it on a variable of the type
+`VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls once, and
+does nothing while the list can't scroll. Rows that are higher than their placeholders can then
+leave the position off the screen. A call while a request is waiting ends the wait of the request,
+as a scroll by the user does: the list stays at the position of `ScrollIntoView` and scrolls again
+for its row, and the control does not report the request.
 
 ### Scroll to a key
 
@@ -344,9 +347,13 @@ position and keeps its number, so the control scrolls to where the item is by th
 scroll. While the collection doesn't have the key, the request is `None`, and it comes back if the
 key does.
 
+Once the user has scrolled away from the request, the list stays where the user put it. An edit that
+moves the item, or that removes it and adds it again, does not scroll the list. Request the key
+again to scroll to it.
+
 If the item moves or leaves the collection after the control has scrolled, and before the view model
 gets the report, the request stays. The control then scrolls again, to where the item is, as soon as
-the collection has its key.
+the collection has its key, unless the user has scrolled away by then.
 
 A key that the collection doesn't have once the edits of the request's transaction are applied
 makes no request, even if the collection gets the key later. Everything else is the same as with

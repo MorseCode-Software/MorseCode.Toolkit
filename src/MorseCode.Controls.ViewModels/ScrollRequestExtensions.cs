@@ -114,10 +114,11 @@ internal static class ScrollRequestExtensions
     ///         A report clears the request only if it has the number of the request and the
     ///         position of the key at the report. A report with the number and a different position
     ///         is from before an edit: the control scrolled to a position that the key left. The
-    ///         request then stays. It gets the next number, which makes it a value that the control
-    ///         did not handle. The same occurs while <paramref name="keys" /> does not have the
-    ///         key. Thus, the request never has a number that the control reported. A report with a
-    ///         different number changes nothing.
+    ///         request then stays. It keeps its number and gets the next attempt, which makes it a
+    ///         value that the control did not handle. The same occurs while
+    ///         <paramref name="keys" /> does not have the key. Thus, the request is never equal to
+    ///         a value that the control reported. A report with a different number or attempt
+    ///         changes nothing.
     ///     </para>
     ///     <para>
     ///         Each value on <paramref name="clears" /> sets the request to none. When a request and
@@ -200,7 +201,8 @@ internal static class ScrollRequestExtensions
 
         internal State Ask(int position) =>
             new(
-                Request: Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: position, Number: this.Next)),
+                Request: Maybe<ScrollRequest>.Some(
+                    value: new ScrollRequest(Position: position, Number: this.Next, Attempt: 0)),
                 Next: this.Next + 1);
 
         internal State Clear() => this with { Request = Maybe<ScrollRequest>.None };
@@ -209,8 +211,8 @@ internal static class ScrollRequestExtensions
             this.Request.Equals(other: Maybe<ScrollRequest>.Some(value: request));
     }
 
-    // The key of a request, with the number of the request.
-    private readonly record struct KeyRequest<TKey>(TKey Key, long Number)
+    // The key of a request, with the number of the request and the number of reports that the source refused.
+    private readonly record struct KeyRequest<TKey>(TKey Key, long Number, int Attempt)
         where TKey : notnull;
 
     // The state of the method by key. It has the key of the request that is there now, where the state of
@@ -222,16 +224,21 @@ internal static class ScrollRequestExtensions
 
         internal KeyState<TKey> Ask(TKey key) =>
             new(
-                Asked: Maybe<KeyRequest<TKey>>.Some(value: new KeyRequest<TKey>(Key: key, Number: this.Next)),
+                Asked: Maybe<KeyRequest<TKey>>.Some(
+                    value: new KeyRequest<TKey>(Key: key, Number: this.Next, Attempt: 0)),
                 Next: this.Next + 1);
 
         internal KeyState<TKey> Clear() => this with { Asked = Maybe<KeyRequest<TKey>>.None };
 
+        private KeyState<TKey> AskAgain(KeyRequest<TKey> asked) =>
+            this with { Asked = Maybe<KeyRequest<TKey>>.Some(value: asked with { Attempt = asked.Attempt + 1 }) };
+
         // A report clears the request only if it is equal to the request in the keys. A report with the
         // number of the request and a different position is for a scroll to a position that the key left.
-        // The request then gets the next number, as a new request for the key does. Thus, the request
-        // never has a number that the control reported, and the control does not see it as a value that
-        // it handled. A report with a different number is not for this request.
+        // The request then gets the next attempt. Thus, it is never equal to a value that the control
+        // reported, and the control does not see it as a value that it handled. It keeps its number, because
+        // a new number is a new request, and brings the list back after the user scrolled away. A report with
+        // a different number or attempt is not for this value.
         internal KeyState<TKey> Report<TIdentity, TState>(
             ScrollRequest reported,
             OrderedKeys<TKey, TIdentity, TState> keys)
@@ -239,15 +246,18 @@ internal static class ScrollRequestExtensions
             this.RequestIn(keys: keys).Equals(other: Maybe<ScrollRequest>.Some(value: reported))
                 ? this.Clear()
                 : this.Asked.Match(
-                    state: (State: this, reported.Number),
+                    state: (State: this, reported.Number, reported.Attempt),
                     onSome: static (current, asked) =>
-                        asked.Number == current.Number ? current.State.Ask(key: asked.Key) : current.State,
+                        asked.Number == current.Number && asked.Attempt == current.Attempt
+                            ? current.State.AskAgain(asked: asked)
+                            : current.State,
                     onNone: static current => current.State);
 
         internal Maybe<ScrollRequest> RequestIn<TIdentity, TState>(OrderedKeys<TKey, TIdentity, TState> keys)
             where TIdentity : notnull =>
             this.Asked.SelectMany(
                 transformation: asked => keys.IndexOf(key: asked.Key),
-                collation: static (asked, position) => new ScrollRequest(Position: position, Number: asked.Number));
+                collation: static (asked, position) =>
+                    new ScrollRequest(Position: position, Number: asked.Number, Attempt: asked.Attempt));
     }
 }

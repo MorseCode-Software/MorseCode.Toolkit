@@ -38,7 +38,8 @@ one value, so the control applies both in one update and never shows a count wit
 different instant. Before, the two arrived one after the other, and the list was updated twice.
 
 The scroll protocol is also new. The control no longer writes none to ScrollRequest. A request is
-now a ScrollRequest: the position, and a number that goes up at each request. The control runs
+now a ScrollRequest: the position, a number that goes up at each request, and an attempt that goes
+up when the source refuses the report of a request. The control runs
 ScrollHandled with the request that it handled, and the view model clears a request only if it is
 still that one. A request that the view model made while the report was on its way was cleared
 with the old one before. The control also reports each request once and does not scroll for it
@@ -85,8 +86,11 @@ VirtualizingRowPanel, the default panel, puts each row at the sum of the heights
 puts a row before its start.
 
 New: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the
-position arrives, as the control does for a request. It hides the method of ItemsControl, which is
-not virtual, so a call through a variable of the type ItemsControl still scrolls once only.
+position arrives, as the control does for a request. A call before the first layout, or while the
+list is hidden, scrolls when the list shows. It hides the method of ItemsControl, which is not
+virtual, so a call through a variable of the type ItemsControl still scrolls once only, and does
+nothing while the list cannot scroll. A call on a thread other than the UI thread throws an
+InvalidOperationException.
 
 Fixed: a list that was scrolled to its end did not stay there when the placeholders at the end
 became rows of another height. With no PlaceholderTemplate and rows of 40, moving the thumb to the
