@@ -210,7 +210,9 @@ control and every other control of a source keeps.
   model doesn't supply the sink for the reports, because it is always the same.
 - **A request by key keeps the key.** Its position follows the key, and its number stays while the
   position changes. A report that names a position the key has left means that the control scrolled
-  to where the item was, so the source keeps the request and gives it the next number.
+  to where the item was, so the source keeps the request, with its number, and raises its `Attempt`.
+  The value then differs from the one the control reported, and the control can still tell that it is
+  not a new request.
 - **The control remembers the number of the request that the user left.** The source doesn't know
   that the user scrolled away, so it goes on moving the request with its key. Without the number,
   the next edit above the key would take the list from the user, however much later it came.

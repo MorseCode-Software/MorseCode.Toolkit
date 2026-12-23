@@ -13,10 +13,25 @@ namespace MorseCode.Controls.ViewModels;
 ///     equal, also when they ask for the same position. The control scrolls for each value
 ///     until the row of the position is on the screen, and reports the value one time. A
 ///     scroll of the user ends the wait, and the control does not report the value then. A later value
-///     with the same number, which a source by key gives when the key moves, does not start it again.
+///     with the same number does not start it again. A source by key gives such a value when the
+///     key moves, or when the source refuses a report.
 /// </remarks>
 /// <param name="Position">The position to show.</param>
 /// <param name="Number">The number of the request in its source. The first request has the number 0.</param>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The summary of ValueType does not say what a request is.
-public readonly record struct ScrollRequest(int Position, long Number);
+public readonly record struct ScrollRequest(int Position, long Number)
+{
+    // The number stays, because the control does not scroll again for the number of a request that the user
+    // left. The attempt makes the value different from the value that the control reported.
+    /// <summary>
+    ///     Gets how many times the source refused a report of the request.
+    /// </summary>
+    /// <remarks>
+    ///     A source by key refuses a report with a position that the key left. The request then
+    ///     stays, with the same number and the next attempt. It is a different value, and a
+    ///     control scrolls for it and reports it, unless the user scrolled away from the
+    ///     request. The attempt of a new request is 0.
+    /// </remarks>
+    public int Attempt { get; init; }
+}

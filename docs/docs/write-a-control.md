@@ -48,8 +48,9 @@ with it, a control of your own has to keep the rules on this page.
   the same position are different values. A source that scrolls by key can move a waiting request
   to a new position and keep its number. While you wait for the row, that is a new value too, so
   scroll to the position of the value you have each time you scroll, and report that value. If your
-  report names a position the key has left, that source keeps the request and gives it a new number.
-  Treat it as any new value: scroll for it and report it.
+  report names a position the key has left, that source keeps the request and its number, and raises
+  its `Attempt`. Treat it as any new value: scroll for it and report it, unless the user has scrolled
+  since. To tell whether you have handled a value, compare the whole value and not only its number.
 - Do not report a request while its position shows a placeholder. The rows that arrive can have
   another size and move the position off the screen, so scroll again after the row is there and
   laid out, and report then. While you wait for the row, scroll again only if the position has
@@ -57,11 +58,11 @@ with it, a control of your own has to keep the rules on this page.
 - Stop waiting for a request when the user scrolls, and do not report it then. Tell a scroll by the
   user from the moves of the layout: a change of the offset that comes with a change of the extent
   or the viewport, or after a change of a container, is not the user's. The request stays in the
-  source, and a source that scrolls by key can still give it a new position, or give it again after
-  it was `None`, with the same number. Remember the number of the last request when the user
-  scrolls, and do not scroll for a value with that number. Only a request with another number
-  scrolls again. Forget the number when you get a new source, because each source numbers its own
-  requests.
+  source, and a source that scrolls by key can still give it a new position or a new `Attempt`, or
+  give it again after it was `None`, with the same number. Remember the number of the last request
+  when the user scrolls, also when you have reported that request or it is `None` by then, and do not
+  scroll for a value with that number. Only a request with another number scrolls again. Forget the
+  number when you get a new source, because each source numbers its own requests.
 - Mark the request as handled before you run `ScrollHandled`. The view model can clear or replace
   it while the action runs, and that new value must not be marked as handled.
 - Let a position past the end of the list wait until the count reaches it. A negative position can

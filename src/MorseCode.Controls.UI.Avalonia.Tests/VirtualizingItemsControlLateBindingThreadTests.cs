@@ -178,6 +178,105 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 6000);
             });
 
+    // The control reports the request just after its key left the collection. The source refuses the report
+    // and keeps the request. The user scrolls away, and then the key returns.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task AKeyThatReturnsAfterALateReportScrollsOnlyIfTheUserStayed(bool scrollsAway) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                KeyedList list = new();
+                using ViewModelBase owner = list.ViewModel;
+                using ShownVirtual shown = new(model: list.Source, buffer: 0);
+                AskAndReportLate(list: list, shown: shown, edit: static list => list.Remove(key: 299));
+                Drain(scheduler: list.Scheduler, shown: shown);
+
+                await Assert.That(list.Source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+
+                if (scrollsAway)
+                {
+                    ScrollAsTheUser(shown: shown);
+                }
+
+                // The rows on top move the key, thus a list that does not scroll does not show it.
+                for (int key = 1000; key < 1050; key++)
+                {
+                    list.AddOnTop(key: key);
+                }
+
+                list.AddOnTop(key: 299);
+                Drain(scheduler: list.Scheduler, shown: shown);
+
+                await Assert.That(list.Request.HasValue()).IsEqualTo(expected: scrollsAway);
+
+                await Assert.That(PositionOf(shown: shown, text: "Row 299"))
+                    .IsEqualTo(expected: scrollsAway ? -1 : 750);
+
+                if (scrollsAway)
+                {
+                    await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 6000);
+                }
+
+                // A new request scrolls in each case.
+                list.Requests.Send(value: 99);
+                Drain(scheduler: list.Scheduler, shown: shown);
+
+                await Assert.That(PositionOf(shown: shown, text: "Row 99")).IsEqualTo(expected: 950);
+                await Assert.That(list.Request).IsEqualTo(expected: Maybe<ScrollRequest>.None);
+            });
+
+    // The key moves just before the report, and the user scrolls before the request comes back.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task AKeyThatMovedBeforeALateReportScrollsOnlyIfTheUserStayed(bool scrollsAway) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                KeyedList list = new();
+                using ViewModelBase owner = list.ViewModel;
+                using ShownVirtual shown = new(model: list.Source, buffer: 0);
+
+                AskAndReportLate(
+                    list: list,
+                    shown: shown,
+                    edit: static list =>
+                    {
+                        for (int key = 1000; key < 1050; key++)
+                        {
+                            list.AddOnTop(key: key);
+                        }
+                    });
+
+                if (scrollsAway)
+                {
+                    ScrollAsTheUser(shown: shown);
+                }
+
+                Drain(scheduler: list.Scheduler, shown: shown);
+
+                await Assert.That(list.Request.HasValue()).IsEqualTo(expected: scrollsAway);
+
+                await Assert.That(PositionOf(shown: shown, text: "Row 299"))
+                    .IsEqualTo(expected: scrollsAway ? -1 : 750);
+            });
+
+    // Asks for key 299, and edits the collection after its row came and before the control reports it.
+    private static void AskAndReportLate(KeyedList list, ShownVirtual shown, Action<KeyedList> edit)
+    {
+        Drain(scheduler: list.Scheduler, shown: shown);
+
+        list.Requests.Send(value: 299);
+        list.Scheduler.Run();
+        shown.Settle();
+        list.Scheduler.Run();
+
+        edit(obj: list);
+        shown.Settle();
+    }
+
     // ScrollIntoView ends the wait of the request as a scroll of the user does. An edit then moves the key
     // of the request before the row of ScrollIntoView comes. The control must keep the position of
     // ScrollIntoView. The rows are higher than the placeholders, and the panel gives each placeholder its own

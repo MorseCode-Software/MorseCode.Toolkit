@@ -178,8 +178,8 @@ public static class VirtualItemsSourceExtensions
     ///     </para>
     ///     <para>
     ///         When an edit moves the key after the control scrolled, and before the report of the
-    ///         control, the request stays and gets the next number. Thus, the control scrolls again,
-    ///         to the position of the key.
+    ///         control, the request stays. It keeps its number and gets the next attempt. Thus, the
+    ///         control scrolls again, to the position of the key, unless the user scrolled away.
     ///     </para>
     ///     <para>
     ///         The source reads the keys after the edits of the transaction of the request. Thus, a
@@ -248,8 +248,8 @@ public static class VirtualItemsSourceExtensions
     ///     </para>
     ///     <para>
     ///         When an edit moves the key after the control scrolled, and before the report of the
-    ///         control, the request stays and gets the next number. Thus, the control scrolls again,
-    ///         to the position of the key.
+    ///         control, the request stays. It keeps its number and gets the next attempt. Thus, the
+    ///         control scrolls again, to the position of the key, unless the user scrolled away.
     ///     </para>
     ///     <para>
     ///         The source reads the keys after the edits of the transaction of the request. Thus, a

@@ -156,8 +156,9 @@ public class VirtualizingItemsControl : ItemsControl
     private Maybe<long> lastRequestNumber = Maybe<long>.None;
 
     // The number of the last request at the last scroll of the user, or call of ScrollIntoView. A source
-    // by key gives that request a new position with the same number when an edit moves its key. Such a
-    // value is not a new request, and the control does not scroll for it.
+    // by key gives that request a new position with the same number when an edit moves its key, and a new
+    // attempt when it refuses the report. Such a value is not a new request, and the control does not scroll
+    // for it.
     private Maybe<long> leftRequestNumber = Maybe<long>.None;
 
     // The position of the last call of ScrollIntoView, if it must wait. It waits when it has a placeholder,

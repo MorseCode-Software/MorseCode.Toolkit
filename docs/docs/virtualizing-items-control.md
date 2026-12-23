@@ -351,7 +351,7 @@ again to scroll to it.
 
 If the item moves or leaves the collection after the control has scrolled, and before the view model
 gets the report, the request stays. The control then scrolls again, to where the item is, as soon as
-the collection has its key.
+the collection has its key, unless the user has scrolled away by then.
 
 A key that the collection doesn't have once the edits of the request's transaction are applied
 makes no request, even if the collection gets the key later. Everything else is the same as with

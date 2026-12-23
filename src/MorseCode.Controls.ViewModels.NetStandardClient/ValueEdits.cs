@@ -52,9 +52,10 @@ public static class ValueEdits
     /// <param name="request">The request to copy.</param>
     /// <param name="position">The position to show.</param>
     /// <param name="number">The number of the request.</param>
+    /// <param name="attempt">The number of reports that the source refused.</param>
     /// <returns>The changed copy.</returns>
-    public static ScrollRequest Edit(ScrollRequest request, int position, long number) =>
-        request with { Position = position, Number = number };
+    public static ScrollRequest Edit(ScrollRequest request, int position, long number, int attempt) =>
+        request with { Position = position, Number = number, Attempt = attempt };
 
     /// <summary>
     ///     Sets each property of the rows.
