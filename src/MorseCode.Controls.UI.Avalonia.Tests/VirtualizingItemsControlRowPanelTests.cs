@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -202,6 +203,68 @@ public sealed class VirtualizingItemsControlRowPanelTests
             });
 
     // A list whose row views have the heights that the function gives for their positions.
+    // The content of each row loads one time, after the layout that shows the row. The row has no height until then.
+    // The first rows show, a second scroll to the same place stays there, and the control does not report ranges
+    // without end. The model of the test throws after 200 reports.
+    [Test]
+    public Task RowsThatGetTheirHeightsAfterTheFirstLayoutShowFromTheFirstRow() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 200);
+                HashSet<int> loaded = [];
+
+                using ShownVirtual shown = new(model: model, buffer: 10);
+
+                shown.List.ItemTemplate =
+                    new FuncDataTemplate<object>(
+                        build: (_, _) =>
+                        {
+                            Border view = new() { Height = 0 };
+
+                            view.DataContextChanged +=
+                                (_, _) =>
+                                {
+                                    if (view.DataContext is VirtualRow row && loaded.Add(item: row.Position))
+                                    {
+                                        view.Height = 0;
+                                        Dispatcher.UIThread.Post(action: () => view.Height = RowHeight);
+                                    }
+                                    else
+                                    {
+                                        view.Height = RowHeight;
+                                    }
+                                };
+
+                            return view;
+                        },
+                        supportsRecycling: true);
+
+                SettleLateRows(shown: shown);
+
+                await Assert.That(TopOf(shown: shown, position: 0)).IsEqualTo(expected: 0);
+                await Assert.That(TopOf(shown: shown, position: 9)).IsEqualTo(expected: 9 * RowHeight);
+                await Assert.That(shown.Scroller.Extent.Height).IsEqualTo(expected: 200 * RowHeight);
+
+                for (int scroll = 0; scroll < 2; scroll++)
+                {
+                    shown.Scroller.Offset = new Vector(x: 0, y: 100 * RowHeight);
+                    SettleLateRows(shown: shown);
+                }
+
+                await Assert.That(TopOf(shown: shown, position: 100)).IsEqualTo(expected: 0);
+                await Assert.That(TopOf(shown: shown, position: 109)).IsEqualTo(expected: 9 * RowHeight);
+                await Assert.That(shown.Scroller.Extent.Height).IsEqualTo(expected: 200 * RowHeight);
+            });
+
+    private static void SettleLateRows(ShownVirtual shown)
+    {
+        for (int pass = 0; pass < 4; pass++)
+        {
+            shown.Settle();
+        }
+    }
+
     private static ShownVirtual Show(IVirtualItemsSource model, Func<int, int> heightOf)
     {
         ShownVirtual shown = new(model: model, buffer: 10);

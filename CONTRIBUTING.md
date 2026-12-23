@@ -274,6 +274,15 @@ the distance of the scroll, and the offset takes the difference. When the scroll
 start of a row, the panel lays out from the row at the new offset instead, because the scroll must
 end at the start of that row.
 
+A row whose content loads later, such as a picture, can measure a height of 0 at first. The panel
+does not keep that height once the row has left the screen: the row counts at the average again. It
+does this once, after the last layout of a measure. A layout can bring back a row that the layout
+before it dropped, and forgetting in between can keep the layouts from settling. When several rows
+start at the offset because they have no height, the panel takes the first of them, both for the row
+it lays out from and for the containers it keeps. Two limits remain. A list that hides rows by giving
+them no height gets a scroll area that is too long. And where every new row starts with no height, a
+scroll goes back to rows that have one, because there is nothing yet to fill the screen with.
+
 A parent such as a `StackPanel` measures the list with no limit. The panel then takes the height of
 the window as its screen, because the screen has to be known before the rows are measured. A popup, and
 a window that sizes to its content, take their size from the list, so they cannot limit it. For a

@@ -143,6 +143,7 @@ public sealed class RowLengthsTests
         lengths.Reset(count: 0);
 
         await Assert.That(lengths.IndexAt(distance: 10)).IsEqualTo(expected: -1);
+        await Assert.That(lengths.FirstIndexAt(distance: 10)).IsEqualTo(expected: -1);
     }
 
     // Rows of no length give the estimate 0. Each position then starts at 0, and the position at the
@@ -158,7 +159,46 @@ public sealed class RowLengthsTests
         await Assert.That(lengths.Estimate).IsEqualTo(expected: 0);
         await Assert.That(lengths.Total).IsEqualTo(expected: 0);
         await Assert.That(lengths.IndexAt(distance: 0)).IsEqualTo(expected: 599);
+        await Assert.That(lengths.FirstIndexAt(distance: 0)).IsEqualTo(expected: 0);
         await Assert.That(lengths.IndexAt(distance: -1)).IsEqualTo(expected: 0);
+    }
+
+    // Most rows have no length, so many positions have the same start. The first position at a distance is the first
+    // one that starts there. When none starts there, it is the position that covers the distance.
+    [Test]
+    public async Task TheFirstPositionAtADistanceIsTheFirstOfTheRowsThatStartThere()
+    {
+        const int count = 900;
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: count);
+
+        await Assert.That(lengths.FirstIndexAt(distance: FirstEstimate)).IsEqualTo(expected: 1);
+
+        double[] rows =
+        [
+            .. Enumerable.Range(start: 0, count: count).Select(selector: static i => i % 37 == 5 ? i % 4 * 7.5 : 0.0)
+        ];
+
+        double start = 0.0;
+        int first = 0;
+
+        for (int index = 0; index < count; index++)
+        {
+            lengths.Set(index: index, length: rows[index]);
+        }
+
+        for (int index = 0; index < count; index++)
+        {
+            await Assert.That(lengths.FirstIndexAt(distance: start)).IsEqualTo(expected: first);
+
+            if (rows[index] > 0)
+            {
+                await Assert.That(lengths.FirstIndexAt(distance: start + rows[index] / 2)).IsEqualTo(expected: index);
+
+                start += rows[index];
+                first = index + 1;
+            }
+        }
     }
 
     // A list can have as many positions as an int can count. A sum of a block length and a position then

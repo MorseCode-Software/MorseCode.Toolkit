@@ -262,6 +262,43 @@ internal sealed class RowLengths
     }
 
     /// <summary>
+    ///     Finds the first position that shows on a screen that starts at a distance. When rows with no length
+    ///     start at the distance, it is the first of them. Otherwise, it is the position that covers the
+    ///     distance.
+    /// </summary>
+    /// <param name="distance">The distance from the start of the first position.</param>
+    /// <returns>The position, or -1 when there is no position.</returns>
+    public int FirstIndexAt(double distance)
+    {
+        int last = this.IndexAt(distance: distance);
+        double least = distance - Tolerance;
+
+        if (last <= 0 || this.PositionOf(index: last) < least)
+        {
+            return last;
+        }
+
+        int first = 0;
+
+        // The starts are in order. Thus, a binary search finds the first position that starts at the distance.
+        while (first < last)
+        {
+            int middle = first + (last - first) / 2;
+
+            if (this.PositionOf(index: middle) < least)
+            {
+                first = middle + 1;
+            }
+            else
+            {
+                last = middle;
+            }
+        }
+
+        return first;
+    }
+
+    /// <summary>
     ///     Gives the list a new count, and removes each measured length. The estimate stays.
     /// </summary>
     /// <param name="count">The new count.</param>

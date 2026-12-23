@@ -26,7 +26,8 @@ namespace MorseCode.Controls.UI.Avalonia;
 /// <remarks>
 ///     <para>
 ///         A row that did not show, and a placeholder of a <see cref="VirtualizingItemsControl" />, get the
-///         average length of the rows that showed.
+///         average length of the rows that showed. A row that had no length when it left the screen gets the
+///         average length too.
 ///     </para>
 ///     <para>
 ///         When a row above the screen changes its length, the rows on the screen stay where they are.
@@ -79,6 +80,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     // The containers of the measure that runs now, by position.
     private readonly Dictionary<int, Control> measuring = [];
+
+    // The positions whose containers left the screen in the measure that runs now.
+    private readonly List<int> departed = [];
 
     private int firstRealized;
 
@@ -694,6 +698,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
                 // The anchor keeps its place in the next layout. Thus, a row that comes above it does not move it.
                 (anchor, top) = this.AnchorInPlace(index: anchor, distance: along, screen: screen);
             }
+
+            along += this.ForgetRowsWithNoLength(anchor: anchor);
         }
         else
         {
@@ -779,7 +785,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         int first = anchor;
         edge = top;
 
-        for (int index = anchor - 1; index >= 0 && edge > 0; index--)
+        // A row with no length at the top of the screen did not leave the screen.
+        for (int index = anchor - 1;
+             index >= 0 && (edge > 0 || (edge >= 0 && this.lengths.LengthOf(index: index) <= 0));
+             index--)
         {
             edge -= this.MeasureRow(items: items, index: index, constraint: constraint);
             first = index;
@@ -830,7 +839,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     private void RecycleOutside(int anchor, double top, double screen)
     {
         double start = this.lengths.PositionOf(index: anchor) - top;
-        int first = this.lengths.IndexAt(distance: start);
+        int first = this.lengths.FirstIndexAt(distance: start);
         int last = this.lengths.IndexAt(distance: start + screen);
         List<int> outside = [.. this.measuring.Keys.Where(predicate: index => index < first || index > last)];
 
@@ -859,6 +868,30 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
 
         this.measuring.Clear();
+    }
+
+    // A row with no length can wait for its content. The panel does not measure a row off the screen, and a list with
+    // no length cannot scroll. Thus, a row with no length that left the screen gets the estimate until it shows again.
+    // The scroll area is then too long for a row that never gets a length. A layout can show again a row that left in
+    // the layout before it. Thus, the panel does this after the last layout of the measure. The result is the distance
+    // that the anchor moves.
+    private double ForgetRowsWithNoLength(int anchor)
+    {
+        double start = this.lengths.PositionOf(index: anchor);
+
+        foreach (int index in this.departed.Where(
+                     predicate: index =>
+                         (index < this.firstRealized || index > this.LastRealizedIndex)
+                         && this.lengths.IsMeasured(index: index)
+                         && this.lengths.LengthOf(index: index) <= 0.0))
+        {
+            this.lengths.Forget(index: index);
+            this.ChangeSnapPoints();
+        }
+
+        this.departed.Clear();
+
+        return this.lengths.PositionOf(index: anchor) - start;
     }
 
     private void MeasureFocused(Size constraint)
@@ -895,7 +928,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
                         ? new Rect(x: across, y: edge, width: width, height: length)
                         : new Rect(x: edge, y: across, width: length, height: width));
 
-                if (edge + length > 0
+                // A row with no length at the top of the screen can be the anchor. When it gets its length, it moves
+                // the rows after it, and not the offset.
+                if ((edge >= 0 || edge + length > 0)
                     && edge < screen
                     && (anchor < 0 || Math.Abs(value: edge) < Math.Abs(value: anchorTop)))
                 {
@@ -962,11 +997,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         return this.MeasureRow(items: items, index: index, constraint: constraint);
     }
 
-    // The position that covers a distance from the start of the list. Also, the top of that position on a screen that
-    // starts at the distance.
+    // The first position on a screen that starts at a distance from the start of the list. Also, the top of that
+    // position. The content of a row can come late, and the row then has no length at first. When no row has a length,
+    // each row starts at 0, and the list must show its first rows.
     private (int Index, double Top) AnchorAt(double distance)
     {
-        int index = this.lengths.IndexAt(distance: distance);
+        int index = this.lengths.FirstIndexAt(distance: distance);
 
         return (index, this.lengths.PositionOf(index: index) - distance);
     }
@@ -1175,6 +1211,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // A container whose row leaves the screen.
     private void Recycle(Control container, int index)
     {
+        this.departed.Add(item: index);
+
         object? recycleKey = container.GetValue(property: RecycleKeyProperty);
 
         if (recycleKey is null)

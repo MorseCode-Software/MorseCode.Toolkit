@@ -877,6 +877,209 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.Offset).IsEqualTo(expected: offset);
             });
 
+    // The content of each row loads one time, after the layout that makes the row, as a picture. In the first layout,
+    // no row has a length, and each row starts at 0. The list still shows its first rows when the rows get their
+    // lengths, and a scroll gets to each other row.
+    [Test]
+    [Arguments(Orientation.Vertical, 200, new[] { 0, 1, 2, 3, 4, 5, 6 })]
+    [Arguments(Orientation.Horizontal, 300, new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 })]
+    public Task RowsThatGetTheirLengthsAfterTheFirstLayoutShowFromTheFirstRow(
+        Orientation orientation,
+        int screen,
+        int[] rows) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownPanel shown =
+                    ShownPanel.WithLateRows(
+                        lengths: Rows(count: 200),
+                        orientation: orientation,
+                        loadsAgain: false);
+
+                shown.Settle();
+
+                await Assert.That(shown.Realized()).IsEquivalentTo(expected: rows);
+                await Assert.That(shown.Offset).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 0)).IsEqualTo(expected: 0);
+                await Assert.That(shown.Extent).IsEqualTo(expected: 200 * RowLength);
+
+                shown.ScrollTo(offset: 100 * RowLength);
+                shown.Settle();
+
+                await Assert.That(shown.StartOf(index: 100)).IsEqualTo(expected: 0);
+                await Assert.That(shown.Extent).IsEqualTo(expected: 200 * RowLength);
+
+                shown.ScrollIntoView(index: 199);
+                shown.Settle();
+
+                await Assert.That(shown.StartOf(index: 199)).IsEqualTo(expected: screen - RowLength);
+                await Assert.That(shown.Offset).IsEqualTo(expected: 200 * RowLength - screen);
+            });
+
+    // The content of a row loads again each time that the panel makes the row. The rows of a jump then have no length
+    // yet, and the offset can go back. The layout ends, and rows with their lengths fill the screen.
+    [Test]
+    [Arguments(100)]
+    [Arguments(1000)]
+    [Arguments(5900)]
+    public Task AJumpToRowsThatHaveNoLengthYetEndsWithRowsThatFillTheScreen(double offset) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownPanel shown =
+                    ShownPanel.WithLateRows(
+                        lengths: Rows(count: 200),
+                        orientation: Orientation.Vertical,
+                        loadsAgain: true);
+
+                shown.Settle();
+                shown.ScrollTo(offset: offset);
+                shown.Settle();
+
+                int[] rows = shown.Realized();
+
+                await Assert.That(shown.StartOf(index: rows[0])).IsLessThanOrEqualTo(maximum: 0);
+
+                await Assert.That(shown.StartOf(index: rows.Last()) + RowLength)
+                    .IsGreaterThanOrEqualTo(minimum: 200);
+
+                await Assert.That(shown.Extent).IsEqualTo(expected: 200 * RowLength);
+            });
+
+    // Nine of ten rows have no length for good. Each row on the screen starts at the end of the row before it, and
+    // the rows fill the screen. A scroll to each end shows the row at that end.
+    [Test]
+    public Task RowsThatNeverGetALengthLeaveTheOtherRowsInTheirPlaces() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 500).Select(selector: static i => i % 10 == 0 ? RowLength : 0)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+
+                double[] offsets = [0, 100, 250, 700, 400, 1200, 50, 100_000, 300, 0];
+
+                foreach (double offset in offsets)
+                {
+                    shown.ScrollTo(offset: offset);
+
+                    int[] rows = shown.Realized();
+
+                    foreach (int index in rows.Skip(count: 1))
+                    {
+                        await Assert.That(shown.StartOf(index: index))
+                            .IsEqualTo(expected: shown.StartOf(index: index - 1) + lengths[index - 1])
+                            .Within(tolerance: 0.001);
+                    }
+
+                    int last = rows.Last();
+
+                    await Assert.That(shown.StartOf(index: rows[0])).IsLessThanOrEqualTo(maximum: 0);
+
+                    await Assert.That(shown.StartOf(index: last) + lengths[last])
+                        .IsGreaterThanOrEqualTo(minimum: 200 - 0.001);
+                }
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 0);
+                await Assert.That(shown.Realized()).Contains(expected: 0);
+            });
+
+    // The panel measured each row before. Then, a row with no length replaces row 1. It gets the estimate when it leaves
+    // the screen, which moves the snap points of the rows after it. Nothing else changes a snap point in that scroll.
+    [Test]
+    public Task ARowWithNoLengthThatLeavesTheScreenRaisesTheSnapPointEvent() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = new(lengths: Rows(count: 30), orientation: Orientation.Vertical);
+
+                for (double offset = 0; offset <= 30 * RowLength; offset += 150)
+                {
+                    shown.ScrollTo(offset: offset);
+                }
+
+                shown.ScrollTo(offset: 0);
+                shown.Replace(index: 1, length: 0);
+
+                IScrollSnapPointsInfo info = shown.Panel;
+                List<object?> events = [];
+                info.VerticalSnapPointsChanged += (sender, _) => events.Add(item: sender);
+                shown.Settle();
+                events.Clear();
+
+                await Assert.That(PointOfRow2()).IsEqualTo(expected: RowLength);
+
+                shown.ScrollTo(offset: 300);
+
+                await Assert.That(PointOfRow2()).IsEqualTo(expected: 2 * RowLength);
+                await Assert.That(events).IsNotEmpty();
+
+                return;
+
+                double PointOfRow2() =>
+                    info.GetIrregularSnapPoints(
+                        orientation: Orientation.Vertical,
+                        snapPointsAlignment: SnapPointsAlignment.Near)[index: 2];
+            });
+
+    // Rows 3 to 5 have no length, and they are at the top of the screen. When they get their length, they show there,
+    // and the offset stays. The lengths come after the layout of the scroll, or before it.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task RowsAtTheTopOfTheScreenThatGetTheirLengthsMoveTheRowsAfterThem(bool hasLayoutBefore) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 100)
+                        .Select(selector: static i => i is >= 3 and <= 5 ? 0 : RowLength)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+                shown.SetOffsetWithNoLayout(offset: new Vector(x: 0, y: 3 * RowLength));
+
+                if (hasLayoutBefore)
+                {
+                    shown.Settle();
+                }
+
+                Control[] rows = [.. Enumerable.Range(start: 3, count: 3).Select(selector: shown.ContainerOf)];
+
+                foreach (Control row in rows)
+                {
+                    row.Height = RowLength;
+                }
+
+                shown.Settle();
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 3 * RowLength);
+                await Assert.That(shown.StartOf(index: 3)).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 6)).IsEqualTo(expected: 3 * RowLength);
+            });
+
+    // All rows fit on the screen, and the first rows have no length. They are at the top edge of the screen and did not
+    // leave it. Thus, a request for a row that shows does not scroll.
+    [Test]
+    public Task RowsWithNoLengthAtTheTopOfAListThatFitsOnTheScreenDoNotScrollIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] lengths = [.. Enumerable.Repeat(element: 0.0, count: 8), 75, 0, 79, 0, 0, 0, 10];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: Orientation.Vertical);
+                shown.ScrollIntoView(index: 14);
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: 0);
+                await Assert.That(shown.Extent).IsEqualTo(expected: 164);
+                await Assert.That(shown.StartOf(index: 8)).IsEqualTo(expected: 0);
+                await Assert.That(shown.Realized().Length).IsEqualTo(expected: lengths.Length);
+            });
+
     // Rows of each length from the least to the most, in an order that mixes them.
     private static double[] MixedRows(int count, int least, int most) =>
     [
@@ -913,6 +1116,7 @@ public sealed class VirtualizingRowPanelTests
     {
         private readonly Window window;
         private readonly Orientation orientation;
+        private bool isLate;
 
         public ShownPanel(IEnumerable<double> lengths, Orientation orientation)
             : this(lengths: lengths, orientation: orientation, items: new ItemsControl())
@@ -921,8 +1125,25 @@ public sealed class VirtualizingRowPanelTests
 
         // An items control of the test, with the template of this class.
         public ShownPanel(IEnumerable<double> lengths, Orientation orientation, ItemsControl items)
-            : this(lengths: lengths, orientation: orientation, items: items, hasTemplate: true)
+            : this(lengths: lengths, orientation: orientation, items: items, hasTemplate: true, isLate: false)
         {
+        }
+
+        // Rows whose content loads after the layout that makes them. A row has no length until then. The content loads
+        // again for each row that the panel makes, or it loads for the first rows only.
+        public static ShownPanel WithLateRows(IEnumerable<double> lengths, Orientation orientation, bool loadsAgain)
+        {
+            ShownPanel shown =
+                new(
+                    lengths: lengths,
+                    orientation: orientation,
+                    items: new ItemsControl(),
+                    hasTemplate: true,
+                    isLate: true);
+
+            shown.isLate = loadsAgain;
+
+            return shown;
         }
 
         // Rows that are their own containers. The window is the only owner of the rows.
@@ -944,9 +1165,15 @@ public sealed class VirtualizingRowPanelTests
             this.Settle();
         }
 
-        private ShownPanel(IEnumerable<double> lengths, Orientation orientation, ItemsControl items, bool hasTemplate)
+        private ShownPanel(
+            IEnumerable<double> lengths,
+            Orientation orientation,
+            ItemsControl items,
+            bool hasTemplate,
+            bool isLate)
         {
             this.orientation = orientation;
+            this.isLate = isLate;
             this.Lengths = [.. lengths];
             this.Items = items;
 
@@ -956,9 +1183,27 @@ public sealed class VirtualizingRowPanelTests
             this.Items.ItemTemplate =
                 new FuncDataTemplate<double>(
                     build: (length, _) =>
-                        orientation == Orientation.Vertical
-                            ? new Border { Height = length }
-                            : new Border { Width = length });
+                    {
+                        Border row = new();
+
+                        if (this.isLate)
+                        {
+                            Dispatcher.UIThread.Post(action: SetLength);
+                        }
+                        else
+                        {
+                            SetLength();
+                        }
+
+                        return row;
+
+                        void SetLength() =>
+                            row.SetValue(
+                                property: orientation == Orientation.Vertical
+                                    ? Layoutable.HeightProperty
+                                    : Layoutable.WidthProperty,
+                                value: length);
+                    });
 
             this.Items.ItemsSource = this.Lengths;
 
@@ -994,7 +1239,12 @@ public sealed class VirtualizingRowPanelTests
         public static ShownPanel InAListBox(IEnumerable<double> lengths) => In(list: new ListBox(), lengths: lengths);
 
         public static ShownPanel In(ItemsControl list, IEnumerable<double> lengths) =>
-            new(lengths: lengths, orientation: Orientation.Vertical, items: list, hasTemplate: false);
+            new(
+                lengths: lengths,
+                orientation: Orientation.Vertical,
+                items: list,
+                hasTemplate: false,
+                isLate: false);
 
         public Control ContainerOf(int index) =>
             this.Items.ContainerFromIndex(index: index)
