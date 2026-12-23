@@ -340,8 +340,15 @@ public class VirtualizingItemsControl : ItemsControl
     ///         wait of that request. The control does not report it.
     ///     </para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The call is not on the UI thread.
+    /// </exception>
     public new void ScrollIntoView(int index)
     {
+        // Avalonia checks the thread only when the panel scrolls, which is after the change of the fields.
+        // For a list that cannot scroll yet, it does not check at all.
+        this.VerifyAccess();
+
         // The call is a newer wish of the app than the scrolls that wait.
         this.EndWaits();
         this.ScrollTo(position: index);

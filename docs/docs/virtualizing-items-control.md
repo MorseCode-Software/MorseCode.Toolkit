@@ -315,7 +315,8 @@ These rules hold for every request:
 
 Code in the view can call `ScrollIntoView(int)` of the control instead. It scrolls at once, and
 scrolls again when the row arrives, as the control does for a request. If the list is hidden, or has
-not been laid out yet, the control scrolls when the list shows. Call it on a variable of the type
+not been laid out yet, the control scrolls when the list shows. Call it on the UI thread, because a
+call on another thread throws an `InvalidOperationException`. Call it on a variable of the type
 `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls once, and
 does nothing while the list can't scroll. Rows that are higher than their placeholders can then
 leave the position off the screen. A call while a request is waiting ends the wait of the request,

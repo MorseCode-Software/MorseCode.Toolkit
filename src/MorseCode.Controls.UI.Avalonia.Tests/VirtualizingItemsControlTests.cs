@@ -494,6 +494,52 @@ public sealed class VirtualizingItemsControlTests
                 await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 100);
             });
 
+    // The panel of a list that cannot scroll does nothing, thus Avalonia does not check the thread there. The
+    // control checks the thread before it changes anything. The request that waits thus stays, and the list
+    // scrolls to it.
+    [Test]
+    [Arguments(CannotScroll.HiddenFromTheStart)]
+    [Arguments(CannotScroll.Hidden)]
+    public Task ScrollIntoViewOnAnotherThreadThrowsAndKeepsTheRequestThatWaits(CannotScroll state) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+
+                using ShownVirtual shown =
+                    state == CannotScroll.HiddenFromTheStart
+                        ? ShownVirtual.HiddenAtTheStart(model: model, buffer: 0)
+                        : new ShownVirtual(model: model, buffer: 0);
+
+                VirtualizingItemsControl list = shown.List;
+
+                list.IsVisible = false;
+                model.Request(position: 700);
+                shown.Settle();
+
+                await Assert.That(() => Task.Run(action: () => list.ScrollIntoView(index: 500)))
+                    .Throws<InvalidOperationException>();
+
+                list.IsVisible = true;
+                shown.Settle();
+
+                await Assert.That(Texts(shown: shown).Any(predicate: static text => text == "Row 700")).IsTrue();
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
+            });
+
+    [Test]
+    public Task ScrollIntoViewOnAnotherThreadThrowsForAListThatWasNeverShown() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualizingItemsControl list = new() { Source = AllRows(count: 1000) };
+
+                await Assert.That(() => Task.Run(action: () => list.ScrollIntoView(index: 500)))
+                    .Throws<InvalidOperationException>();
+            });
+
     // The position goes away with the row. A list that gets long again after that does not scroll to it.
     [Test]
     public Task ScrollIntoViewOfAHiddenListForgetsAPositionThatTheListLoses() =>
