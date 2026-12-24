@@ -3699,6 +3699,420 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
     }
 
+    // A method group of a local function gives the returns of the function, as a lambda that calls it does. A
+    // call can get it directly, in new, or in a variable, and a call of the variable runs it. The local
+    // function can be generic. None of the samples uses the handle, which is MC1006.
+    [Test]
+    [Arguments("return Transaction.Run(Inner);")]
+    [Arguments("return Helpers.Later(f: Inner);")]
+    [Arguments("return Transaction.Run(new Func<Constructed<Thing>>(Inner));")]
+    [Arguments("Func<Constructed<Thing>> make = Inner;\nreturn make();")]
+    [Arguments("Func<Constructed<Thing>> make = Inner;\nreturn Transaction.Run(make);")]
+    [Arguments("Constructed<Thing> made = Transaction.Run(Inner);\nreturn made;")]
+    [Arguments("return Transaction.Run(Generic<int>);")]
+    public async Task TheReturnsOfALocalFunctionInAMethodGroupAreRead(string use)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  {{use}}
+
+                                  Constructed<Thing> Inner()
+                                  {
+                                      if (Use.Flag)
+                                      {
+                                          return null!;
+                                      }
+
+                                      return {{Samples.Foreign}};
+                                  }
+
+                                  Constructed<Thing> Generic<T>()
+                                  {
+                                      if (Use.Flag)
+                                      {
+                                          return null!;
+                                      }
+
+                                      return {{Samples.Foreign}};
+                                  }
+                                  """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1006", "MC1003", "MC1004"], ordering: CollectionOrdering.Matching);
+    }
+
+    // No report for a method group whose function does not give the result: the variable is not run, the
+    // function returns a different type, or the value of the call is not the result. A method group that is a
+    // continuation is read for its own handle only, so its return is reported one time.
+    [Test]
+    public async Task ALocalFunctionInAMethodGroupThatIsNotTheResultIsNotRead()
+    {
+        IReadOnlyList<Diagnostic> notRun =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Func<Constructed<Thing>> kept = Inner;
+                                 _ = Transaction.Run(Inner);
+                                 _ = Transaction.Run(Other);
+
+                                 return construct.Construct({Samples.Make});
+
+                                 Constructed<Thing> Inner() => {Samples.Foreign};
+                                 Constructed<Thing>? Other() => null;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> next =
+            await Analyze(
+                    source: Samples.OfStaged(
+                        continuation: $$"""
+                                        (output, stage) =>
+                                        {
+                                            return stage.Advance<Thing>(input: 1, continuation: Next);
+
+                                            Constructed<Thing> Next(string second, Constructor<Values> construct)
+                                            {
+                                                _ = construct.ToString();
+
+                                                return {{Samples.Foreign}};
+                                            }
+                                        }
+                                        """))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(notRun).IsEmpty();
+
+        await Assert.That(Reports(found: next))
+            .IsEquivalentTo(
+                expected:
+                [
+                    $"MC1004 on {Samples.Foreign}: The continuation returns the result of a handle from "
+                    + "Constructor.From, and not the result of its handle construct"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A not at the top of a pattern does not change the value that the variable gets. The code can read the
+    // variable only where the pattern in the not matches, and there it holds the value that the is tests.
+    // That is also so for two nots, and for a not with an and in it.
+    [Test]
+    [Arguments("made is not { } r")]
+    [Arguments("made is not Constructed<Thing> r")]
+    [Arguments("made is not ({ } r and { Value: not null })")]
+    [Arguments("Use.Flag || made is not { } r")]
+    [Arguments("!(made is not (not { } r))")]
+    public async Task AVariableOfANegatedPatternGetsTheTestedValue(string test)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeBody(
+                    statements: $$"""
+                                  _ = construct.ToString();
+                                  Constructed<Thing>? made = {{Samples.Foreign}};
+
+                                  if ({{test}})
+                                  {
+                                      throw new InvalidOperationException();
+                                  }
+
+                                  return r;
+                                  """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: found))
+            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: found)).IsEquivalentTo(expected: ["r"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The variable of a negated pattern holds the handle, thus the rules follow the handle in it. The first
+    // sample gives it to a helper, the second does not use the result of Construct, and the third is correct.
+    [Test]
+    public async Task AVariableOfANegatedPatternIsTheHandle()
+    {
+        const string guard = "if (construct is not { } h)\n{\nthrow new InvalidOperationException();\n}\n";
+
+        IReadOnlyList<Diagnostic> leaves =
+            await AnalyzeBody(statements: $"{guard}return Helpers.Finish(handle: h);")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> notUsed =
+            await AnalyzeBody(
+                    statements:
+                    $"{guard}_ = h.Construct({Samples.Make});\nreturn Done.Of(value: new Thing(values: new Values()));")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> kept =
+            await AnalyzeBody(statements: $"{guard}return h.Construct({Samples.Make});")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: leaves))
+            .IsEquivalentTo(
+                expected:
+                ["MC1007 on h: The handle construct is given to Finish, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: notUsed))
+            .IsEquivalentTo(expected: ["MC1002"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(kept).IsEmpty();
+    }
+
+    // The variable gets a member of the value and not the value, or the pattern matches one of two sides.
+    // The compiler refuses the second, but an editor analyzes the code while the user types it. The
+    // analyzer does not know the value, thus it reports nothing.
+    [Test]
+    [Arguments("held is not { Made: { } r }", new string[0])]
+    [Arguments("held is not (null or { Made: { } r })", new[] { "CS8780", "CS0165" })]
+    [Arguments("held.Made is not (null or { } r)", new[] { "CS8518", "CS8780", "CS0165" })]
+    public async Task AVariableOfANegatedPatternWithoutTheTestedValueIsNotFollowed(string test, string[] errors)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ContinuationAnalyzer(),
+                    source: Samples.OfBase(
+                                continuation: $$"""
+                                                (output, construct) =>
+                                                {
+                                                    _ = construct.ToString();
+                                                    Held held = new(made: {{Samples.Foreign}});
+
+                                                    if ({{test}})
+                                                    {
+                                                        throw new InvalidOperationException();
+                                                    }
+
+                                                    return r;
+                                                }
+                                                """)
+                            + """
+
+                              public sealed class Held(in Constructed<Thing> made)
+                              {
+                                  public Constructed<Thing> Made { get; } = made;
+                              }
+                              """,
+                    errors: errors)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
+    }
+
+    // The parameter gets a new value, and the analyzer does not follow it after that. One MC1007 marks the
+    // place, and not a second one for the handle on the right side. The new value can be a Select of the
+    // handle, which is correct code, or a different handle.
+    [Test]
+    [Arguments("construct = construct.Select(selector: static values => values);", "gets a new value in an assignment")]
+    [Arguments("construct = Constructor.From(values: new Values());", "gets a new value in an assignment")]
+    [Arguments(
+        "construct = construct ?? throw new InvalidOperationException();",
+        "gets a new value in an assignment")]
+    [Arguments("construct = Use.Flag ? construct : Use.Get();", "gets a new value in an assignment")]
+    [Arguments("(construct, _) = (Use.Get(), 1);", "gets a new value in an assignment")]
+    [Arguments("Use.Take(handle: out construct);", "can get a new value in the call to Take")]
+    [Arguments("Use.Change(handle: ref construct);", "can get a new value in the call to Change")]
+    [Arguments("_ = new Use.Maker(handle: ref construct);", "can get a new value in the call to the constructor of Maker")]
+    public async Task ANewValueForTheHandleParameterIsReportedOneTime(string write, string reason)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeWrites(statements: $"{write}\nreturn construct.Construct({Samples.Make});")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                [$"MC1007 on construct: The handle construct {reason}, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // After the new value, the parameter is not the handle: a result that is not used, a Value, and a call
+    // to a helper give no report. A loop and a goto can run the write before a read that comes before it in
+    // the code. A lambda or a local function can run at any time.
+    [Test]
+    [Arguments(
+        """
+        Constructed<Thing> made = construct.Construct(constructor: static values => new Thing(values: values));
+        construct = Use.Get();
+        _ = construct.Construct(constructor: static values => new Thing(values: values));
+
+        return made;
+        """)]
+    [Arguments(
+        """
+        construct = Use.Get();
+        Constructor<Values> next = construct;
+        _ = next.Construct(constructor: static values => new Thing(values: values)).Value;
+
+        return Helpers.Finish(handle: construct);
+        """)]
+    [Arguments(
+        """
+        for (int index = 0; index < 2; index++)
+        {
+            _ = construct.Construct(constructor: static values => new Thing(values: values));
+            construct = Use.Get();
+        }
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    [Arguments(
+        """
+        again:
+        _ = construct.Construct(constructor: static values => new Thing(values: values));
+        construct = Use.Get();
+
+        if (Use.Flag)
+        {
+            goto again;
+        }
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    [Arguments(
+        """
+        Action drop = () => _ = construct.Construct(constructor: static values => new Thing(values: values));
+        construct = Use.Get();
+        drop();
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    [Arguments(
+        """
+        Transaction.RunVoid(() => construct = Use.Get());
+        _ = construct.Construct(constructor: static values => new Thing(values: values));
+
+        return Use.Get().Construct(constructor: static values => new Thing(values: values));
+        """)]
+    public async Task TheHandleParameterIsNotTheHandleAfterItGetsANewValue(string statements)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzeWrites(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct gets a new value in an assignment, and the analyzer "
+                    + "cannot follow it there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // Before the new value, the parameter is the handle, and each rule applies to it. The right side of the
+    // assignment is before the new value too.
+    [Test]
+    public async Task TheHandleParameterIsTheHandleBeforeItGetsANewValue()
+    {
+        IReadOnlyList<Diagnostic> before =
+            await AnalyzeWrites(
+                    statements: $"""
+                                 _ = construct.Construct({Samples.Make});
+                                 construct = Use.Get();
+
+                                 return construct.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> rightSide =
+            await AnalyzeWrites(
+                    statements: $"""
+                                 construct = Use.Wrap(handle: construct);
+
+                                 return construct.Construct({Samples.Make});
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: before))
+            .IsEquivalentTo(expected: ["MC1002", "MC1007"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Reports(found: rightSide))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "MC1007 on construct: The handle construct gets a new value in an assignment, and the analyzer "
+                    + "cannot follow it there",
+                    "MC1007 on construct: The handle construct is given to Wrap, and the analyzer cannot follow it "
+                    + "there"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A member of a C# 14 extension block has the handle as its instance, as a member of the handle does. It
+    // is code that the analyzer does not follow, as an extension method with a this parameter is. Each
+    // sample gets the report that the same use of such a method gets.
+    [Test]
+    [Arguments("return construct.Finish();", "construct", "is given to Finish")]
+    [Arguments(
+        "return construct.Same.Construct(constructor: static values => new Thing(values: values));",
+        "construct",
+        "is given to Same")]
+    [Arguments(
+        "return construct.Select(selector: static values => values).Finish();",
+        "construct",
+        "is given to Finish")]
+    [Arguments("Constructor<Values> next = construct;\nreturn next.Finish();", "next", "is given to Finish")]
+    [Arguments(
+        "return Helpers.Later(f: construct.Finish);",
+        "construct",
+        "is in the method group Finish, which Later gets and can call after the continuation returns")]
+    public async Task AMemberOfAnExtensionBlockThatGetsTheHandleIsReported(
+        string statements,
+        string covered,
+        string reason)
+    {
+        IReadOnlyList<Diagnostic> found =
+            await Analyze(
+                    source: Samples.OfBase(continuation: $"(output, construct) =>\n{{\n{statements}\n}}")
+                            + """
+
+                              public static class HandleExtensions
+                              {
+                                  extension(Constructor<Values> handle)
+                                  {
+                                      public Constructor<Values> Same => handle;
+
+                                      public Constructed<Thing> Finish() => Helpers.Finish(handle: handle);
+                                  }
+                              }
+                              """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                [$"MC1007 on {covered}: The handle construct {reason}, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The extension block is in a compiled library, where the compiler reads it from the metadata.
+    [Test]
+    public async Task AMemberOfAnExtensionBlockInALibraryIsReported()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ContinuationAnalyzer(),
+                    source: Samples.OfBase(
+                        continuation: $"(output, construct) => construct.Same().Construct({Samples.Make})"),
+                    library: """
+                             using MorseCode.StagedConstruction;
+
+                             public static class HandleExtensions
+                             {
+                                 extension<T>(Constructor<T> handle)
+                                 {
+                                     public Constructor<T> Same() => handle;
+                                 }
+                             }
+                             """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Reports(found: found))
+            .IsEquivalentTo(
+                expected:
+                ["MC1007 on construct: The handle construct is given to Same, and the analyzer cannot follow it there"],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // The attribute is conditional, and a library that does not define its symbol does not have it in
     // its assembly. The analyzer then cannot read it, and it reports the lambda. This is why it knows
     // the members of SodaFlow by name.
@@ -4049,6 +4463,37 @@ internal sealed class ContinuationAnalyzerTests
         Analyze(
             source: Samples.OfBase(continuation: $"(output, construct) =>\n{{\n{statements}\n}}"),
             cancellationToken: cancellationToken);
+
+    // A continuation whose statements can give its parameter a new value with the members of Use.
+    private static Task<IReadOnlyList<Diagnostic>> AnalyzeWrites(string statements) =>
+        Analyze(
+            source: Samples.With(
+                code: $$"""
+                        public static class Use
+                        {
+                            public static bool Flag;
+
+                            public static Thing Go() =>
+                                Base.Create(
+                                    continuation: (output, construct) =>
+                                    {
+                                        {{statements}}
+                                    });
+
+                            public static Constructor<Values> Get() => Constructor.From(values: new Values());
+
+                            public static Constructor<Values> Wrap(Constructor<Values> handle) => handle;
+
+                            public static void Take(out Constructor<Values> handle) => handle = Get();
+
+                            public static void Change(ref Constructor<Values> handle) => handle = Get();
+
+                            public sealed class Maker
+                            {
+                                public Maker(ref Constructor<Values> handle) => handle = Get();
+                            }
+                        }
+                        """));
 
     private static List<string> Ids(IEnumerable<Diagnostic> found) =>
     [

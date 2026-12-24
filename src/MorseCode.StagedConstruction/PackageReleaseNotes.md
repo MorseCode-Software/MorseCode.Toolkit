@@ -31,8 +31,10 @@ coalescing, or a switch expression gives the variable each value that the expres
 ??= adds its value to the values that the variable already has. The handle is never null, so a null
 coalescing whose left side is the handle gives only that side, and ??= on a variable that holds
 only the handle adds no value. Such a null coalescing is the handle itself, so
-(construct ?? other).Construct(...) is a call on the handle. A conditional or a switch expression
-whose every value is the handle is the handle too, also on the left side of a null coalescing.
+(construct ?? other).Construct(...) is a call on the handle. The exception is a right side that is a
+local variable, as in next = construct ?? fallback: the values of fallback still count for next. A
+conditional or a switch expression whose every value is the handle is the handle too, also on the
+left side of a null coalescing.
 MC1004 also reads each value of such an expression where Construct is called on it, so it reports
 (flag ? construct : Constructor.From(...)).Construct(...). A variable that a pattern declares for
 the value it tests, such as is var next, gets that value. A local variable is the handle at a read

@@ -146,7 +146,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return HandleNotUsed(continuation: continuation)
             .Concat(second: ReturnedValues(continuation: continuation, cancellationToken: cancellationToken))
             .Concat(second: Calls(continuation: continuation))
-            .Concat(second: HandleLeaves(continuation: continuation));
+            .Concat(second: HandleLeaves(continuation: continuation))
+            .Concat(second: NewValues(continuation: continuation));
     }
 
     // A local function is always in the file of the delegate. A method is in that file when the part of it
@@ -416,11 +417,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return functions;
     }
 
-    // The functions that give a value: the local function that a call names, and the lambdas that a call
-    // gets or runs. A call gets a lambda as an argument, and a call of a delegate runs the lambda in the
-    // delegate. Each is a lambda itself, or a local variable that can hold a lambda. Each returns a
-    // Constructed and is not a continuation. For a local variable that holds the value, the search reads
-    // each value that the variable can hold. No such value is a local variable, thus the search ends.
+    // The functions that give a value: the local function that a call names, and the functions in the
+    // delegates that a call gets or runs. A call gets a delegate as an argument, and a call of a delegate runs
+    // the function in it. Each of these functions returns a Constructed and is not a continuation. For a local
+    // variable that holds the value, the search reads each value that the variable can hold. No such value is
+    // a local variable, thus the search ends.
     private static IEnumerable<IOperation> FunctionsOfTheValue(
         Continuation continuation,
         IOperation value,
@@ -441,17 +442,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             ],
             IInvocationOperation call =>
             [
-                .. continuation.Operations.OfType<ILocalFunctionOperation>()
-                    .Where(
-                        predicate: function => SymbolEqualityComparer.Default.Equals(
-                            x: function.Symbol,
-                            y: call.TargetMethod.OriginalDefinition)),
-                .. from source in call.Arguments.Select(selector: static argument => argument.Value)
+                .. LocalFunctions(continuation: continuation, method: call.TargetMethod),
+                .. call.Arguments.Select(selector: static argument => argument.Value)
                     .Concat(second: CalledDelegate(call: call))
-                from lambda in Lambdas(continuation: continuation, value: source)
-                where continuation.Symbols.IsConstructed(type: lambda.Symbol.ReturnType)
-                      && !continuation.IsContinuation(function: lambda)
-                select lambda
+                    .SelectMany(
+                        selector: source => FunctionsOfTheDelegate(continuation: continuation, value: source))
             ],
             _ => []
         };
@@ -461,18 +456,32 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     private static IEnumerable<IOperation> CalledDelegate(IInvocationOperation call) =>
         call is { TargetMethod.MethodKind: MethodKind.DelegateInvoke, Instance: { } called } ? [called] : [];
 
-    // The lambdas that a value gives: the lambda itself, or each lambda that a local variable can hold.
-    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(Continuation continuation, IOperation? value) =>
+    // The functions in a delegate: a lambda, or the local function that a method group names. For a local
+    // variable, the functions in each delegate that the variable can hold. The result has only a function that
+    // returns a Constructed and is not a continuation.
+    private static IEnumerable<IOperation> FunctionsOfTheDelegate(Continuation continuation, IOperation? value) =>
         OperationTree.Unwrap(operation: value) switch
         {
-            IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } => [lambda],
-            IAnonymousFunctionOperation lambda => [lambda],
+            IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } =>
+                FunctionsOfTheDelegate(continuation: continuation, value: lambda),
+            IAnonymousFunctionOperation lambda
+                when continuation.Symbols.IsConstructed(type: lambda.Symbol.ReturnType)
+                     && !continuation.IsContinuation(function: lambda) => [lambda],
+            IDelegateCreationOperation { Target: IMethodReferenceOperation { Method: var method } } creation
+                when continuation.Symbols.IsConstructed(type: method.ReturnType)
+                     && !continuation.Symbols.IsContinuation(type: creation.Type) =>
+                LocalFunctions(continuation: continuation, method: method),
             ILocalReferenceOperation local =>
                 continuation.ValuesOf(read: local)
                     .SelectMany(
-                        selector: held => Lambdas(continuation: continuation, value: held)),
+                        selector: held => FunctionsOfTheDelegate(continuation: continuation, value: held)),
             _ => []
         };
+
+    // The local function of the continuation with that symbol, if the method is one.
+    private static IEnumerable<IOperation> LocalFunctions(Continuation continuation, IMethodSymbol method) =>
+        continuation.Operations.OfType<ILocalFunctionOperation>()
+            .Where(predicate: function => IsLocal(method: method, local: function.Symbol));
 
     private static IEnumerable<Diagnostic> ReturnedValue(
         Continuation continuation,
@@ -677,6 +686,27 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             location: reference.Syntax.GetLocation(),
             messageArgs: [continuation.Handle.Name, reason]);
 
+    // MC1007, for each place that gives the parameter of the handle a new value. The analyzer does not follow
+    // the parameter after that, also when the new value is a Select of the handle.
+    private static IEnumerable<Diagnostic> NewValues(Continuation continuation) =>
+        from reference in continuation.Operations
+        where continuation.IsHandleParameter(operation: reference)
+        let reason =
+            OperationTree.Write(reference: reference) switch
+            {
+                null => null,
+                IArgumentOperation { Parent: IInvocationOperation call } =>
+                    $"can get a new value in the call to {call.TargetMethod.Name}",
+                IArgumentOperation { Parent: IObjectCreationOperation creation } =>
+                    $"can get a new value in the call to the constructor of {creation.Type?.Name}",
+                _ => "gets a new value in an assignment"
+            }
+        where reason is not null
+        select Diagnostic.Create(
+            descriptor: ContinuationRules.HandleLeaves,
+            location: reference.Syntax.GetLocation(),
+            messageArgs: [continuation.Handle.Name, reason]);
+
     // Where the handle goes, as text for the message, or null if the analyzer can follow it there.
     private static string? Destination(Continuation continuation, IOperation reference)
     {
@@ -689,12 +719,14 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             handle = user;
         }
 
-        return OperationTree.User(operation: StoredValue(handle: handle)) switch
+        return OperationTree.User(operation: StoredValue(continuation: continuation, handle: handle)) switch
         {
             // A member of the handle. Construct and Advance are the usual ones, and the other rules examine them.
-            IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) => null,
+            IInvocationOperation call when OperationTree.Same(first: call.Instance, second: handle) =>
+                ExtensionOfTheHandle(member: call.TargetMethod),
             IMemberReferenceOperation member and not IMethodReferenceOperation
-                when OperationTree.Same(first: member.Instance, second: handle) => null,
+                when OperationTree.Same(first: member.Instance, second: handle) =>
+                ExtensionOfTheHandle(member: member.Member),
 
             // A method of the handle that is not called makes a delegate that holds the handle.
             IMethodReferenceOperation group when OperationTree.Same(first: group.Instance, second: handle) =>
@@ -733,6 +765,10 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             // A comparison, a type test, and a nameof do not move the handle.
             IBinaryOperation or IIsTypeOperation or INameOfOperation => null,
             ISimpleAssignmentOperation { Target: IDiscardOperation } => null,
+
+            // NewValues reports an assignment to the parameter of the handle.
+            ISimpleAssignmentOperation assignment
+                when continuation.IsHandleParameter(operation: assignment.Target) => null,
             ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation target } assignment
                 when continuation.KeepsTheHandle(local: target.Local, write: assignment.Syntax) => null,
             ISimpleAssignmentOperation assignment => $"is stored in {assignment.Target.Syntax}",
@@ -748,6 +784,12 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             _ => "is used in an expression"
         };
     }
+
+    // Null for a member of the handle itself. A member of a C# 14 extension block also has the handle as its
+    // instance. But it is code that the analyzer does not read, as each other extension method is. Roslyn 4.4
+    // cannot ask for an extension block. The type that stands for one has no name.
+    private static string? ExtensionOfTheHandle(ISymbol member) =>
+        member.ContainingType is { Name.Length: 0 } ? $"is given to {member.Name}" : null;
 
     // The operation that uses the handle and is also the handle: a Select of it, a ?? that has it on the left
     // side, or a conditional or a switch expression that gives only the handle. Null if the use is not such
@@ -780,10 +822,11 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
     }
 
     // A declaration or an assignment can store a conditional, a null coalescing, or a switch expression in
-    // a local variable. When the handle is one of the values that the expression can give, the result is the
-    // expression. The variable gets one of those values, thus that store is the use of the handle to
-    // examine. In each other case, the result is the handle.
-    private static IOperation StoredValue(IOperation handle)
+    // a local variable. An assignment can also store one in the parameter of the handle. When the handle is
+    // one of the values that the expression can give, the result is the expression. The variable gets one of
+    // those values, thus that store is the use of the handle to examine. In each other case, the result is
+    // the handle.
+    private static IOperation StoredValue(Continuation continuation, IOperation handle)
     {
         IOperation value = handle;
 
@@ -792,11 +835,17 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             value = choice;
         }
 
-        return OperationTree.User(operation: value)
-            is IVariableInitializerOperation
-            or ISimpleAssignmentOperation { IsRef: false, Target: ILocalReferenceOperation }
-            ? value
-            : handle;
+        bool isStored =
+            OperationTree.User(operation: value) switch
+            {
+                IVariableInitializerOperation => true,
+                ISimpleAssignmentOperation { IsRef: false } assignment =>
+                    assignment.Target is ILocalReferenceOperation
+                    || continuation.IsHandleParameter(operation: assignment.Target),
+                _ => false
+            };
+
+        return isStored ? value : handle;
     }
 
     // The expression that can give the value as its result. That is a conditional for a branch, a null

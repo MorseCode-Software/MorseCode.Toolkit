@@ -30,6 +30,9 @@ internal sealed class Continuation
     // first examines a read of a variable of a handle type.
     private readonly Lazy<HashSet<ILocalReferenceOperation>> handleReads;
 
+    // The position in the code where the parameter can hold a different value. See EndOfTheHandle.
+    private readonly Lazy<int> endOfTheHandle;
+
     // The result of LostWrites for each variable that a rule examined.
     private readonly Dictionary<ILocalSymbol, HashSet<SyntaxNode>?> lostWrites =
         new(comparer: SymbolEqualityComparer.Default);
@@ -67,6 +70,7 @@ internal sealed class Continuation
                         comparer: SymbolEqualityComparer.Default));
 
         this.handleReads = new Lazy<HashSet<ILocalReferenceOperation>>(valueFactory: this.HandleReads);
+        this.endOfTheHandle = new Lazy<int>(valueFactory: this.EndOfTheHandle);
     }
 
     /// <summary>
@@ -183,10 +187,21 @@ internal sealed class Continuation
     public bool IsHandleName(IOperation operation) =>
         operation switch
         {
-            IParameterReferenceOperation => this.IsHandle(operation: operation),
+            IParameterReferenceOperation =>
+                OperationTree.Write(reference: operation) is null && this.IsHandle(operation: operation),
             ILocalReferenceOperation local => LocalValues.IsRead(reference: local) && this.IsHandle(operation: local),
             _ => false
         };
+
+    /// <summary>
+    ///     Gives true if <paramref name="operation" /> names the parameter that
+    ///     receives the handle, also where the parameter has a different value.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <returns>True for the parameter.</returns>
+    public bool IsHandleParameter(IOperation operation) =>
+        operation is IParameterReferenceOperation reference
+        && SymbolEqualityComparer.Default.Equals(x: reference.Parameter, y: this.Handle);
 
     /// <summary>
     ///     Gives true if each read of <paramref name="local" /> that the write at
@@ -298,7 +313,7 @@ internal sealed class Continuation
     private bool IsHandle(IOperation? operation, Func<ILocalReferenceOperation, bool> isHandleRead) =>
         this.Origin(operation: operation) switch
         {
-            IParameterReferenceOperation parameter => this.IsHandleParameter(parameter: parameter),
+            IParameterReferenceOperation parameter => this.HoldsTheHandle(parameter: parameter),
             ILocalReferenceOperation read => isHandleRead(arg: read),
             ICoalesceOperation choice => this.GivesOnlyTheHandle(operation: choice.Value, isHandleRead: isHandleRead),
             (IConditionalOperation or ISwitchExpressionOperation) and var choice =>
@@ -315,8 +330,63 @@ internal sealed class Continuation
     private bool IsHandleRead(ILocalReferenceOperation read) =>
         this.Symbols.IsHandle(type: read.Local.Type) && this.handleReads.Value.Contains(item: read);
 
-    private bool IsHandleParameter(IParameterReferenceOperation parameter) =>
-        SymbolEqualityComparer.Default.Equals(x: parameter.Parameter, y: this.Handle);
+    // The parameter is the handle until the code gives it a new value. After that, the analyzer does not know
+    // its value. A lambda or a local function can run after any new value. Thus, the parameter in one is the
+    // handle only when no code gives the parameter a new value.
+    private bool HoldsTheHandle(IOperation parameter) =>
+        this.IsHandleParameter(operation: parameter)
+        && (this.endOfTheHandle.Value == int.MaxValue
+            || (parameter.Syntax.SpanStart < this.endOfTheHandle.Value
+                && ReferenceEquals(objA: OperationTree.Owner(operation: parameter), objB: this.Function)));
+
+    // The end of the first operation that gives the parameter a new value, thus the right side of an
+    // assignment comes before it. A loop can run such an operation before each read in the loop. Then the
+    // start of the loop counts. With a goto, or with a write in a lambda or a local function, the order of the
+    // code tells nothing. Then the result is the start of the code. It is int.MaxValue if no operation gives a
+    // new value.
+    private int EndOfTheHandle()
+    {
+        IOperation[] writes =
+        [
+            .. this.Operations.Where(predicate: this.IsHandleParameter)
+                .Select(selector: OperationTree.Write)
+                .OfType<IOperation>()
+        ];
+
+        if (writes.Length == 0)
+        {
+            return int.MaxValue;
+        }
+
+        bool isInOrder =
+            writes.All(
+                predicate: write => ReferenceEquals(
+                    objA: OperationTree.Owner(operation: write),
+                    objB: this.Function))
+            && !this.Operations.OfType<IBranchOperation>()
+                .Any(predicate: static branch => branch.BranchKind == BranchKind.GoTo);
+
+        return isInOrder ? writes.Min(selector: this.StartOfTheNewValue) : 0;
+    }
+
+    private int StartOfTheNewValue(IOperation write)
+    {
+        // The call of a method gives the new value after the code gets the value of each argument.
+        IOperation place = write is IArgumentOperation { Parent: { } call } ? call : write;
+        int position = place.Syntax.Span.End;
+
+        for (IOperation? parent = place.Parent;
+             parent is not null && !ReferenceEquals(objA: parent, objB: this.Function);
+             parent = parent.Parent)
+        {
+            if (parent is ILoopOperation)
+            {
+                position = parent.Syntax.SpanStart;
+            }
+        }
+
+        return position;
+    }
 
     // The operation that a sequence of Select calls starts at, without conversions. A Select of the handle
     // is the handle. Thus, the start of the sequence gives the answer for each Select in it.

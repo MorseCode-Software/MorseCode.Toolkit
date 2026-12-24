@@ -132,22 +132,26 @@ produce, and `??=` adds its value to the ones the variable already has. The hand
 so a `??` whose left side is the handle produces only that side, as in
 `next = construct ?? Constructor.From(...)`. The left side can also be a conditional, a `??`, or a
 switch expression, as long as every value it can produce is the handle. A `??=` on a variable that
-holds only the handle adds nothing. A branch or an arm that throws produces no value, and neither
-does one the compiler knows can't run, such as a branch behind a constant condition. A chain of
-variables is followed to its end. Where the analyzer can't know the value, it reports nothing: after
-an `out` or `ref` argument, or for a variable that a lambda or a `finally` block assigns, or that a
-`ref` local refers to. A lambda can run at any time, so when a lambda reads a variable of the
-continuation, the rule follows that variable only if it is assigned once.
+holds only the handle adds nothing. The exception is a right side that is a local variable, as in
+`next = construct ?? fallback` or `next ??= fallback`: the analyzer still counts the values of
+`fallback`, so MC1004 and MC1007 can report such code when it is correct. A branch or an arm that
+throws produces no value, and neither does one the compiler knows can't run, such as a branch behind
+a constant condition. A chain of variables is followed to its end. Where the analyzer can't know the
+value, it reports nothing: after an `out` or `ref` argument, or for a variable that a lambda or a
+`finally` block assigns, or that a `ref` local refers to. A lambda can run at any time, so when a
+lambda reads a variable of the continuation, the rule follows that variable only if it is assigned
+once.
 
 MC1003 and MC1004 read the values that the continuation can return. A call that returns the value of
 a lambda it gets, such as `Transaction.Run(() => ...)`, makes that lambda's returns part of the
 result, also when a local variable holds the lambda or the value of the call. A call of a lambda
 that a local variable holds, as in `return make();`, and a call of a local function by its name,
-such as `return Make();`, make that function's returns part of the result in the same way. A
-function whose value never becomes the result, such as a lambda kept in a variable
-and not run, or a local function whose value is discarded, is not read. A continuation
-inside another, such as the one that `Advance` gets, is read on its own, against its own handle, so
-each value is reported once and names the right handle.
+such as `return Make();`, make that function's returns part of the result in the same way. A local
+function that is passed by its name, as in `Transaction.Run(Make)`, is read as a lambda in its place
+is. A function whose value never becomes the result, such as a lambda kept in a variable and not run,
+or a local function whose value is discarded, is not read. A continuation inside another, such as the
+one that `Advance` gets, is read on its own, against its own handle, so each value is reported once
+and names the right handle.
 
 ## MC1005
 
@@ -197,8 +201,9 @@ The analyzer follows the handle through these uses, and reports none of them:
   the handle too: `(flag ? construct : construct.Select(...)).Construct(...)` is a call on the
   handle. A branch or an arm that throws produces no value, so it doesn't count.
 - A local variable that holds it, wherever the variable is read. That includes a variable that a
-  pattern declares for the whole value it tests, as in `construct is var next` or a switch arm
-  `var next => ...`. A pattern that declares nothing only tests the handle.
+  pattern declares for the whole value it tests, as in `construct is var next`,
+  `construct is not { } next`, or a switch arm `var next => ...`. A pattern that declares nothing
+  only tests the handle.
 - Passing it to a continuation, which is how a base hands it to its subclass.
 - Passing it to the constructor of a type that derives from `Stage<,,>` or `Constructor<T>`, which
   is how you write a stage or a handle of your own.
@@ -233,6 +238,17 @@ _ = next.Construct(...).Value;   // MC1007 on construct above: next isn't the ha
 
 ```csharp
 (output, construct) => Finish(construct)   // MC1007: is given to Finish
+```
+
+It also reports each place that gives the parameter of the handle a new value: an assignment to it, or
+passing it as an `out` or `ref` argument. The other rules don't check the parameter after that, even
+when the new value is a `Select` of the handle. Keep the new value in a local variable instead, which
+the analyzer follows.
+
+```csharp
+Constructor<Values> next = construct.Select(...);   // No report.
+
+construct = construct.Select(...);                  // MC1007: gets a new value in an assignment
 ```
 
 It also reports a lambda that holds the handle, unless the lambda is passed to something that runs

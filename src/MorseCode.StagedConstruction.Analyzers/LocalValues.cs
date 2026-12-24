@@ -158,25 +158,8 @@ internal sealed class LocalValues
     /// </summary>
     /// <param name="reference">A reference to a local variable.</param>
     /// <returns>True for a read.</returns>
-    public static bool IsRead(ILocalReferenceOperation reference)
-    {
-        IOperation child = reference;
-        IOperation? parent = reference.Parent;
-
-        while (parent is IParenthesizedOperation or IDeclarationExpressionOperation or ITupleOperation)
-        {
-            child = parent;
-            parent = parent.Parent;
-        }
-
-        return parent switch
-        {
-            ISimpleAssignmentOperation assignment => !ReferenceEquals(objA: assignment.Target, objB: child),
-            IDeconstructionAssignmentOperation assignment => !ReferenceEquals(objA: assignment.Target, objB: child),
-            IArgumentOperation { Parameter.RefKind: RefKind.Out } => false,
-            _ => true
-        };
-    }
+    public static bool IsRead(ILocalReferenceOperation reference) =>
+        OperationTree.Write(reference: reference) is null or IArgumentOperation { Parameter.RefKind: RefKind.Ref };
 
     // A write in a different function can occur at any time. A reference to the variable can write it at
     // any time. In the two cases, the order of the graph does not give the value.
@@ -677,14 +660,14 @@ internal sealed class LocalValues
             };
 
         // A variable of a pattern at the top of an is gets the value that the is tests. Each side of an and at
-        // the top is also at the top. The graph makes each arm of a switch an is of its own, thus this also
-        // holds for a switch.
+        // the top is also at the top, and so is the pattern in a not. The graph makes each arm of a switch an
+        // is of its own, thus this also holds for a switch.
         private static bool HoldsTheTestedValue(IOperation pattern)
         {
             IOperation child = pattern;
             IOperation? parent = pattern.Parent;
 
-            while (parent is IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And })
+            while (parent is IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And } or INegatedPatternOperation)
             {
                 child = parent;
                 parent = parent.Parent;
