@@ -128,6 +128,39 @@ public sealed class ComboBoxTests
                     .IsEquivalentTo(expected: ["B to D", "D to null"], ordering: CollectionOrdering.Matching);
             });
 
+    // A view model that loads its list again often gets new objects that are equal to the old ones. The view
+    // model must then get the object that is in the new list. Two Version objects with the same numbers are equal.
+    [Test]
+    public Task AnEqualItemOfANewListGoesToTheViewModel() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Version oldItem = new(major: 2, minor: 0);
+                Version newItem = new(major: 2, minor: 0);
+                Version[] oldItems = [new(major: 1, minor: 0), oldItem];
+                Version[] newItems = [new(major: 1, minor: 0), newItem];
+                VersionModel model = new();
+                ComboBox box = new() { DataContext = model, ItemsSource = oldItems };
+                model.Selected = oldItem;
+
+                box.Bind(
+                    property: ComboBox.SelectedItemProperty,
+                    binding: new ReflectionBinding(path: "Selected") { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                object? itemAtTheStart = box.SelectedItem;
+
+                box.ItemsSource = newItems;
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemAtTheStart).IsSameReferenceAs(expected: oldItem);
+                await Assert.That(box.SelectedItem).IsSameReferenceAs(expected: newItem);
+                await Assert.That(model.Selected).IsSameReferenceAs(expected: newItem);
+            });
+
     // Avalonia keeps its own record of the selected items, and an item of an earlier list can stay in it. A
     // later list that has the item again then selects it, although the view model has no selected item.
     [Test]
@@ -591,6 +624,11 @@ public sealed class ComboBoxTests
         window.Close();
 
         return (Opened: opened, Settled: settled);
+    }
+
+    private sealed class VersionModel
+    {
+        public Version? Selected { get; set; }
     }
 
     private sealed class ModelInMeasure : Decorator

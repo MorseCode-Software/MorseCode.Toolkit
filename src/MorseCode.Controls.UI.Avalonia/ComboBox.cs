@@ -240,7 +240,8 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         object? newItem = this.SelectedItem;
         object? oldItem = this.raisedItem;
 
-        // The base compares the references too. A new list can have an equal item that is a different object.
+        // Compare the references, as the base does. A new list can have a different object that is equal to the
+        // old item, and the binding must get the new object.
         if (ReferenceEquals(objA: newItem, objB: oldItem))
         {
             return;
