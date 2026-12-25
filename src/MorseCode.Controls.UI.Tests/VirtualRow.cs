@@ -1,4 +1,4 @@
-namespace MorseCode.Controls.UI.Avalonia.Tests;
+namespace MorseCode.Controls.UI.Tests;
 
 /// <summary>
 ///     A row that a <see cref="VirtualModel" /> builds. Building one stands for the

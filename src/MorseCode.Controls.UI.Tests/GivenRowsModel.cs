@@ -3,7 +3,7 @@ using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
 
-namespace MorseCode.Controls.UI.Avalonia.Tests;
+namespace MorseCode.Controls.UI.Tests;
 
 /// <summary>
 ///     A source whose rows are the value that a test gives. It does not use the
