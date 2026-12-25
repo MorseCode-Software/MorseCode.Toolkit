@@ -24,8 +24,9 @@ dotnet test --project src/MorseCode.Mvvm.Tests/MorseCode.Mvvm.Tests.csproj -f ne
 
 The build needs Windows, because `MorseCode.Controls.UI.Wpf` and its tests do.
 
-The full CI build is in `build.cake`: restore, build, test with coverage, pack, run the analyzers on
-the oldest Roslyn they support, and inspect. It runs locally with:
+The full CI build is in `build.cake`: restore, build, test with coverage, pack, check the published
+packages against the new ones, run the analyzers on the oldest Roslyn they support, and inspect. It
+runs locally with:
 
 ```bash
 dotnet tool restore
@@ -436,7 +437,45 @@ This is how the repository produces them.
   take one of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
   `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The one exception is `MorseCode.Mvvm` 0.1.0,
   which depends on `MorseCode.StagedConstruction` `[0.1.0, 1.0.0)`.
+- **A change that breaks a published package.** See the section below.
 - **Trimming and native AOT.** The .NET 8 build of each library except the WPF one, and the .NET 10
   build of the Avalonia package, run the .NET trim, AOT, and single-file analyzers and fail on any
   warning, so code that needs reflection can't reach a release unnoticed. The older targets have no
   such analyzers, and WPF doesn't support trimming.
+
+### A change that breaks a published package
+
+The packages release apart, and each one accepts its dependency up to the next breaking version. So
+NuGet can put a published package on a later patch of a package under it. If that patch removed or
+changed a member that the published package calls, the call throws `MissingMethodException`, and
+neither the restore nor the build of the user says anything.
+
+So a member that a published package calls keeps its signature until the next breaking version,
+which is the next minor below 1.0.0 and the next major from then on. This holds for an internal
+member too, when the caller reaches it through `InternalsVisibleTo`. To change one sooner, add the
+new member and keep the old one as a forwarder to it, with a comment that names the published
+packages that call it.
+
+The build enforces the rule. After the pack, `Verify-Binary-Compatibility` downloads from nuget.org
+each stable version of each package that shares its breaking version with the next release. It looks
+up every reference from their assemblies into an assembly of this repository in the assemblies that
+the build just packed. The check fails when a type or member is gone, changed between static and
+instance, or can't be seen by the caller. The failure names the published package, its version, the
+framework, and the member. CI runs it on every build. To run it on the packages that are already in
+`artifacts`, use:
+
+```bash
+dotnet cake --target=Verify-Binary-Compatibility --exclusive
+```
+
+- It checks each stable version and not only the newest, because each can be paired with the next
+  release. It doesn't check a prerelease. It also reads the release tags, because nuget.org can take
+  hours to list a new version everywhere. So fetch the tags before you run it.
+- The next release is the higher of the packed version and the version on the first line of the
+  package's `PackageReleaseNotes.md`. So to make a breaking change, start the section of the next
+  breaking version in the notes of the package that changes. NuGet doesn't pair a published package
+  with a dependency outside its range, and the check then doesn't either.
+- It compares a published assembly with the one that NuGet gives a user on the same framework. That
+  can be a build for another framework: the .NET 10 build of the Avalonia package uses the .NET 8
+  build of `MorseCode.Controls.ViewModels`.
+- It sees signatures only, and not a change of behavior.
