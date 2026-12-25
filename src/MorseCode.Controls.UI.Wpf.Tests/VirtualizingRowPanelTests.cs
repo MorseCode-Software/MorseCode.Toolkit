@@ -340,7 +340,7 @@ public sealed class VirtualizingRowPanelTests
     [Test]
     public async Task RowsThatReplacePlaceholdersDoNotMoveTheRowAtTheTopOfTheScreen()
     {
-        VirtualItemList items = new();
+        VirtualItemList items = new(hasEventForEachPosition: true);
         Load(items: items, first: 0, count: 40);
 
         (double extentBefore, double extentAfter, ShownRow before, IReadOnlyList<ShownRow> after) =

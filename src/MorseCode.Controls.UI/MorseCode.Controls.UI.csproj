@@ -34,10 +34,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="Interval.cs"/>
         <Compile Include="ItemChange.cs"/>
+        <Compile Include="IVirtualListView.cs"/>
         <Compile Include="RowLengths.cs"/>
         <Compile Include="RowPlaceholder.cs"/>
         <Compile Include="VirtualItemList.cs"/>
+        <Compile Include="VirtualListController.cs"/>
     </ItemGroup>
 
     <!--
