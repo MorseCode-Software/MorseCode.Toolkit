@@ -21,20 +21,20 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task OneWayValueStopsItsNotificationsAtDispose()
     {
-        CellSink<int> cell = Cell.CreateSink(initialValue: 1);
+        CellSink<int> cellSink = Cell.CreateSink(initialValue: 1);
         List<IOneWayBindableValue<int>> made = [];
 
         ViewModelBase viewModel =
-            Create(register: output => made.Add(item: output.BindableFactory.CreateOneWay(cell: cell)));
+            Create(register: output => made.Add(item: output.BindableFactory.CreateOneWay(cell: cellSink)));
 
         int notifications = 0;
         made[0].PropertyChanged += (_, _) => notifications++;
 
-        cell.Send(value: 2);
+        cellSink.Send(value: 2);
         int notificationsBeforeDispose = notifications;
 
         viewModel.Dispose();
-        cell.Send(value: 3);
+        cellSink.Send(value: 3);
 
         await Assert.That(notificationsBeforeDispose).IsEqualTo(expected: 1);
         await Assert.That(notifications).IsEqualTo(expected: 1);
@@ -43,14 +43,15 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task TwoWayValueOverAStreamRefusesAWriteAfterDispose()
     {
-        CellSink<int> cell = Cell.CreateSink(initialValue: 1);
-        StreamSink<int> edits = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(initialValue: 1);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
         List<ITwoWayBindableValue<int>> made = [];
 
         ViewModelBase viewModel =
             Create(
                 register: output =>
-                    made.Add(item: output.BindableFactory.CreateTwoWay(cell: cell, editsStreamSink: edits)));
+                    made.Add(
+                        item: output.BindableFactory.CreateTwoWay(cell: cellSink, editsStreamSink: editsStreamSink)));
 
         made[0].Value = 2;
         viewModel.Dispose();
@@ -63,11 +64,11 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task TwoWayValueOverACellSinkRefusesAWriteAfterDispose()
     {
-        CellSink<int> sink = Cell.CreateSink(initialValue: 1);
+        CellSink<int> cellSink = Cell.CreateSink(initialValue: 1);
         List<ITwoWayBindableValue<int>> made = [];
 
         ViewModelBase viewModel =
-            Create(register: output => made.Add(item: output.BindableFactory.CreateTwoWay(sink: sink)));
+            Create(register: output => made.Add(item: output.BindableFactory.CreateTwoWay(sink: cellSink)));
 
         made[0].Value = 2;
         viewModel.Dispose();
@@ -80,13 +81,13 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task ActionWithAParameterIsNotAvailableAfterDispose()
     {
-        StreamSink<string> firings = Stream.CreateSink<string>();
+        StreamSink<string> firingsStreamSink = Stream.CreateSink<string>();
         List<IBindableAction<string>> made = [];
 
         ViewModelBase viewModel =
             Create(
                 register: output =>
-                    made.Add(item: output.BindableFactory.CreateBindableAction(firingsStreamSink: firings)));
+                    made.Add(item: output.BindableFactory.CreateBindableAction(firingsStreamSink: firingsStreamSink)));
 
         bool availableBeforeDispose = made[0].CanExecute(parameter: "parameter");
         viewModel.Dispose();
@@ -98,13 +99,13 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task ActionWithNoParameterIsNotAvailableAfterDispose()
     {
-        StreamSink<Unit> firings = Stream.CreateSink<Unit>();
+        StreamSink<Unit> firingsStreamSink = Stream.CreateSink<Unit>();
         List<IBindableAction> made = [];
 
         ViewModelBase viewModel =
             Create(
                 register: output =>
-                    made.Add(item: output.BindableFactory.CreateBindableAction(firingsStreamSink: firings)));
+                    made.Add(item: output.BindableFactory.CreateBindableAction(firingsStreamSink: firingsStreamSink)));
 
         bool availableBeforeDispose = made[0].CanExecute(parameter: null);
         viewModel.Dispose();
@@ -116,13 +117,13 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task ActionWithAnOptionalParameterIsNotAvailableAfterDispose()
     {
-        StreamSink<Maybe<string>> firings = Stream.CreateSink<Maybe<string>>();
+        StreamSink<Maybe<string>> firingsStreamSink = Stream.CreateSink<Maybe<string>>();
         List<IBindableAction<Maybe<string>>> made = [];
 
         ViewModelBase viewModel =
             Create(
                 register: output =>
-                    made.Add(item: output.BindableFactory.CreateBindableAction(firingsStreamSink: firings)));
+                    made.Add(item: output.BindableFactory.CreateBindableAction(firingsStreamSink: firingsStreamSink)));
 
         bool availableBeforeDispose = made[0].CanExecute(parameter: null);
         viewModel.Dispose();
@@ -134,7 +135,7 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task OneWayValueWithAComparerRaisesNoChangeForAnEqualValue()
     {
-        CellSink<string> cell = Cell.CreateSink(initialValue: "a");
+        CellSink<string> cellSink = Cell.CreateSink(initialValue: "a");
         List<IOneWayBindableValue<string>> made = [];
 
         using ViewModelBase viewModel =
@@ -142,16 +143,16 @@ public sealed class ViewModelBaseBindableFactoryTests
                 register: output =>
                     made.Add(
                         item: output.BindableFactory.CreateOneWay(
-                            cell: cell,
+                            cell: cellSink,
                             comparer: StringComparer.OrdinalIgnoreCase)));
 
         int notifications = 0;
         made[0].PropertyChanged += (_, _) => notifications++;
 
-        cell.Send(value: "A");
+        cellSink.Send(value: "A");
         int notificationsAfterAnEqualValue = notifications;
 
-        cell.Send(value: "b");
+        cellSink.Send(value: "b");
 
         await Assert.That(notificationsAfterAnEqualValue).IsEqualTo(expected: 0);
         await Assert.That(notifications).IsEqualTo(expected: 1);
@@ -160,8 +161,8 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task TwoWayValueOverAStreamWithAComparerRaisesNoChangeForAnEqualValue()
     {
-        CellSink<string> cell = Cell.CreateSink(initialValue: "a");
-        StreamSink<string> edits = Stream.CreateSink<string>();
+        CellSink<string> cellSink = Cell.CreateSink(initialValue: "a");
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
         List<ITwoWayBindableValue<string>> made = [];
 
         using ViewModelBase viewModel =
@@ -169,17 +170,17 @@ public sealed class ViewModelBaseBindableFactoryTests
                 register: output =>
                     made.Add(
                         item: output.BindableFactory.CreateTwoWay(
-                            cell: cell,
-                            editsStreamSink: edits,
+                            cell: cellSink,
+                            editsStreamSink: editsStreamSink,
                             comparer: StringComparer.OrdinalIgnoreCase)));
 
         int notifications = 0;
         made[0].PropertyChanged += (_, _) => notifications++;
 
-        cell.Send(value: "A");
+        cellSink.Send(value: "A");
         int notificationsAfterAnEqualValue = notifications;
 
-        cell.Send(value: "b");
+        cellSink.Send(value: "b");
 
         await Assert.That(notificationsAfterAnEqualValue).IsEqualTo(expected: 0);
         await Assert.That(notifications).IsEqualTo(expected: 1);
@@ -188,7 +189,7 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task TwoWayValueOverACellSinkWithAComparerRaisesNoChangeForAnEqualValue()
     {
-        CellSink<string> sink = Cell.CreateSink(initialValue: "a");
+        CellSink<string> cellSink = Cell.CreateSink(initialValue: "a");
         List<ITwoWayBindableValue<string>> made = [];
 
         using ViewModelBase viewModel =
@@ -196,16 +197,16 @@ public sealed class ViewModelBaseBindableFactoryTests
                 register: output =>
                     made.Add(
                         item: output.BindableFactory.CreateTwoWay(
-                            sink: sink,
+                            sink: cellSink,
                             comparer: StringComparer.OrdinalIgnoreCase)));
 
         int notifications = 0;
         made[0].PropertyChanged += (_, _) => notifications++;
 
-        sink.Send(value: "A");
+        cellSink.Send(value: "A");
         int notificationsAfterAnEqualValue = notifications;
 
-        sink.Send(value: "b");
+        cellSink.Send(value: "b");
 
         await Assert.That(notificationsAfterAnEqualValue).IsEqualTo(expected: 0);
         await Assert.That(notifications).IsEqualTo(expected: 1);
@@ -214,26 +215,26 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task ActionWithAParameterSendsOnlyWhileItsEnablementCellIsTrue()
     {
-        StreamSink<string> firings = Stream.CreateSink<string>();
-        CellSink<bool> isEnabled = Cell.CreateSink(initialValue: false);
+        StreamSink<string> firingsStreamSink = Stream.CreateSink<string>();
+        CellSink<bool> isEnabledCellSink = Cell.CreateSink(initialValue: false);
         List<string> sent = [];
         List<IBindableAction<string>> made = [];
 
-        using IListener listener = firings.Listen(handler: sent.Add);
+        using IListener listener = firingsStreamSink.Listen(handler: sent.Add);
 
         using ViewModelBase viewModel =
             Create(
                 register: output =>
                     made.Add(
                         item: output.BindableFactory.CreateBindableAction(
-                            firingsStreamSink: firings,
-                            isEnabledCell: isEnabled)));
+                            firingsStreamSink: firingsStreamSink,
+                            isEnabledCell: isEnabledCellSink)));
 
         bool availableWhileFalse = made[0].CanExecute(parameter: "first");
         made[0].Execute(parameter: "first");
         int sentWhileFalse = sent.Count;
 
-        isEnabled.Send(value: true);
+        isEnabledCellSink.Send(value: true);
         bool availableWhileTrue = made[0].CanExecute(parameter: "second");
         made[0].Execute(parameter: "second");
 
@@ -246,26 +247,26 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task ActionWithNoParameterSendsOnlyWhileItsEnablementCellIsTrue()
     {
-        StreamSink<Unit> firings = Stream.CreateSink<Unit>();
-        CellSink<bool> isEnabled = Cell.CreateSink(initialValue: false);
+        StreamSink<Unit> firingsStreamSink = Stream.CreateSink<Unit>();
+        CellSink<bool> isEnabledCellSink = Cell.CreateSink(initialValue: false);
         List<Unit> sent = [];
         List<IBindableAction> made = [];
 
-        using IListener listener = firings.Listen(handler: sent.Add);
+        using IListener listener = firingsStreamSink.Listen(handler: sent.Add);
 
         using ViewModelBase viewModel =
             Create(
                 register: output =>
                     made.Add(
                         item: output.BindableFactory.CreateBindableAction(
-                            firingsStreamSink: firings,
-                            isEnabledCell: isEnabled)));
+                            firingsStreamSink: firingsStreamSink,
+                            isEnabledCell: isEnabledCellSink)));
 
         bool availableWhileFalse = made[0].CanExecute(parameter: null);
         made[0].Execute(parameter: null);
         int sentWhileFalse = sent.Count;
 
-        isEnabled.Send(value: true);
+        isEnabledCellSink.Send(value: true);
         bool availableWhileTrue = made[0].CanExecute(parameter: null);
         made[0].Execute(parameter: null);
 
@@ -278,26 +279,26 @@ public sealed class ViewModelBaseBindableFactoryTests
     [Test]
     public async Task ActionWithAnOptionalParameterSendsOnlyWhileItsEnablementCellIsTrue()
     {
-        StreamSink<Maybe<string>> firings = Stream.CreateSink<Maybe<string>>();
-        CellSink<bool> isEnabled = Cell.CreateSink(initialValue: false);
+        StreamSink<Maybe<string>> firingsStreamSink = Stream.CreateSink<Maybe<string>>();
+        CellSink<bool> isEnabledCellSink = Cell.CreateSink(initialValue: false);
         List<Maybe<string>> sent = [];
         List<IBindableAction<Maybe<string>>> made = [];
 
-        using IListener listener = firings.Listen(handler: sent.Add);
+        using IListener listener = firingsStreamSink.Listen(handler: sent.Add);
 
         using ViewModelBase viewModel =
             Create(
                 register: output =>
                     made.Add(
                         item: output.BindableFactory.CreateBindableAction(
-                            firingsStreamSink: firings,
-                            isEnabledCell: isEnabled)));
+                            firingsStreamSink: firingsStreamSink,
+                            isEnabledCell: isEnabledCellSink)));
 
         bool availableWhileFalse = made[0].CanExecute(parameter: null);
         made[0].Execute(parameter: null);
         int sentWhileFalse = sent.Count;
 
-        isEnabled.Send(value: true);
+        isEnabledCellSink.Send(value: true);
         bool availableWhileTrue = made[0].CanExecute(parameter: null);
         made[0].Execute(parameter: null);
         made[0].Execute(parameter: "second");
