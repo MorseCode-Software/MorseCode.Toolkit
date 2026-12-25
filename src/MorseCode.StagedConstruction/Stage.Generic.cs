@@ -18,10 +18,8 @@ namespace MorseCode.StagedConstruction;
 ///         the stages in their sequence.
 ///     </para>
 ///     <para>
-///         The subclass must call <see cref="Advance{TResult}" /> one time only.
-///         The stage that <see cref="Stage.From{TInput,TOutput,TNext}" /> makes
-///         fails at a second call, also when two threads call at the same time.
-///         The first call uses the stage, also when the stage fails.
+///         The subclass must call <see cref="Advance{TResult}" /> one time only. A
+///         second call fails, also when two threads call at the same time.
 ///     </para>
 ///     <para>
 ///         A base that needs a stage of its own derives from this class and
@@ -54,9 +52,8 @@ public abstract class Stage<TInput, TOutput, TNext>
     ///     handle for the subsequent step.
     /// </summary>
     /// <remarks>
-    ///     A call that fails also uses the stage, and a second call does not run the
-    ///     stage again. A null <paramref name="continuation" /> does not use the
-    ///     stage.
+    ///     When the stage or <paramref name="continuation" /> throws, start again with
+    ///     a new stage.
     /// </remarks>
     /// <param name="input">The values that the subclass gives to the stage.</param>
     /// <param name="continuation">

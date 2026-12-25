@@ -12,8 +12,7 @@ namespace MorseCode.StagedConstruction;
 ///         The subclass must use a handle one time only: it calls
 ///         <see cref="Construct{TResult}" /> or
 ///         <see cref="Select{TSelectedValues}" />, one time. A second call to
-///         either fails, also when two threads call at the same time. The first
-///         call uses the handle, also when it fails.
+///         either fails, also when two threads call at the same time.
 ///     </para>
 ///     <para>
 ///         A base that needs a handle of its own derives from this class and
@@ -51,9 +50,7 @@ public abstract class Constructor<TBaseValues>
     ///     Calls <paramref name="constructor" /> with the values of the base.
     /// </summary>
     /// <remarks>
-    ///     A call that fails also uses the handle, and a second call does not run the
-    ///     constructor again. A null <paramref name="constructor" /> does not use the
-    ///     handle.
+    ///     When <paramref name="constructor" /> throws, start again with a new handle.
     /// </remarks>
     /// <param name="constructor">
     ///     The constructor of the subclass, or a function that
@@ -117,7 +114,6 @@ public abstract class Constructor<TBaseValues>
     ///     After a call to this method, a call to
     ///     <see cref="Construct{TResult}" /> or to this method on this handle fails,
     ///     and only the new handle can give the values to a constructor.
-    ///     A null <paramref name="selector" /> does not use the handle.
     /// </remarks>
     /// <param name="selector">
     ///     The function that makes the new values from the values

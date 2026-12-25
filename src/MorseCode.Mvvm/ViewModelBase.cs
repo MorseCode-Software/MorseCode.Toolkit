@@ -30,13 +30,6 @@ namespace MorseCode.Mvvm;
 ///         runs. After that, each member of <see cref="IOutput" /> fails.
 ///     </para>
 ///     <para>
-///         If that constructor throws, the base releases the registrations and the
-///         exception goes to the caller unchanged. If a registration also throws
-///         when the base releases it, the caller gets an
-///         <see cref="AggregateException" /> with the exception of the constructor
-///         first.
-///     </para>
-///     <para>
 ///         <see cref="Dispose" /> releases the last registration first and the
 ///         first registration last. Usually, a registration uses only the
 ///         registrations before it. Thus, each registration stops before the
@@ -110,12 +103,7 @@ public class ViewModelBase : IViewModel
     ///     <para>
     ///         The continuation must return the result of that call. A continuation
     ///         that returns without the call, or that returns a different value after
-    ///         it, fails with an <see cref="InvalidOperationException" />. A
-    ///         continuation that throws lets its exception through. In each case, the
-    ///         base releases the registrations that the continuation made, because the
-    ///         caller gets no view model that owns them. If a registration also throws
-    ///         when the base releases it, the caller gets an
-    ///         <see cref="AggregateException" /> with the first exception first.
+    ///         it, fails with an <see cref="InvalidOperationException" />.
     ///     </para>
     ///     <para>
     ///         The base compares the value that it returns with the value that the
@@ -310,11 +298,11 @@ public class ViewModelBase : IViewModel
     ///     first. Each subsequent call does nothing, also when two threads call at the
     ///     same time. A call during the construction releases the registrations that
     ///     exist then, and closes the registration.
-    ///     The remarks of
-    ///     <see cref="Disposable.Composite(IEnumerable{IDisposable})" /> give the
-    ///     result of an exception. An <see cref="AggregateException" /> holds the
-    ///     exceptions in the order of their release.
     /// </remarks>
+    /// <exception cref="AggregateException">
+    ///     Two or more registrations threw an exception. The exceptions are in the
+    ///     order of the release.
+    /// </exception>
     public void Dispose()
     {
         this.registrations.Dispose();
@@ -353,8 +341,8 @@ public class ViewModelBase : IViewModel
     /// </summary>
     /// <remarks>
     ///     Use this during the construction only. After the constructor that
-    ///     <see cref="Constructor{TBaseValues}.Construct{TResult}" /> calls returns or
-    ///     throws, or after <see cref="ViewModelBase.Dispose" /> runs, each member
+    ///     <see cref="Constructor{TBaseValues}.Construct{TResult}" /> calls returns,
+    ///     or after <see cref="ViewModelBase.Dispose" /> runs, each member
     ///     fails with an <see cref="InvalidOperationException" />. This is also true
     ///     on a different thread. A registration either gets into the registrations
     ///     that Dispose releases, or fails.
@@ -402,10 +390,7 @@ public class ViewModelBase : IViewModel
         /// </summary>
         /// <remarks>
         ///     After the registrations close, each method fails with an
-        ///     <see cref="InvalidOperationException" />. The method does this check before
-        ///     it makes the object. Thus, a refused call attaches nothing to the graph.
-        ///     The registrations can close on a different thread while the method makes
-        ///     the object. Then, the method disposes the object and fails.
+        ///     <see cref="InvalidOperationException" />.
         /// </remarks>
         IBindableFactory BindableFactory { get; }
     }

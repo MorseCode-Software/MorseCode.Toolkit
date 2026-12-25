@@ -18,9 +18,8 @@ namespace MorseCode.Controls.UI.Wpf;
 ///     </para>
 ///     <para>
 ///         The handler runs after the transaction, in the sequence of the
-///         transactions. Thus, it can use a control, and it can send to a sink. A
-///         value of a transaction that fails does not get to the handler. The code
-///         that sends does not wait for the handler.
+///         transactions. Thus, it can use a control, and it can send to a sink. The
+///         code that sends does not wait for the handler.
 ///     </para>
 /// </remarks>
 [PublicAPI]

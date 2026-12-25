@@ -20,9 +20,7 @@ namespace MorseCode.StagedConstruction;
 ///     </para>
 ///     <para>
 ///         The first stage of a base is its static <c>CreateBase</c> method. It
-///         reads <see cref="Value" /> and gives the value to its caller. The
-///         compiler cannot check a continuation that throws, because it does not
-///         return.
+///         reads <see cref="Value" /> and gives the value to its caller.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TResult">The type of the value. Usually, it is the subclass.</typeparam>
