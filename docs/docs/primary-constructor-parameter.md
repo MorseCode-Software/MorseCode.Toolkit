@@ -100,15 +100,14 @@ It doesn't report:
 
 - A record or a record struct. A positional parameter makes a property, and can't be `in`.
 - A `params` parameter, which can't be `in`.
-- From version 0.1.3, a parameter of an attribute. C# won't apply an attribute whose constructor
-  has an `in` parameter (CS8358), so `in` would break every use of it.
-- From version 0.1.3, a by-value `scoped` parameter, as in
-  `ref struct Window(scoped ReadOnlySpan<int> values)`. `scoped in` scopes the reference and not the
-  value, so no spelling with `in` keeps the value scoped, and the compiler already refuses to let a
-  member use the parameter (CS9110).
-- From version 0.1.3, a `ref`, `out`, or `ref readonly` parameter. The compiler already refuses to
-  let a member capture it (CS9109), a write through `ref` or `out` is meant to reach the caller's
-  variable, and `in` would change what the parameter means to the caller.
+- A parameter of an attribute. C# won't apply an attribute whose constructor has an `in` parameter
+  (CS8358), so `in` would break every use of it.
+- A by-value `scoped` parameter, as in `ref struct Window(scoped ReadOnlySpan<int> values)`.
+  `scoped in` scopes the reference and not the value, so no spelling with `in` keeps the value
+  scoped, and the compiler already refuses to let a member use the parameter (CS9110).
+- A `ref`, `out`, or `ref readonly` parameter. The compiler already refuses to let a member capture
+  it (CS9109), a write through `ref` or `out` is meant to reach the caller's variable, and `in`
+  would change what the parameter means to the caller.
 - A type with an ordinary constructor.
 
 The warning marks the name of the parameter.
@@ -125,7 +124,7 @@ add it once in `Directory.Build.props`:
 
 ```xml
 <ItemGroup>
-    <PackageReference Include="MorseCode.Analyzers" Version="0.1.2" PrivateAssets="all"/>
+    <PackageReference Include="MorseCode.Analyzers" Version="0.1.3" PrivateAssets="all"/>
 </ItemGroup>
 ```
 
@@ -134,9 +133,9 @@ Studio 2022 17.4 or later.
 
 ## Fixing it
 
-From version 0.1.3, an editor that offers the code fixes of Roslyn analyzers, such as Visual Studio,
-offers **Make the parameter in**. It writes `in` before the type. On a parameter of a ref struct it
-offers **Make the parameter scoped in** instead, and writes `scoped in`.
+An editor that offers the code fixes of Roslyn analyzers, such as Visual Studio, offers **Make the
+parameter in**. It writes `in` before the type. On a parameter of a ref struct it offers **Make the
+parameter scoped in** instead, and writes `scoped in`.
 
 Where code in another assembly can call the constructor, the title goes on: **Make the parameter in,
 which changes the public signature of the constructor**. That's the case when the constructor and
@@ -151,8 +150,8 @@ writes it. Those need the value copied to a field, or passed to a static method,
 
 A ref struct needs `scoped in` because plain `in` lets the value the constructor makes hold the
 reference. A caller that returns that value from one of its own parameters, from a constant, or from
-an array then stops compiling (CS8347). From version 0.1.3, the warning on such a parameter says
-`write scoped in` for the same reason.
+an array then stops compiling (CS8347). The warning on such a parameter says `write scoped in` for
+the same reason.
 
 It doesn't change a `ref`, `out`, or `ref readonly` parameter, which means something else. A fix of
 all reports, in a document, a project, or a solution, takes the reports of the title you chose, and

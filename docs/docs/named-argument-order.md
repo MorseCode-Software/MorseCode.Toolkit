@@ -35,7 +35,7 @@ add it once in `Directory.Build.props`:
 
 ```xml
 <ItemGroup>
-    <PackageReference Include="MorseCode.Analyzers" Version="0.1.2" PrivateAssets="all"/>
+    <PackageReference Include="MorseCode.Analyzers" Version="0.1.3" PrivateAssets="all"/>
 </ItemGroup>
 ```
 
@@ -47,22 +47,22 @@ compiler doesn't run it.
 - Calls of methods, extension methods, local functions, and delegates.
 - Calls of constructors: `new Pair(...)`, `new(...)`, `base(...)`, `this(...)`, and the base type of
   a primary constructor, as in `class Named(int value) : Pair(...)`.
-- From version 0.1.3, the arguments of an indexer, as in `grid[column: 2, row: 1]`, also through
-  `grid?[...]` and in an object initializer, as in `new Grid { [column: 2, row: 1] = 3 }`.
-- From version 0.1.3, the constructor arguments of an attribute, as in
-  `[Range(maximum: 9, minimum: 1)]`. A name with an equals sign, as in `Extra = 3`, sets a property
-  and not a parameter, so it isn't part of the order.
+- The arguments of an indexer, as in `grid[column: 2, row: 1]`, also through `grid?[...]` and in an
+  object initializer, as in `new Grid { [column: 2, row: 1] = 3 }`.
+- The constructor arguments of an attribute, as in `[Range(maximum: 9, minimum: 1)]`. A name with an
+  equals sign, as in `Extra = 3`, sets a property and not a parameter, so it isn't part of the
+  order.
 
 An optional parameter that a call leaves out, and an empty `params` array, never cause a report, and
 neither does a call that the compiler makes for an interpolated string. A value that goes into a
 `params` array counts as the `params` parameter, which is always the last. MC0001 matches an
-argument to its own parameter when the argument has the null-forgiving operator, and from version
-0.1.3 also when it is in parentheses, or in `checked(...)` or `unchecked(...)`. So `Three(a: (x), b:
-checked(y + 1), c: z!)` is in order and gets no report.
+argument to its own parameter when the argument has the null-forgiving operator, and also when it is
+in parentheses, or in `checked(...)` or `unchecked(...)`. So
+`Three(a: (x), b: checked(y + 1), c: z!)` is in order and gets no report.
 
-From version 0.1.3, a call of a method, a constructor, or an indexer whose interpolated string handler
-takes the value of a later parameter isn't reported either. The compiler needs that value before the
-string (CS8950), so the order of the parameters doesn't compile:
+A call of a method, a constructor, or an indexer whose interpolated string handler takes the value
+of a later parameter isn't reported either. The compiler needs that value before the string
+(CS8950), so the order of the parameters doesn't compile:
 
 ```csharp
 public static void Write(
@@ -72,18 +72,17 @@ public static void Write(
 Write(level: 3, message: $"{count} rows");   // No report.
 ```
 
-The warning marks the argument list, such as `(second: 2, first: 1)`, or from version 0.1.3 the
-brackets of an indexer, and not the whole call. A call on a long receiver doesn't underline the
-receiver.
+The warning marks the argument list, such as `(second: 2, first: 1)`, or the brackets of an indexer,
+and not the whole call. A call on a long receiver doesn't underline the receiver.
 
 ## Fixing it
 
-From version 0.1.3, an editor that offers the code fixes of Roslyn analyzers, such as Visual Studio,
-offers a fix that puts the arguments in the order of the parameters. Each position of the list keeps
-its line, so a call with one argument on each line stays that way. Each argument takes its comments
-with it: a comment on the line above it, a comment after it, and a comment after its comma. A `//`
-comment ends up after the comma of its argument's new position, so a list with a comment on each
-line keeps each comment beside its argument:
+An editor that offers the code fixes of Roslyn analyzers, such as Visual Studio, offers a fix that
+puts the arguments in the order of the parameters. Each position of the list keeps its line, so a
+call with one argument on each line stays that way. Each argument takes its comments with it: a
+comment on the line above it, a comment after it, and a comment after its comma. A `//` comment ends
+up after the comma of its argument's new position, so a list with a comment on each line keeps each
+comment beside its argument:
 
 ```csharp
 Three(

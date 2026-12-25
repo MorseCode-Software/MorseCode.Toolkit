@@ -4,9 +4,6 @@ title: Write a control for the source
 
 # Write a control for the source
 
-> [!NOTE]
-> This page describes version 0.3.0, which is not yet on nuget.org.
-
 [VirtualizingItemsControl](virtualizing-items-control.md) reads and reports through an
 `IVirtualItemsSource`. That interface and everything in it are in `MorseCode.Controls.ViewModels`,
 which has no dependency on a UI framework. So another control can use the same view models: a

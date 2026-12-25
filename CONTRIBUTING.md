@@ -109,9 +109,9 @@ The page of an analyzer rule keeps the one reason for the rule, because a user d
 to turn the rule on.
 
 A page can describe a version before nuget.org lists it. Such a page says so in a note under its
-title, or marks the behavior with "From version 0.1.3". That is not history: it tells a user what
-the version they can install does. [RELEASING.md](RELEASING.md#after-a-release) says when each mark
-comes out.
+title, or marks the behavior with a phrase such as "From version x.y.z". That is not history: it
+tells a user what the version they can install does. [RELEASING.md](RELEASING.md#after-a-release)
+says when each mark comes out.
 
 What comes out of a published page goes to a file that is not published:
 
