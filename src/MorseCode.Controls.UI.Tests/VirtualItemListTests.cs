@@ -10,10 +10,10 @@ using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
-namespace MorseCode.Controls.UI.Avalonia.Tests;
+namespace MorseCode.Controls.UI.Tests;
 
 /// <summary>
-///     Checks the list that a <see cref="VirtualizingItemsControl" /> gives to Avalonia. The tests
+///     Checks the list that a virtualizing control gives to its UI framework. The tests
 ///     read the events that the list raises when the length changes, and the positions that it gives
 ///     when the rows change.
 /// </summary>
@@ -406,4 +406,7 @@ public sealed class VirtualItemListTests
                     ReferenceEquals(objA: change.Before, objB: before[change.Index])
                     && ReferenceEquals(objA: change.After, objB: after[change.Index]));
     }
+
+    // A record, thus two rows of one position are equal and are not the same object.
+    private sealed record VirtualRow(int Position);
 }

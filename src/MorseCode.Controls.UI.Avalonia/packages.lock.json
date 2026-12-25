@@ -181,6 +181,12 @@
           "System.Runtime.CompilerServices.Unsafe": "4.5.3"
         }
       },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.controls.viewmodels": {
         "type": "Project",
         "dependencies": {
@@ -382,6 +388,12 @@
           "System.Runtime.CompilerServices.Unsafe": "4.5.3"
         }
       },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.controls.viewmodels": {
         "type": "Project",
         "dependencies": {
@@ -505,6 +517,12 @@
         "type": "Transitive",
         "resolved": "6.1.1",
         "contentHash": "GnD0aCv4Zv3H91zLT0f1UV6Cn6eggVX/BQHpibI2cjsp4CVqJe4hb7PvE5hWxeK56YN348vWQg0o24aRh5UXKg=="
+      },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
       },
       "morsecode.controls.viewmodels": {
         "type": "Project",
@@ -636,6 +654,12 @@
         "resolved": "8.0.1",
         "contentHash": "vaoWjvkG1aenR2XdjaVivlCV9fADfgyhW5bZtXT23qaEea0lWiUljdQuze4E31vKM7ZWJaSUsbYIKE3rnzfZUg=="
       },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.controls.viewmodels": {
         "type": "Project",
         "dependencies": {
@@ -759,6 +783,12 @@
         "type": "Transitive",
         "resolved": "6.1.1",
         "contentHash": "GnD0aCv4Zv3H91zLT0f1UV6Cn6eggVX/BQHpibI2cjsp4CVqJe4hb7PvE5hWxeK56YN348vWQg0o24aRh5UXKg=="
+      },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
       },
       "morsecode.controls.viewmodels": {
         "type": "Project",

@@ -56,6 +56,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\ReadCountingList.cs" Link="ReadCountingList.cs"/>
         <Compile Include="..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
     </ItemGroup>
 
@@ -80,10 +81,8 @@
         <Compile Include="MaybeConverterGenericTests.cs"/>
         <Compile Include="MaybeConverterTests.cs"/>
         <Compile Include="MaybeSelectionModel.cs"/>
-        <Compile Include="ReadCountingList.cs"/>
         <Compile Include="RecipeModel.cs"/>
         <Compile Include="RecyclingPanel.cs"/>
-        <Compile Include="RowLengthsTests.cs"/>
         <Compile Include="RowSnapPointsTests.cs"/>
         <Compile Include="RunOnDispatcherExtensionsTests.cs"/>
         <Compile Include="SameObjectComparer.cs"/>
@@ -107,7 +106,6 @@
         <Compile Include="VirtualizingRowPanelTests.cs"/>
         <Compile Include="VirtualModel.cs"/>
         <Compile Include="VirtualRow.cs"/>
-        <Compile Include="VirtualItemListTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>
