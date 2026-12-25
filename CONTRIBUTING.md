@@ -96,10 +96,14 @@ and optimized. Hold every change to those files, as its author and as its review
    otherwise look arbitrary.
 6. **No internals that a user cannot act on**: internal types and members, how a type is built
    inside, internal limits, and repository, test, CI, and build details. Behavior that a user
-   observes stays.
+   observes stays, within rule 7.
+7. **No failure behavior that works as a user would expect.** A failure is not the normal workflow,
+   so do not say what the library does after one, such as what it still releases when a constructor
+   throws. Keep only what a user must act on: an exception that a wrong call gives and how to avoid
+   it, a handler that the user supplies, and behavior after a failure that a user would not expect.
 
 Keep everything a user acts on: what a call does and guarantees, the threading rules for their own
-code, what can go wrong and what to do about it, and examples.
+code, what can go wrong and what to do about it, as rule 7 says, and examples.
 
 The page of an analyzer rule keeps the one reason for the rule, because a user decides by it whether
 to turn the rule on.
@@ -111,9 +115,9 @@ comes out.
 
 What comes out of a published page goes to a file that is not published:
 
-- A design reason, an internal mechanism, a cost, or a measured figure goes to this file, in the
-  section on that part of the toolkit, or to the README beside something that is not a package, such
-  as the docs site or the samples.
+- A design reason, an internal mechanism, a cost, a measured figure, or failure behavior that rule 7
+  takes out goes to this file, in the section on that part of the toolkit, or to the README beside
+  something that is not a package, such as the docs site or the samples.
 - A reason in the XMLDoc of a member becomes an ordinary `//` comment beside the code it explains.
 
 SodaFlow holds its documentation to the same rules, in its own `CONTRIBUTING.md`.
@@ -136,10 +140,21 @@ remove the interface or the event.**
 - `Dispose` releases the last registration first. A registration can only use something that already
   exists, so what it uses was normally registered before it, and stops after it. A loop is the
   exception, and no fixed order suits every loop.
-- A null registration is refused at the call to `AddListener` or `AddDisposable`. One that reached
-  `Dispose` would stop the disposal of every entry after it, far from the mistake.
+- A null registration is refused at the call to `AddListener` or `AddDisposable`. `Dispose` makes a
+  `Disposable.Composite` of the registrations, which refuses a null entry, so one that reached
+  `Dispose` would stop the release of every entry, far from the mistake.
 - The methods of `BindableFactory` check that the registrations are open before they make the
-  object, so a refused call attaches nothing to the graph.
+  object, so a refused call attaches nothing to the graph. When the registrations close on another
+  thread while the object is being made, the method disposes the object and fails.
+- A refused registration does not disturb the others: `Dispose` still releases the entries that were
+  accepted.
+- **When a registration throws, `Dispose` still releases the others.** The rules for the exceptions
+  are those of `Disposable.Composite`, below, in the order of the release.
+- **When the construction fails, the base releases the registrations.** That is when the constructor
+  throws, and when the continuation throws or returns something that is not the result of its
+  `Construct` call. The caller gets no view model that owns the registrations then, so nothing else
+  can release them. The exception goes to the caller unchanged. When the release throws too, the
+  caller gets an `AggregateException` with the first failure first.
 - `CreateBase` compares the value it returns with the value the constructor returned, because the
   compiler checks only the type. The analyzer reports the usual mistakes in the build, and this
   check finds the rest at run time.
@@ -147,6 +162,10 @@ remove the interface or the event.**
 ### The Disposable helpers
 
 `ViewModelBase` uses the helpers. They are public because other code needs the same behavior.
+
+An exception from one entry of `Disposable.Composite` does not stop the entries after it. When all
+of them have finished, one exception goes to the caller unchanged, with its original stack trace. Two
+or more go to the caller in one `AggregateException`, in the order of the list.
 
 `Disposable.Composite` has an overload with a `params` array as well as one that takes an
 `IEnumerable<IDisposable>`. A compiler before C# 13, and F#, accept separate arguments only for an
@@ -163,7 +182,8 @@ needs a default, and .NET Framework and .NET Standard 2.0 have no default interf
 `Construct`, `Select`, and `Advance` claim the handle first, and then call `ConstructCore`,
 `SelectCore`, or `AdvanceCore`. The claim comes first so that a call that fails also uses the
 handle, and a failed construction can't be run a second time. A null argument fails before the
-claim. The handles of `Constructor.From`, `Select`, and `Stage.From` get the check in the same way.
+claim, so that call does not use the handle. The handles of `Constructor.From`, `Select`, and
+`Stage.From` get the check in the same way.
 
 Only `Construct` makes a `Constructed<TResult>`, so a continuation that forgets the call does not
 compile. The compiler still accepts `null!`, the result of another handle, and a continuation that
@@ -379,7 +399,8 @@ from a property that is not a `Maybe<T>`, and the converter returns an error.
 Each `RunOnDispatcher` is one call of SodaFlow's `ListenOn`, with a post to the dispatcher. The
 dispatcher is a type of its UI framework, so each framework has its own method in its own package,
 and there is no package for common code. The WPF one posts with `BeginInvoke`, because `InvokeAsync`
-keeps an exception of the handler in a task that no code reads.
+keeps an exception of the handler in a task that no code reads. A value of a transaction that fails
+never reaches the handler.
 
 ## The analyzers inside the packages
 

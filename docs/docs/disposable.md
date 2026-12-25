@@ -35,11 +35,6 @@ Makes one disposable from a fixed list. Pass the entries as separate arguments, 
 you already have. The first `Dispose` disposes each entry one time, in the order of the list. Each
 later call does nothing.
 
-An exception from one entry does not stop the entries after it. When all entries finish:
-
-- one exception goes to the caller unchanged, with its original stack trace;
-- two or more go to the caller in one `AggregateException`, in the order of the list.
-
 The composite keeps a copy of the list, so a later change to your collection has no effect. A null
 entry fails at the call to `Composite` with an `ArgumentException` that names the index.
 

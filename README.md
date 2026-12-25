@@ -23,9 +23,9 @@ The documentation site is at <https://morsecode-software.github.io/MorseCode.Too
 
 - **MorseCode.Mvvm**: building blocks for view models. `ViewModelBase` is the base a view model
   builds on with MorseCode.StagedConstruction: the view model registers every subscription and
-  bindable it makes during construction, and one `Dispose` releases them all, once, in order, and
-  without one failure leaking the rest. Registration closes when the view model is constructed, so
-  nothing can be left out or slipped in later.<br>
+  bindable it makes during construction, and one `Dispose` releases them all, once and in order.
+  Registration closes when the view model is constructed, so nothing can be left out or slipped in
+  later.<br>
   [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Mvvm.svg)](https://www.nuget.org/packages/MorseCode.Mvvm/)
   [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Mvvm.svg)](https://www.nuget.org/packages/MorseCode.Mvvm/)
 - **MorseCode.StagedConstruction**: construction of immutable objects in ordered stages. A static

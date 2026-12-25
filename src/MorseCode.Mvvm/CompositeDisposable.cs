@@ -14,18 +14,9 @@ public static partial class Disposable
     ///     its own <see cref="IDisposable.Dispose" /> method.
     /// </summary>
     /// <remarks>
-    ///     <para>
-    ///         The first call disposes each entry one time, in the order of the list.
-    ///         Each subsequent call does nothing, also when two threads call at the
-    ///         same time.
-    ///     </para>
-    ///     <para>
-    ///         An exception from one entry does not stop the disposal of the entries
-    ///         after it. When all entries are complete, one exception from the entries
-    ///         goes to the caller unchanged.
-    ///         Two or more exceptions go to the caller in one
-    ///         <see cref="AggregateException" />, in the order of the list.
-    ///     </para>
+    ///     The first call disposes each entry one time, in the order of the list.
+    ///     Each subsequent call does nothing, also when two threads call at the
+    ///     same time.
     /// </remarks>
     /// <param name="disposables">
     ///     The entries, in the order of their disposal. The composite keeps a copy,
@@ -33,6 +24,10 @@ public static partial class Disposable
     /// </param>
     /// <returns>The composite.</returns>
     /// <exception cref="ArgumentException">An entry is null.</exception>
+    /// <exception cref="AggregateException">
+    ///     Two or more entries threw an exception at the disposal of the composite.
+    ///     The exceptions are in the order of the list.
+    /// </exception>
     public static IDisposable Composite([InstantHandle] IEnumerable<IDisposable> disposables) =>
         new CompositeDisposable(disposables);
 
@@ -89,7 +84,7 @@ public static partial class Disposable
         /// <remarks>
         ///     The first call disposes each entry. Each subsequent call does nothing. The
         ///     remarks of <see cref="Composite(IEnumerable{IDisposable})" /> give the
-        ///     order and the result of an exception.
+        ///     order.
         /// </remarks>
         /// <exception cref="AggregateException">Two or more entries threw an exception.</exception>
         public void Dispose()
@@ -101,6 +96,7 @@ public static partial class Disposable
 
             List<Exception> exceptions = [];
 
+            // An exception from one entry does not stop the disposal of the entries after it.
             foreach (IDisposable disposable in this.disposables)
             {
                 try

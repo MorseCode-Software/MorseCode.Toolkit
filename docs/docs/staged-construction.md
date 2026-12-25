@@ -111,8 +111,8 @@ A subclass uses each handle one time: it calls `Stage<,,>.Advance` one time, and
 call throws an `InvalidOperationException` that names the method that used the handle, even when
 two threads call at the same moment.
 
-The first call uses the handle up before it runs your constructor or stage. If that code throws,
-the handle stays used, so a failed construction cannot be run a second time.
+A handle stays used when your constructor or stage throws, so start again with a new handle, for
+example by calling `Create` again.
 
 For a handle or a stage of your own, derive from `Constructor<T>` or `Stage<,,>`, and write
 `ConstructCore` or `AdvanceCore`. `Construct` and `Advance` make the check before they call it, so

@@ -132,27 +132,14 @@ call `AddDisposable` for a bindable value.
 while that constructor runs. The constructor of a view model that derives from `ViewModelBase` can
 still add a subscription of its own to `output`, and `Dispose` releases it with the rest.
 
-The registrations close in one of these ways:
+The registrations close when that constructor returns. They also close when `Dispose` runs,
+including a call from inside the constructor, which releases the registrations made so far. After
+that, each member of `IOutput` fails with an `InvalidOperationException`, so nothing can be added
+that `Dispose` does not release.
 
-- The constructor returns.
-- The constructor throws. The base releases every registration made so far, and the exception goes to
-  the caller unchanged. If a registration also throws as it is released, the caller gets an
-  `AggregateException` that holds the exception of the constructor first.
-- `Dispose` runs, including a call from inside the constructor. It releases the registrations made
-  so far.
-- The continuation throws, or returns something that is not the result of its `Construct` call:
-  `null`, or the result of a handle the base did not give it. The caller gets no view model that
-  owns the registrations then, so the base releases them. Such a return fails with an
-  `InvalidOperationException`; an exception goes to the caller unchanged, with the same
-  `AggregateException` rule as above.
-
-After that, each member of `IOutput` fails with an `InvalidOperationException`. The
-`BindableFactory` methods check this before they make the object, so a refused call attaches
-nothing to the graph. A second call to `Construct` also fails with an `InvalidOperationException`,
-because two view models cannot own the same registrations.
-
-Together these mean nothing the construction made can be left out of `Dispose`, and nothing can be
-added to it later.
+A second call to `Construct` also fails with an `InvalidOperationException`, because two view models
+cannot own the same registrations. So does a continuation that returns `null`, or the result of a
+handle the base did not give it.
 
 ## IViewModel
 

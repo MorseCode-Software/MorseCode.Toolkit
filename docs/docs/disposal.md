@@ -16,9 +16,6 @@ does not release them stays in memory, and its listeners keep running, after its
   walks it from the end, whatever kind each entry is.
 - **One time.** The first call releases. Each later call does nothing, also when two threads call
   at the same time.
-- **Without one failure hiding the rest.** When a registration throws, the others still release.
-  After all of them finish, a single exception reaches the caller unchanged. Two or more reach the
-  caller in one `AggregateException`, in the order they were released.
 
 A view model that derives from `ViewModelBase` gets this `Dispose` as it is. A view model that keeps
 the base in a field sends its own `Dispose` there:
@@ -48,11 +45,8 @@ Both are refused at the call:
 | Mistake | Result |
 | --- | --- |
 | A null listener or disposable | `ArgumentNullException` at the `Add...` call. |
-| A registration after the constructor returns or throws, or after `Dispose` | `InvalidOperationException` at the `Add...` call. |
+| A registration after the constructor returns, or after `Dispose` | `InvalidOperationException` at the `Add...` call. |
 | A second `Construct` | `InvalidOperationException`. |
-
-A refused registration does not disturb the others: `Dispose` still releases the entries that were
-accepted.
 
 ## Testing disposal
 
