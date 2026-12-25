@@ -43,10 +43,15 @@ internal sealed class BindingTrace : IDisposable
     /// <summary>
     ///     Makes the trace before the first test.
     /// </summary>
-    // WPF makes the trace at the first read, with no lock. When two tests read it first at the same time, each can
-    // get a trace of its own, and WPF keeps only one of them. A listener on the other one gets no message.
+    // WPF makes the trace at the first read, with no lock, and two tests can then get a different one each. WPF also
+    // drops the trace at the first binding of the process, and the next read makes a new one. A listener on an old one
+    // gets no message. After a call to Refresh, WPF keeps the trace that it has.
     [Before(hookType: HookType.TestSession)]
-    public static void Start() => _ = PresentationTraceSources.DataBindingSource;
+    public static void Start()
+    {
+        PresentationTraceSources.Refresh();
+        _ = PresentationTraceSources.DataBindingSource;
+    }
 
     /// <inheritdoc />
     public void Dispose()
