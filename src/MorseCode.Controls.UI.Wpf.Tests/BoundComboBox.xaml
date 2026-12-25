@@ -1,0 +1,13 @@
+<!-- Binds the two properties in markup, as an application does. -->
+<mc:ComboBox x:Class="MorseCode.Controls.UI.Wpf.Tests.BoundComboBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:compatibility="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+             xmlns:tests="clr-namespace:MorseCode.Controls.UI.Wpf.Tests"
+             x:ClassModifier="internal"
+             compatibility:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=tests:SelectionModel}"
+             ItemsSource="{Binding Items}"
+             SelectedItem="{Binding Selected}" />

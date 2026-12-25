@@ -14,11 +14,6 @@ namespace MorseCode.Controls.UI.Wpf.Tests;
 // ReSharper disable once InheritdocConsiderUsage - The summary of IDisposable does not say what this closes.
 internal sealed class ShownMaybe : IDisposable
 {
-    // WPF reads the markup of each view from one package in memory, and two threads cannot read from it at the same
-    // time. An application has one thread for its views, but each test here has its own.
-    // ReSharper disable once ChangeFieldTypeToSystemThreadingLock - The project also targets .NET 4.7.2 and .NET 8, which do not have System.Threading.Lock.
-    private static readonly object MarkupLock = new();
-
     private readonly DispatcherThread thread = new();
     private readonly MaybeSelectionView view;
 
@@ -31,10 +26,9 @@ internal sealed class ShownMaybe : IDisposable
     {
         this.Model = new MaybeSelectionModel(items: items, selected: selected);
 
-        lock (MarkupLock)
-        {
-            this.view = this.thread.Dispatcher.Invoke(callback: () => new MaybeSelectionView(model: this.Model));
-        }
+        this.view =
+            this.thread.Dispatcher.Invoke(
+                callback: () => Markup.Load(make: () => new MaybeSelectionView(model: this.Model)));
     }
 
     /// <summary>

@@ -37,7 +37,12 @@
 
     <ItemGroup>
         <Compile Include="BindingTrace.cs"/>
+        <Compile Include="BoundComboBox.xaml.cs">
+            <DependentUpon>BoundComboBox.xaml</DependentUpon>
+        </Compile>
+        <Compile Include="ComboBoxTests.cs"/>
         <Compile Include="DispatcherThread.cs"/>
+        <Compile Include="Markup.cs"/>
         <Compile Include="MaybeConverterGenericTests.cs"/>
         <Compile Include="MaybeConverterTests.cs"/>
         <Compile Include="MaybeSelectionModel.cs"/>
@@ -45,11 +50,14 @@
             <DependentUpon>MaybeSelectionView.xaml</DependentUpon>
         </Compile>
         <Compile Include="RunOnDispatcherExtensionsTests.cs"/>
+        <Compile Include="SelectionModel.cs"/>
+        <Compile Include="ShownComboBox.cs"/>
         <Compile Include="ShownMaybe.cs"/>
         <Compile Include="StringMaybeConverter.cs"/>
     </ItemGroup>
 
     <ItemGroup>
+        <Page Include="BoundComboBox.xaml"/>
         <Page Include="MaybeSelectionView.xaml"/>
     </ItemGroup>
 

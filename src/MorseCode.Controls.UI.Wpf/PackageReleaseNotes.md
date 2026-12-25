@@ -1,5 +1,12 @@
 0.4.0
 
+New: ComboBox, a drop-in replacement for the combo box of WPF, as MorseCode.Controls.UI.Avalonia has
+for Avalonia. It applies a new list and a new selected item together when both have a binding and a
+view model changes them in one transaction. The combo box of WPF writes null to the view model when
+the new list does not have the old item. Until the end of the turn of the dispatcher, ItemsSource and
+Items give the old list. The control has the style that the application gives to the combo box of
+WPF, and an implicit style for the type of this control has no effect.
+
 New: MaybeConverter and MaybeConverter<T, TSelf>, the converters that
 MorseCode.Controls.UI.Avalonia has for Avalonia. They bind a control to a property of type Maybe<T>
 of a view model.

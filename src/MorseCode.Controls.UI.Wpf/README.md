@@ -1,6 +1,6 @@
 # MorseCode.Controls.UI.Wpf
 
-WPF helpers for views and controls on SodaFlow.
+WPF controls and helpers for views on SodaFlow.
 
 ```bash
 dotnet add package MorseCode.Controls.UI.Wpf
@@ -8,10 +8,23 @@ dotnet add package MorseCode.Controls.UI.Wpf
 
 Reference it from the project that holds your views. It holds:
 
+- `ComboBox`, a drop-in replacement for WPF's, which applies a new list and a new selected item
+  together.
 - `MaybeConverter` and `MaybeConverter<T, TSelf>`, which bind a control to a view model's
   `Maybe<T>`, one-way and two-way.
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread.
+
+## ComboBox
+
+```xml
+<mc:ComboBox xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+             ItemsSource="{Binding Courses.Value}"
+             SelectedItem="{Binding Course.Value}" />
+```
+
+Use it in place of WPF's combo box. A view model that changes the list and the selected item in one
+transaction then keeps the selection it chose.
 
 ## MaybeConverter
 
@@ -34,6 +47,7 @@ screen.
 
 ## Documentation
 
+- [ComboBox](https://morsecode-software.github.io/MorseCode.Toolkit/docs/combo-box.html)
 - [MaybeConverter](https://morsecode-software.github.io/MorseCode.Toolkit/docs/maybe-converter.html)
 - [RunOnDispatcher](https://morsecode-software.github.io/MorseCode.Toolkit/docs/run-on-dispatcher.html)
 - [Which package do I install?](https://morsecode-software.github.io/MorseCode.Toolkit/docs/packages.html)

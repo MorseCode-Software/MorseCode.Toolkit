@@ -27,7 +27,7 @@
         <MinVerTagPrefix>morsecode-controls-ui-wpf-</MinVerTagPrefix>
         <Product>MorseCode.Controls.UI.Wpf</Product>
         <Title>MorseCode.Controls.UI.Wpf</Title>
-        <Description>WPF helpers for views and controls on SodaFlow: converters that bind a control to a Maybe, and RunOnDispatcher, which listens to streams and cells.</Description>
+        <Description>WPF controls and helpers for views on SodaFlow: a ComboBox that applies a new list and a new selected item together, converters that bind a control to a Maybe, and RunOnDispatcher, which listens to streams and cells.</Description>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Controls.UI.Wpf</AssemblyName>
@@ -49,6 +49,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="ComboBox.cs"/>
         <Compile Include="MaybeConversion.cs"/>
         <Compile Include="MaybeConverter.cs"/>
         <Compile Include="MaybeConverter.Generic.cs"/>
