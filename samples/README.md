@@ -6,7 +6,7 @@ shows what a user gets when they install the packages.
 
 | Sample | Packages it uses | What it shows |
 | --- | --- | --- |
-| [Workbench](Workbench) | `MorseCode.Mvvm`, `MorseCode.StagedConstruction`, `MorseCode.Avalonia.Controls`, `MorseCode.Analyzers` | `ViewModelBase`, staged construction, and `VirtualizingItemsControl` over a list of 500,000 items |
+| [Workbench](Workbench) | `MorseCode.Mvvm`, `MorseCode.StagedConstruction`, `MorseCode.Controls.ViewModels`, `MorseCode.Controls.UI.Avalonia`, `MorseCode.Analyzers` | `ViewModelBase`, staged construction, and `VirtualizingItemsControl` over a list of 500,000 items |
 
 Open the solution beside the sample, `Workbench/MorseCode.Toolkit.Samples.Workbench.slnx`, and run
 the app, or run it from the root of the repository:
@@ -37,9 +37,9 @@ The [sample application page](../docs/docs/sample-app.md) explains what to read 
 - A row that leaves the range is disposed only after more rows than the bound have left.
 - Disposing the view model disposes every row. The tests do not start the application, so they do
   not check that `App` calls `Dispose` when it exits.
-- The `Jump` action sets the request, and the write of `None` clears it.
+- The `Jump` action sets the request, and the report of the list clears it.
 - With the real window and a headless Avalonia, the window builds a handful of rows. A click on the
   button, with the pointer events of Avalonia, scrolls the list hundreds of thousands of positions
-  and builds only the rows it lands on.
+  to the row that the view model asked for, and builds only the rows it lands on.
 
 A change under `src/` does not affect a sample until someone changes the version that it pins.
