@@ -502,7 +502,10 @@ public class VirtualizingItemsControl : ItemsControl
 
             bool gotRowOnTheScreen = false;
 
-            foreach (ItemChange itemChange in this.items.Update(newRows: this.Rows))
+            IEnumerable<ItemChange> itemChanges =
+                this.items.Update(newRows: this.Rows, positions: this.PositionsWithAContainer);
+
+            foreach (ItemChange itemChange in itemChanges)
             {
                 bool hasContainer = this.Show(itemChange: itemChange);
 
@@ -660,6 +663,17 @@ public class VirtualizingItemsControl : ItemsControl
 
         base.ClearContainerForItemOverride(container: container);
     }
+
+    // The positions that have a container, in order. The panel gives the containers of the range that it
+    // shows. A container outside that range, such as that of the row with the focus, is a child of the panel.
+    // A panel can keep a child for later use, which has no position. The set is complete before the caller
+    // shows an item, because that can change the containers.
+    private IEnumerable<int> PositionsWithAContainer() =>
+        new SortedSet<int>(
+            collection: this.GetRealizedContainers()
+                .Concat(second: this.ItemsPanelRoot?.Children ?? Enumerable.Empty<Control>())
+                .Select(selector: this.IndexFromContainer)
+                .Where(predicate: static index => index >= 0));
 
     // Shows the new item of a position in the container that the position has. For a replaced item,
     // the panel builds the container again. A panel with no container left that shows estimates its

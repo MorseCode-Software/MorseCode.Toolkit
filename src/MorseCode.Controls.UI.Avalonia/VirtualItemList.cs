@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Linq;
 using MorseCode.Controls.ViewModels;
 
 namespace MorseCode.Controls.UI.Avalonia;
@@ -72,12 +73,16 @@ internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCo
     /// <param name="newRows">
     ///     The rows, with the number of positions in the whole list. A negative number counts as zero.
     /// </param>
+    /// <param name="positions">
+    ///     Gives the positions to compare. The list calls it after the event for the length,
+    ///     because that event can change which positions have a container.
+    /// </param>
     /// <returns>
-    ///     The positions that were in the list before and that hold a different item now. The
-    ///     list raises no event for them. After a reset there are none, because Avalonia then
-    ///     builds each container again.
+    ///     Those of the positions that were in the list before and that hold a different item
+    ///     now. The list raises no event for them. After a reset there are none, because
+    ///     Avalonia then builds each container again.
     /// </returns>
-    public IEnumerable<ItemChange> Update(VirtualRows newRows)
+    public IEnumerable<ItemChange> Update(VirtualRows newRows, Func<IEnumerable<int>> positions)
     {
         int newCount = Math.Max(val1: 0, val2: newRows.TotalCount);
         int oldCount = this.Count;
@@ -128,7 +133,18 @@ internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCo
                     startingIndex: newCount));
         }
 
-        return Changes(oldRows: oldRows, oldCount: oldCount, newRows: newRows, newCount: newCount);
+        // The rows can be a list of any length. A comparison of all of them runs on the UI thread at each edit.
+        int shared = Math.Min(val1: oldCount, val2: newCount);
+
+        return positions()
+            .Where(predicate: index => index >= 0 && index < shared)
+            .Select(
+                selector: index =>
+                    new ItemChange(
+                        Index: index,
+                        Before: ItemAt(rows: oldRows, index: index),
+                        After: ItemAt(rows: newRows, index: index)))
+            .Where(predicate: static change => !ReferenceEquals(objA: change.Before, objB: change.After));
     }
 
     /// <summary>
@@ -207,49 +223,6 @@ internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCo
         int inRows = index - rows.Offset;
 
         return inRows >= 0 && inRows < rows.Items.Count ? rows.Items[index: inRows] : RowPlaceholder.Instance;
-    }
-
-    // The positions that were in the list before and after, and that hold a different item now. Only
-    // the two sets of rows can differ, because every other position is a placeholder in both. Thus,
-    // the walk reads the two sets of rows and not the positions between them. A jump of the list
-    // then costs no more than the rows. The sequence keeps no list, thus a long run of changed
-    // positions costs no memory.
-    private static IEnumerable<ItemChange> Changes(
-        VirtualRows oldRows,
-        int oldCount,
-        VirtualRows newRows,
-        int newCount)
-    {
-        int shared = Math.Min(val1: oldCount, val2: newCount);
-
-        (VirtualRows lower, VirtualRows upper) =
-            oldRows.Offset <= newRows.Offset ? (oldRows, newRows) : (newRows, oldRows);
-
-        int lowerEnd = lower.Offset + lower.Items.Count;
-        int upperStart = Math.Max(val1: 0, val2: upper.Offset);
-        int end = Math.Min(val1: shared, val2: Math.Max(val1: lowerEnd, val2: upper.Offset + upper.Items.Count));
-        int index = Math.Max(val1: 0, val2: lower.Offset);
-
-        while (index < end)
-        {
-            // The positions between the two sets of rows. When the sets touch or overlap, there are none.
-            if (index >= lowerEnd && index < upperStart)
-            {
-                index = upperStart;
-
-                continue;
-            }
-
-            object? before = ItemAt(rows: oldRows, index: index);
-            object? after = ItemAt(rows: newRows, index: index);
-
-            if (!ReferenceEquals(objA: before, objB: after))
-            {
-                yield return new ItemChange(Index: index, Before: before, After: after);
-            }
-
-            index++;
-        }
     }
 
     private IEnumerable<object?> Enumerate()

@@ -1,3 +1,9 @@
+0.3.1
+
+Faster: an edit of a source that has a row for each position no longer takes longer with a longer
+list. VirtualizingItemsControl compared the whole list at each edit, on the UI thread, and it now
+compares only the positions that have a container.
+
 0.3.0
 
 Breaking: this package was MorseCode.Avalonia.Controls up to 0.2.1. Its package id, its assembly,

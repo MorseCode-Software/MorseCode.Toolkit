@@ -248,6 +248,12 @@ the panel keeps every container where it is. Avalonia's `VirtualizingStackPanel`
 position from an average row height when it loses every container on screen, and after a jump that
 estimate can be a different part of the list.
 
+To find the rows that changed, the control compares only the positions that have a container, and
+not the whole list, because a source can have a row for every position and the comparison runs on
+the UI thread at each edit. It asks the panel for the containers of the range on screen, and reads
+the children of the panel for the rest: the panel keeps the container of the row with the focus when
+that row leaves the screen, and that container needs the new row too.
+
 Avalonia reuses the container of a row that scrolls out, but it takes the view out of that
 container. Left to itself, every row that scrolls in would get a new view from the row template, and
 the view that scrolled out would be garbage. The control keeps that view and hands it to the next
