@@ -279,11 +279,11 @@ stream or the cell, and runs the handler on the IDispatcher that the caller give
 Dispatcher.UIThread. The handler runs after the transaction, in the sequence of the transactions, so
 it can use a control and it can send to a sink. An exception in the handler raises
 Dispatcher.UnhandledException. For this method, the package now depends on SodaFlow
-[6.1.0, 7.0.0-0.0) directly.
+[6.1.1, 7.0.0-0.0) directly.
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.1.0, 6.0.0-0.0) and SodaFlow.Functional [4.1.0, 5.0.0-0.0). Before, the one on
+[5.1.1, 6.0.0-0.0) and SodaFlow.Functional [4.1.1, 5.0.0-0.0). Before, the one on
 SodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor. A project that
 asks for a SodaFlow major past the ceiling now gets NuGet warning NU1608 at restore, where before
 it got nothing and could fail at run time. A SodaFlow major therefore needs a release of this
