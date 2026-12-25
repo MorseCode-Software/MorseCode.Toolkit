@@ -5,8 +5,8 @@ title: Which package do I install?
 # Which package do I install?
 
 > [!NOTE]
-> This page describes version 0.3.2 of `MorseCode.Controls.UI.Avalonia`, which is not yet on
-> nuget.org.
+> This page describes version 0.3.2 of `MorseCode.Controls.UI.Avalonia` and version 0.5.0 of
+> `MorseCode.Controls.UI.Wpf`, which are not yet on nuget.org.
 
 The packages version independently, and all of them are pre-1.0.
 
@@ -16,7 +16,7 @@ The packages version independently, and all of them are pre-1.0.
 | `MorseCode.StagedConstruction` | You want to build immutable objects in ordered stages. | Nothing |
 | `MorseCode.Controls.ViewModels` | Your view models give their data to a control of this toolkit. | `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Collections`, `SodaFlow.Functional`, `MorseCode.Mvvm` |
 | `MorseCode.Controls.UI.Avalonia` | Your views are Avalonia, and bind to view models on SodaFlow. | `Avalonia`, `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Functional`, `MorseCode.Controls.UI`, `MorseCode.Controls.ViewModels` |
-| `MorseCode.Controls.UI.Wpf` | Your views are WPF, and bind to view models on SodaFlow. | `SodaFlow`, `SodaFlow.Functional` |
+| `MorseCode.Controls.UI.Wpf` | Your views are WPF, and bind to view models on SodaFlow. | `SodaFlow`, `SodaFlow.Functional`, `MorseCode.Controls.UI` |
 | `MorseCode.Controls.UI` | Never by itself. The package for your UI framework brings it in. | `MorseCode.Controls.ViewModels` |
 | `MorseCode.Analyzers` | You want the build to report code that breaks the conventions MorseCode writes C# with. | Nothing |
 
@@ -140,13 +140,27 @@ project that holds your views. It holds:
   [MaybeConverter](maybe-converter.md).
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread. See [RunOnDispatcher](run-on-dispatcher.md).
+- `VirtualizingRowPanel`, a virtualizing panel for a `ListBox` whose rows have different heights. The
+  rows on screen stay where they are when a row above them changes its height. It scrolls by pixels,
+  and it doesn't support groups. Set it as the `ItemsPanel`:
+
+  ```xml
+  <ListBox xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+           ItemsSource="{Binding Messages.Value}">
+      <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+              <mc:VirtualizingRowPanel />
+          </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+  </ListBox>
+  ```
 
 It targets `net472`, `net8.0-windows`, and `net10.0-windows`.
 
 ## MorseCode.Controls.UI
 
 The code that the packages for the UI frameworks share. It has no public API, so don't reference it
-yourself. NuGet installs it with `MorseCode.Controls.UI.Avalonia`.
+yourself. NuGet installs it with `MorseCode.Controls.UI.Avalonia` and `MorseCode.Controls.UI.Wpf`.
 
 ## MorseCode.Analyzers
 
@@ -187,8 +201,8 @@ same mark on its .NET 8 build.
 A package of this repository states its dependency on another package of this repository, and its
 dependency on a SodaFlow package, as a range that ends before the next breaking version.
 `MorseCode.Mvvm` depends on `MorseCode.StagedConstruction` this way, `MorseCode.Controls.ViewModels`
-on `MorseCode.Mvvm`, and `MorseCode.Controls.UI.Avalonia` on `MorseCode.Controls.ViewModels` and
-`MorseCode.Controls.UI`.
+on `MorseCode.Mvvm`, `MorseCode.Controls.UI.Avalonia` on `MorseCode.Controls.ViewModels` and
+`MorseCode.Controls.UI`, and `MorseCode.Controls.UI.Wpf` on `MorseCode.Controls.UI`.
 
 On its own, NuGet never picks a version past the end of a range. If your project asks for one
 directly, NuGet uses it and warns with NU1608. Don't ignore that warning: the pairing can fail at

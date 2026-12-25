@@ -349,6 +349,32 @@ the list where a user stopped short of the end.
 The snap points come from the same sums as the rows, so the point of a row after one that did not
 show includes the estimate, and it moves when that row shows. The panel does not snap a second time.
 
+### The panel for WPF
+
+`VirtualizingRowPanel` in `MorseCode.Controls.UI.Wpf` lays out its rows in the same way, on the same
+`RowLengths`. WPF's own `VirtualizingStackPanel` was measured on 2026-12-25. It keeps rows in place
+while every row has been measured. When rows take the place of placeholders it moves the rows on
+screen, and with rows of different heights a scroll takes longer the longer the list is: 690 ms for a
+step at 1,000,000 positions, against under 1 ms here.
+
+These things are different in WPF:
+
+- **The containers.** WPF's generator knows which positions have a container, and the panel's children
+  are those containers in order. So the panel keeps no list of them. It asks the generator for the
+  position of a child, and removes a child when it gives a container back.
+- **A container that is used again** still has the height of its old row. WPF marks only the parts
+  that changed, and a measure of the container doesn't reach them. The panel therefore marks the
+  elements above those parts itself. Without that, each measure brings rows with wrong heights, and
+  with a million rows the layout did not end.
+- **The scroll viewer** can measure the panel twice before it arranges it, for example when a scroll
+  bar appears. So a measure keeps the row it laid out from, and doesn't leave that to the arrange.
+- **The positions of a change** come from the list and not from the generator, whose arguments don't
+  give the position of a row that has no container.
+- **The keyboard.** The `ListBox` moves by a page and to the end through its `ScrollUnit`, which is
+  `Item` by default. With that value the keys select no row in a panel that scrolls by pixels, so the
+  panel sets the property. A test compares the keys with WPF's own panel.
+- **There are no snap points**, because WPF's scroll viewer has none.
+
 ### How far ahead the control asks
 
 The control asks for one screen of positions on each side, and never fewer than 10, so that a step

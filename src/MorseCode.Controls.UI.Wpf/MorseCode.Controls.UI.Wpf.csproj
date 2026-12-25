@@ -27,7 +27,7 @@
         <MinVerTagPrefix>morsecode-controls-ui-wpf-</MinVerTagPrefix>
         <Product>MorseCode.Controls.UI.Wpf</Product>
         <Title>MorseCode.Controls.UI.Wpf</Title>
-        <Description>WPF controls and helpers for views on SodaFlow: a ComboBox that applies a new list and a new selected item together, converters that bind a control to a Maybe, and RunOnDispatcher, which listens to streams and cells.</Description>
+        <Description>WPF controls and helpers for views on SodaFlow: a ComboBox that applies a new list and a new selected item together, converters that bind a control to a Maybe, a virtualizing panel for rows of different heights, and RunOnDispatcher, which listens to streams and cells.</Description>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Controls.UI.Wpf</AssemblyName>
@@ -44,6 +44,11 @@
         <PackageReference Include="SodaFlow.Functional" Version="4.1.1"/>
     </ItemGroup>
 
+    <!-- The lengths of the rows, which have no UI framework in them. Their types are internal. -->
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Controls.UI\MorseCode.Controls.UI.csproj"/>
+    </ItemGroup>
+
     <ItemGroup>
         <Compile Include="..\MorseCode.Controls.ViewModels\Argument.cs" Link="Argument.cs"/>
     </ItemGroup>
@@ -54,6 +59,7 @@
         <Compile Include="MaybeConverter.cs"/>
         <Compile Include="MaybeConverter.Generic.cs"/>
         <Compile Include="RunOnDispatcherExtensions.cs"/>
+        <Compile Include="VirtualizingRowPanel.cs"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -4,6 +4,7 @@ The code that the UI packages of the MorseCode toolkit share. It has no public A
 nothing to use in it directly. NuGet installs it with the package for your UI framework:
 
 - [MorseCode.Controls.UI.Avalonia](https://www.nuget.org/packages/MorseCode.Controls.UI.Avalonia/)
+- [MorseCode.Controls.UI.Wpf](https://www.nuget.org/packages/MorseCode.Controls.UI.Wpf/)
 
 ## Documentation
 
