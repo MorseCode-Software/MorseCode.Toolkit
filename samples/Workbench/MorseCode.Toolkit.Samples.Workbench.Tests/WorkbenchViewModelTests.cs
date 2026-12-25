@@ -23,7 +23,7 @@ public sealed class WorkbenchViewModelTests
 
         using IWorkbenchViewModel viewModel = Create(tracker: tracker, retainedBeyondTheView: 8);
 
-        await Assert.That(Count(cell: tracker.Built)).IsEqualTo(expected: 0);
+        await Assert.That(Count(cell: tracker.BuiltCell)).IsEqualTo(expected: 0);
         await Assert.That(viewModel.Rows.Value.Items.Count).IsEqualTo(expected: 0);
     }
 
@@ -57,8 +57,8 @@ public sealed class WorkbenchViewModelTests
 
         IRowViewModel first = viewModel.Rows.Value.Items.OfType<IRowViewModel>().First();
 
-        await Assert.That(Count(cell: tracker.Built)).IsEqualTo(expected: 12);
-        await Assert.That(Count(cell: tracker.Alive)).IsEqualTo(expected: 12);
+        await Assert.That(Count(cell: tracker.BuiltCell)).IsEqualTo(expected: 12);
+        await Assert.That(Count(cell: tracker.AliveCell)).IsEqualTo(expected: 12);
         await Assert.That(viewModel.Rows.Value.Offset).IsEqualTo(expected: 400_000);
         await Assert.That(viewModel.Rows.Value.Items.Count).IsEqualTo(expected: 12);
         await Assert.That(first.Position).IsEqualTo(expected: 400_000);
@@ -76,8 +76,8 @@ public sealed class WorkbenchViewModelTests
         viewModel.VisibleRange.Value = new ItemRange(First: 100_000, Count: 10);
 
         // Ten rows left the range, and the map keeps eight of them. Thus, the map releases two.
-        await Assert.That(Count(cell: tracker.Built)).IsEqualTo(expected: 20);
-        await Assert.That(Count(cell: tracker.Alive)).IsEqualTo(expected: 18);
+        await Assert.That(Count(cell: tracker.BuiltCell)).IsEqualTo(expected: 20);
+        await Assert.That(Count(cell: tracker.AliveCell)).IsEqualTo(expected: 18);
     }
 
     [Test]
@@ -91,7 +91,7 @@ public sealed class WorkbenchViewModelTests
 
         viewModel.Dispose();
 
-        await Assert.That(Count(cell: tracker.Alive)).IsEqualTo(expected: 0);
+        await Assert.That(Count(cell: tracker.AliveCell)).IsEqualTo(expected: 0);
     }
 
     internal static IWorkbenchViewModel Create(IRowTracker tracker, int retainedBeyondTheView) =>

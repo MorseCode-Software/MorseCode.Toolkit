@@ -13,7 +13,7 @@ namespace MorseCode.Controls.UI.Avalonia.Tests;
 // ReSharper disable once InheritdocConsiderUsage - The summary of IVirtualItemsSource does not say where these rows come from.
 internal sealed class GivenRowsModel : IVirtualItemsSource
 {
-    private readonly CellSink<VirtualRows> rows = Cell.CreateSink(initialValue: VirtualRows.Empty);
+    private readonly CellSink<VirtualRows> rowsCellSink = Cell.CreateSink(initialValue: VirtualRows.Empty);
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="GivenRowsModel" /> class, with no rows.
@@ -22,7 +22,7 @@ internal sealed class GivenRowsModel : IVirtualItemsSource
     {
         BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate);
 
-        this.Rows = factory.CreateOneWay(cell: this.rows);
+        this.Rows = factory.CreateOneWay(cell: this.rowsCellSink);
         this.ScrollRequest = factory.CreateOneWay(cell: Cell.Constant(value: Maybe<ScrollRequest>.None));
 
         this.RangeReported = factory.CreateBindableAction(firingsStreamSink: Stream.CreateSink<ReportedRange>());
@@ -45,5 +45,5 @@ internal sealed class GivenRowsModel : IVirtualItemsSource
     ///     Gives the rows to the control.
     /// </summary>
     /// <param name="value">The rows, with the number of positions in the whole list.</param>
-    public void Give(VirtualRows value) => this.rows.Send(value: value);
+    public void Give(VirtualRows value) => this.rowsCellSink.Send(value: value);
 }

@@ -81,15 +81,15 @@ is an extension method of the `IOutput` that `ViewModelBase.CreateBase` gives yo
 in `MorseCode.Controls.ViewModels`:
 
 ```csharp
-StreamSink<int> scrollTo = Stream.CreateSink<int>();
+StreamSink<int> scrollToStreamSink = Stream.CreateSink<int>();
 
 IVirtualItemsSource source = output.CreateVirtualItemsSource(
     collection: collection,
     project: key => new RowViewModel(key, /* bindables built from collection.StateCell(key) */),
     onEvicted: static row => row.Dispose(),
-    scrollRequests: scrollTo);
+    scrollRequestsStream: scrollToStreamSink);
 
-IBindableAction<int> scrollToAction = output.BindableFactory.CreateBindableAction(scrollTo);
+IBindableAction<int> scrollToAction = output.BindableFactory.CreateBindableAction(scrollToStreamSink);
 ```
 
 Expose `source` on your view model interface.
@@ -128,26 +128,26 @@ carries the type of your rows, and your view model can read the report and the r
 IVirtualItemsSource<RowViewModel> source = output.CreateVirtualItemsSource(
     collection: collection,
     project: key => new RowViewModel(key),
-    scrollRequests: scrollTo);
+    scrollRequestsStream: scrollToStreamSink);
 
-Cell<IReadOnlyList<RowViewModel>> onScreen = source.VisibleRows;
-Cell<double> firstRowShare = source.FirstVisibilityAmount;
-Cell<double> lastRowShare = source.LastVisibilityAmount;
-Cell<IReadOnlyList<RowViewModel>> built = source.ConstructedRows;
-Cell<ReportedRange> reported = source.Reported;
+Cell<IReadOnlyList<RowViewModel>> onScreenCell = source.VisibleRowsCell;
+Cell<double> firstRowShareCell = source.FirstVisibilityAmountCell;
+Cell<double> lastRowShareCell = source.LastVisibilityAmountCell;
+Cell<IReadOnlyList<RowViewModel>> builtCell = source.ConstructedRowsCell;
+Cell<ReportedRange> reportedCell = source.ReportedCell;
 ```
 
 | Member | What it is |
 | --- | --- |
-| `VisibleRows` | The rows on screen, in order. It changes only when a different row shows. |
-| `FirstVisibilityAmount` | How much of the first of `VisibleRows` is on screen, from 0.0 to 1.0. |
-| `LastVisibilityAmount` | How much of the last of `VisibleRows` is on screen, from 0.0 to 1.0. |
-| `ConstructedRows` | The rows that the control was given. It is the list in `Rows`, with the type of your rows. |
-| `Reported` | The last `ReportedRange`. It changes at every step of a scroll. |
+| `VisibleRowsCell` | The rows on screen, in order. It changes only when a different row shows. |
+| `FirstVisibilityAmountCell` | How much of the first of `VisibleRowsCell` is on screen, from 0.0 to 1.0. |
+| `LastVisibilityAmountCell` | How much of the last of `VisibleRowsCell` is on screen, from 0.0 to 1.0. |
+| `ConstructedRowsCell` | The rows that the control was given. It is the list in `Rows`, with the type of your rows. |
+| `ReportedCell` | The last `ReportedRange`. It changes at every step of a scroll. |
 
 Expose the source to the view as an `IVirtualItemsSource`. The typed members are for the view model.
-The source can hold more rows than `ConstructedRows`, because `Map` keeps the row of a key that has
-scrolled out. If you need every row that exists, collect them in `project` and drop them in
+The source can hold more rows than `ConstructedRowsCell`, because `Map` keeps the row of a key that
+has scrolled out. If you need every row that exists, collect them in `project` and drop them in
 `onEvicted`.
 
 `Visible` holds only rows that are really on screen. If a parent clips part of the list, the rows
@@ -172,13 +172,13 @@ report of the control. Hold that stream to get the last report, starting from
 `ReportedRange.Empty`, and make the rows cell from one lift, so the three always agree:
 
 ```csharp
-StreamSink<ReportedRange> reports = Stream.CreateSink<ReportedRange>();
-Cell<ReportedRange> reported = reports.Hold(ReportedRange.Empty);
+StreamSink<ReportedRange> reportsStreamSink = Stream.CreateSink<ReportedRange>();
+Cell<ReportedRange> reportedCell = reportsStreamSink.Hold(ReportedRange.Empty);
 
 IVirtualItemsSource source = output.CreateVirtualItemsSource(
-    rows: rows,
-    reportedRanges: reports,
-    scrollRequests: scrollTo);
+    rowsCell: rowsCell,
+    reportedRangesStreamSink: reportsStreamSink,
+    scrollRequestsStream: scrollToStreamSink);
 ```
 
 Build rows for `Constructed`, and stop at your own count. The range is inside the list as the
@@ -186,15 +186,15 @@ control knew it, and your list can have changed since. Calm it first, or you wil
 again at every step of a scroll:
 
 ```csharp
-Cell<ItemRange> constructed = reported.Map(static range => range.Constructed).Calm();
+Cell<ItemRange> constructedCell = reportedCell.Map(static range => range.Constructed).Calm();
 ```
 
 To get a row that is added at the end of the list onto the screen together with the new count, also
 build rows for the `Ahead` positions that your count covers. Widen the range before you calm it:
 
 ```csharp
-Cell<ItemRange> wanted =
-    reported
+Cell<ItemRange> wantedCell =
+    reportedCell
         .Map(static range => range.Constructed with { Count = range.Constructed.Count + range.Ahead })
         .Calm();
 ```
@@ -208,22 +208,22 @@ If your view model already holds every row, and you want only the virtualization
 pass the list itself:
 
 ```csharp
-IVirtualItemsSource<CourseRow> source = output.CreateVirtualItemsSource(rows: courses);
+IVirtualItemsSource<CourseRow> source = output.CreateVirtualItemsSource(rowsCell: coursesCell);
 ```
 
-`courses` is a `Cell<IReadOnlyList<CourseRow>>`. The row type must be a class. The count is the
-count of the list, and the rows start at position 0. `scrollRequests` is optional on this overload:
-pass a `Stream<int>` of positions if the view model scrolls. As with the others, don't change a list
-after you hand it over. Send a new one.
+`coursesCell` is a `Cell<IReadOnlyList<CourseRow>>`. The row type must be a class. The count is the
+count of the list, and the rows start at position 0. `scrollRequestsStream` is optional on this
+overload: pass a `Stream<int>` of positions if the view model scrolls. As with the others, don't
+change a list after you hand it over. Send a new one.
 
 No row waits for the report here, because the control has them all. The source still keeps the
 report, and it carries the type of your rows just as the source of a collection does. Your view
-model reads `VisibleRows`, the two amounts, and `Reported` from it in the same way.
+model reads `VisibleRowsCell`, the two amounts, and `ReportedCell` from it in the same way.
 
-`ConstructedRows` differs. The control was given the whole list, so here that cell holds the part
-of the list at the positions of `Constructed`, not the list in `Rows`. `VisibleRows` and
-`ConstructedRows` change only when a different row object sits at one of their positions. An edit
-elsewhere in the list sends a new list and leaves both cells as they were.
+`ConstructedRowsCell` differs. The control was given the whole list, so here that cell holds the part
+of the list at the positions of `Constructed`, not the list in `Rows`. `VisibleRowsCell` and
+`ConstructedRowsCell` change only when a different row object sits at one of their positions. An
+edit elsewhere in the list sends a new list and leaves both cells as they were.
 
 If you build the rows for `Constructed` instead, use the overload above, where the sink for the
 report is required.
@@ -303,11 +303,11 @@ These rules hold for every request:
   stays until then.
   If the list is reloaded later and is long enough by then, the control scrolls to the old position
   at that point, which can surprise the user. Withdraw a request that has gone stale with the
-  `clears` stream. A negative position can never apply, so the control reports it at once and does
-  not scroll.
+  `clearsStream` argument. A negative position can never apply, so the control reports it at once and
+  does not scroll.
 - A request made while the list or one of its parents is hidden, such as in a collapsed `Expander`
   or under a panel bound to `IsVisible`, waits until the list shows, then scrolls. As with a
-  request beyond the count, withdraw it with `clears` if it should not apply by then.
+  request beyond the count, withdraw it with `clearsStream` if it should not apply by then.
 - A new request replaces one that is waiting. The last request wins.
 - A request that the view model makes while a report is on its way is kept, also when it is for the
   same position.
@@ -332,13 +332,13 @@ a `Stream<int>`, and looks the key up in the collection inside the transaction o
 that transaction's edits. A view model can therefore add an item and scroll to it in one step:
 
 ```csharp
-StreamSink<OrderId> scrollTo = Stream.CreateSink<OrderId>();
+StreamSink<OrderId> scrollToStreamSink = Stream.CreateSink<OrderId>();
 
 IVirtualItemsSource source = output.CreateVirtualItemsSourceByKey(
     collection: collection,
     project: key => new RowViewModel(key, /* ... */),
     onEvicted: static row => row.Dispose(),
-    scrollRequests: scrollTo);
+    scrollRequestsStream: scrollToStreamSink);
 ```
 
 The source keeps the key of the request, not a position. While the request waits for the control,
@@ -357,7 +357,7 @@ the collection has its key, unless the user has scrolled away by then.
 
 A key that the collection doesn't have once the edits of the request's transaction are applied
 makes no request, even if the collection gets the key later. Everything else is the same as with
-positions: the request waits for the control, the control reports it, and `clears` withdraw it.
+positions: the request waits for the control, the control reports it, and `clearsStream` withdraws it.
 
 ### Bind the row view to its row
 

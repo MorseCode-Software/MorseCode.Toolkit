@@ -69,7 +69,7 @@ public sealed class VirtualizingItemsControlTests
         TestApplication.Run(
             test: static async () =>
             {
-                StreamSink<int> requests = Stream.CreateSink<int>();
+                StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
                 IReadOnlyList<VirtualRow> rows =
                 [
@@ -84,8 +84,8 @@ public sealed class VirtualizingItemsControlTests
                             construct.Construct(
                                 constructor: viewModelBase =>
                                     (output.CreateVirtualItemsSource(
-                                        rows: Cell.Constant(rows),
-                                        scrollRequests: requests), viewModelBase)));
+                                        rowsCell: Cell.Constant(rows),
+                                        scrollRequestsStream: requestsStreamSink), viewModelBase)));
 
                 using ViewModelBase owner = viewModel;
                 using ShownVirtual shown = new(model: source, buffer: 0);
@@ -95,17 +95,17 @@ public sealed class VirtualizingItemsControlTests
                         expected: [.. Enumerable.Range(start: 0, count: 10).Select(static i => $"Row {i}")],
                         ordering: CollectionOrdering.Matching);
 
-                await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Text))
+                await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Text))
                     .IsEquivalentTo(expected: Texts(shown: shown), ordering: CollectionOrdering.Matching);
 
-                requests.Send(value: 300);
+                requestsStreamSink.Send(value: 300);
                 shown.Settle();
 
                 await Assert.That(Texts(shown: shown)).Contains(expected: "Row 300");
                 await Assert.That(Texts(shown: shown)).DoesNotContain(expected: Placeholder);
                 await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
 
-                await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Text))
+                await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Text))
                     .IsEquivalentTo(expected: Texts(shown: shown), ordering: CollectionOrdering.Matching);
             });
 
@@ -572,7 +572,7 @@ public sealed class VirtualizingItemsControlTests
         TestApplication.Run(
             test: async () =>
             {
-                StreamSink<int> requests = Stream.CreateSink<int>();
+                StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
                 (ViewModelBase viewModel, IVirtualItemsSource source) =
                     ViewModelBase.CreateBase(
@@ -581,12 +581,12 @@ public sealed class VirtualizingItemsControlTests
                         {
                             IVirtualItemsSource made =
                                 output.CreateVirtualItemsSource(
-                                    rows: Cell.Constant<IReadOnlyList<VirtualRow>>(
+                                    rowsCell: Cell.Constant<IReadOnlyList<VirtualRow>>(
                                     [
                                         .. Enumerable.Range(start: 0, count: 1000)
                                             .Select(selector: static position => new VirtualRow(Position: position))
                                     ]),
-                                    scrollRequests: requests);
+                                    scrollRequestsStream: requestsStreamSink);
 
                             return construct.Construct(constructor: viewModelBase => (viewModelBase, made));
                         });
@@ -600,11 +600,11 @@ public sealed class VirtualizingItemsControlTests
                 if (requestIsNewer)
                 {
                     shown.List.ScrollIntoView(index: 500);
-                    requests.Send(value: 700);
+                    requestsStreamSink.Send(value: 700);
                 }
                 else
                 {
-                    requests.Send(value: 700);
+                    requestsStreamSink.Send(value: 700);
                     shown.List.ScrollIntoView(index: 500);
                 }
 

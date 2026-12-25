@@ -10,7 +10,7 @@ Reference it from the project that holds your views. It holds `RunOnDispatcher`,
 SodaFlow stream or cell and runs the handler on the UI thread:
 
 ```csharp
-this.listener = status.RunOnDispatcher(this.Dispatcher, text => this.Text = text);
+this.listener = statusCell.RunOnDispatcher(this.Dispatcher, text => this.Text = text);
 ```
 
 Keep the listener for as long as the handler has to run, and dispose it when the control leaves the

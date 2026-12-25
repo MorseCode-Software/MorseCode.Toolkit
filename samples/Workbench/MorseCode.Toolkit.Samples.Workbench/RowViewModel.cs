@@ -30,7 +30,7 @@ internal sealed class RowViewModel : TrackedViewModelBase, IRowViewModel
     /// <param name="bindingScheduler">The scheduler for the bindable values.</param>
     /// <param name="tracker">The tracker that counts the row.</param>
     /// <param name="position">The position of the row in the whole list.</param>
-    /// <param name="state">
+    /// <param name="stateCell">
     ///     The state of the row in the collection. It has no value if the collection removes the row.
     /// </param>
     /// <returns>The view model.</returns>
@@ -38,7 +38,7 @@ internal sealed class RowViewModel : TrackedViewModelBase, IRowViewModel
         IBindingScheduler bindingScheduler,
         IRowTracker tracker,
         int position,
-        Cell<Maybe<RowState>> state) =>
+        Cell<Maybe<RowState>> stateCell) =>
         Transaction.Run(
             f: () =>
                 CreateBase(
@@ -46,12 +46,13 @@ internal sealed class RowViewModel : TrackedViewModelBase, IRowViewModel
                     tracker: tracker,
                     continuation: (output, titleStage) =>
                         titleStage.Advance(
-                            input: state.Map(f: static rowState => TitleOf(state: rowState)),
+                            input: stateCell.Map(f: static rowState => TitleOf(state: rowState)),
                             continuation: (_, construct) =>
                             {
                                 IOneWayBindableValue<string> detail =
                                     output.BindableFactory.CreateOneWay(
-                                        cell: state.Map(f: static rowState => $"{TitleOf(state: rowState).Length} characters"));
+                                        cell: stateCell.Map(
+                                            f: static rowState => $"{TitleOf(state: rowState).Length} characters"));
 
                                 return construct.Construct(
                                     constructor: values => new RowViewModel(

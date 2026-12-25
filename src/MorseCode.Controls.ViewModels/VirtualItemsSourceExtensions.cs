@@ -31,9 +31,9 @@ public static class VirtualItemsSourceExtensions
     ///     </para>
     ///     <para>
     ///         <see cref="IVirtualItemsSource.ScrollRequest" /> is none at first. Each position on
-    ///         <paramref name="scrollRequests" /> makes it a request for that position, with the next
+    ///         <paramref name="scrollRequestsStream" /> makes it a request for that position, with the next
     ///         number. A report of the control clears the request only if it is the request that is
-    ///         there now. Each value on <paramref name="clears" /> sets the request to none.
+    ///         there now. Each value on <paramref name="clearsStream" /> sets the request to none.
     ///     </para>
     ///     <para>
     ///         The <c>Map</c> keeps a row for a key that left the slice until more than
@@ -50,8 +50,8 @@ public static class VirtualItemsSourceExtensions
     /// <param name="output">The output of the view model. The source uses its factory, and the output disposes of the map.</param>
     /// <param name="collection">The collection to show.</param>
     /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
-    /// <param name="scrollRequests">The positions to scroll to.</param>
-    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="scrollRequestsStream">The positions to scroll to.</param>
+    /// <param name="clearsStream">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
     /// <returns>
     ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
@@ -59,7 +59,7 @@ public static class VirtualItemsSourceExtensions
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="output" />, <paramref name="collection" />, <paramref name="project" />,
-    ///     or <paramref name="scrollRequests" /> is null.
+    ///     or <paramref name="scrollRequestsStream" /> is null.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="retainedBeyondTheView" /> is negative.
@@ -68,8 +68,8 @@ public static class VirtualItemsSourceExtensions
         this ViewModelBase.IOutput output,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TRow> project,
-        Stream<int> scrollRequests,
-        Stream<Unit>? clears = null,
+        Stream<int> scrollRequestsStream,
+        Stream<Unit>? clearsStream = null,
         int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
         where TKey : notnull
         where TIdentity : notnull
@@ -78,12 +78,12 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: output, paramName: nameof(output));
         Argument.ThrowIfNull(argument: collection, paramName: nameof(collection));
         Argument.ThrowIfNull(argument: project, paramName: nameof(project));
-        Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
+        Argument.ThrowIfNull(argument: scrollRequestsStream, paramName: nameof(scrollRequestsStream));
 
         return Create(
             output: output,
             collection: collection,
-            scroll: ByPosition(scrollRequests: scrollRequests, clears: clears),
+            scroll: ByPosition(scrollRequestsStream: scrollRequestsStream, clearsStream: clearsStream),
             map: slice => slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView));
     }
 
@@ -98,9 +98,9 @@ public static class VirtualItemsSourceExtensions
     ///     </para>
     ///     <para>
     ///         <see cref="IVirtualItemsSource.ScrollRequest" /> is none at first. Each position on
-    ///         <paramref name="scrollRequests" /> makes it a request for that position, with the next
+    ///         <paramref name="scrollRequestsStream" /> makes it a request for that position, with the next
     ///         number. A report of the control clears the request only if it is the request that is
-    ///         there now. Each value on <paramref name="clears" /> sets the request to none.
+    ///         there now. Each value on <paramref name="clearsStream" /> sets the request to none.
     ///     </para>
     ///     <para>
     ///         The <c>Map</c> keeps a row for a key that left the slice until more than
@@ -119,8 +119,8 @@ public static class VirtualItemsSourceExtensions
     /// <param name="collection">The collection to show.</param>
     /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
     /// <param name="onEvicted">Receives a row that the map removed. Release its resources here.</param>
-    /// <param name="scrollRequests">The positions to scroll to.</param>
-    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="scrollRequestsStream">The positions to scroll to.</param>
+    /// <param name="clearsStream">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
     /// <returns>
     ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
@@ -128,7 +128,7 @@ public static class VirtualItemsSourceExtensions
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="output" />, <paramref name="collection" />, <paramref name="project" />,
-    ///     <paramref name="onEvicted" />, or <paramref name="scrollRequests" /> is null.
+    ///     <paramref name="onEvicted" />, or <paramref name="scrollRequestsStream" /> is null.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="retainedBeyondTheView" /> is negative.
@@ -138,8 +138,8 @@ public static class VirtualItemsSourceExtensions
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TRow> project,
         Action<TRow> onEvicted,
-        Stream<int> scrollRequests,
-        Stream<Unit>? clears = null,
+        Stream<int> scrollRequestsStream,
+        Stream<Unit>? clearsStream = null,
         int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
         where TKey : notnull
         where TIdentity : notnull
@@ -149,12 +149,12 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: collection, paramName: nameof(collection));
         Argument.ThrowIfNull(argument: project, paramName: nameof(project));
         Argument.ThrowIfNull(argument: onEvicted, paramName: nameof(onEvicted));
-        Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
+        Argument.ThrowIfNull(argument: scrollRequestsStream, paramName: nameof(scrollRequestsStream));
 
         return Create(
             output: output,
             collection: collection,
-            scroll: ByPosition(scrollRequests: scrollRequests, clears: clears),
+            scroll: ByPosition(scrollRequestsStream: scrollRequestsStream, clearsStream: clearsStream),
             map: slice =>
                 slice.Map(project: project, onEvicted: onEvicted, retainedBeyondTheView: retainedBeyondTheView));
     }
@@ -196,8 +196,8 @@ public static class VirtualItemsSourceExtensions
     /// <param name="output">The output of the view model. The source uses its factory, and the output disposes of the map.</param>
     /// <param name="collection">The collection to show.</param>
     /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
-    /// <param name="scrollRequests">The keys to scroll to.</param>
-    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="scrollRequestsStream">The keys to scroll to.</param>
+    /// <param name="clearsStream">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
     /// <returns>
     ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
@@ -205,7 +205,7 @@ public static class VirtualItemsSourceExtensions
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="output" />, <paramref name="collection" />, <paramref name="project" />,
-    ///     or <paramref name="scrollRequests" /> is null.
+    ///     or <paramref name="scrollRequestsStream" /> is null.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="retainedBeyondTheView" /> is negative.
@@ -214,8 +214,8 @@ public static class VirtualItemsSourceExtensions
         this ViewModelBase.IOutput output,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TRow> project,
-        Stream<TKey> scrollRequests,
-        Stream<Unit>? clears = null,
+        Stream<TKey> scrollRequestsStream,
+        Stream<Unit>? clearsStream = null,
         int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
         where TKey : notnull
         where TIdentity : notnull
@@ -224,12 +224,15 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: output, paramName: nameof(output));
         Argument.ThrowIfNull(argument: collection, paramName: nameof(collection));
         Argument.ThrowIfNull(argument: project, paramName: nameof(project));
-        Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
+        Argument.ThrowIfNull(argument: scrollRequestsStream, paramName: nameof(scrollRequestsStream));
 
         return Create(
             output: output,
             collection: collection,
-            scroll: ByKey(scrollRequests: scrollRequests, clears: clears, collection: collection),
+            scroll: ByKey(
+                scrollRequestsStream: scrollRequestsStream,
+                clearsStream: clearsStream,
+                collection: collection),
             map: slice => slice.Map(project: project, retainedBeyondTheView: retainedBeyondTheView));
     }
 
@@ -267,8 +270,8 @@ public static class VirtualItemsSourceExtensions
     /// <param name="collection">The collection to show.</param>
     /// <param name="project">Builds the row for a key. It runs one time for each key that the map keeps.</param>
     /// <param name="onEvicted">Receives a row that the map removed. Release its resources here.</param>
-    /// <param name="scrollRequests">The keys to scroll to.</param>
-    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="scrollRequestsStream">The keys to scroll to.</param>
+    /// <param name="clearsStream">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <param name="retainedBeyondTheView">The number of keys that left the slice, for which the map keeps a row.</param>
     /// <returns>
     ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
@@ -276,7 +279,7 @@ public static class VirtualItemsSourceExtensions
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="output" />, <paramref name="collection" />, <paramref name="project" />,
-    ///     <paramref name="onEvicted" />, or <paramref name="scrollRequests" /> is null.
+    ///     <paramref name="onEvicted" />, or <paramref name="scrollRequestsStream" /> is null.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="retainedBeyondTheView" /> is negative.
@@ -286,8 +289,8 @@ public static class VirtualItemsSourceExtensions
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TRow> project,
         Action<TRow> onEvicted,
-        Stream<TKey> scrollRequests,
-        Stream<Unit>? clears = null,
+        Stream<TKey> scrollRequestsStream,
+        Stream<Unit>? clearsStream = null,
         int retainedBeyondTheView = MappedItems.DefaultRetainedBeyondTheView)
         where TKey : notnull
         where TIdentity : notnull
@@ -297,12 +300,15 @@ public static class VirtualItemsSourceExtensions
         Argument.ThrowIfNull(argument: collection, paramName: nameof(collection));
         Argument.ThrowIfNull(argument: project, paramName: nameof(project));
         Argument.ThrowIfNull(argument: onEvicted, paramName: nameof(onEvicted));
-        Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
+        Argument.ThrowIfNull(argument: scrollRequestsStream, paramName: nameof(scrollRequestsStream));
 
         return Create(
             output: output,
             collection: collection,
-            scroll: ByKey(scrollRequests: scrollRequests, clears: clears, collection: collection),
+            scroll: ByKey(
+                scrollRequestsStream: scrollRequestsStream,
+                clearsStream: clearsStream,
+                collection: collection),
             map: slice =>
                 slice.Map(project: project, onEvicted: onEvicted, retainedBeyondTheView: retainedBeyondTheView));
     }
@@ -313,9 +319,9 @@ public static class VirtualItemsSourceExtensions
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The view model holds what the control reports on <paramref name="reportedRanges" />,
+    ///         The view model holds what the control reports on <paramref name="reportedRangesStreamSink" />,
     ///         with <see cref="ReportedRange.Empty" /> as the first value, and answers in
-    ///         <paramref name="rows" />. Make the count, the rows, and their offset from one cell, so
+    ///         <paramref name="rowsCell" />. Make the count, the rows, and their offset from one cell, so
     ///         that they always agree.
     ///     </para>
     ///     <para>
@@ -330,36 +336,36 @@ public static class VirtualItemsSourceExtensions
     ///     </para>
     /// </remarks>
     /// <param name="output">The output of the view model. The source makes its values with the factory of the output.</param>
-    /// <param name="rows">The rows for some of the positions, with the position of the first and the number of positions in the whole list.</param>
-    /// <param name="reportedRanges">The sink that receives each report of the control.</param>
-    /// <param name="scrollRequests">The positions to scroll to.</param>
-    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="rowsCell">The rows for some of the positions, with the position of the first and the number of positions in the whole list.</param>
+    /// <param name="reportedRangesStreamSink">The sink that receives each report of the control.</param>
+    /// <param name="scrollRequestsStream">The positions to scroll to.</param>
+    /// <param name="clearsStream">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <returns>
     ///     The source. Expose it on the view model, and bind <c>VirtualizingItemsControl.Source</c> to it.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="output" />, <paramref name="rows" />, <paramref name="reportedRanges" />, or
-    ///     <paramref name="scrollRequests" /> is null.
+    ///     <paramref name="output" />, <paramref name="rowsCell" />, <paramref name="reportedRangesStreamSink" />, or
+    ///     <paramref name="scrollRequestsStream" /> is null.
     /// </exception>
     public static IVirtualItemsSource CreateVirtualItemsSource(
         this ViewModelBase.IOutput output,
-        Cell<VirtualRows> rows,
-        StreamSink<ReportedRange> reportedRanges,
-        Stream<int> scrollRequests,
-        Stream<Unit>? clears = null)
+        Cell<VirtualRows> rowsCell,
+        StreamSink<ReportedRange> reportedRangesStreamSink,
+        Stream<int> scrollRequestsStream,
+        Stream<Unit>? clearsStream = null)
     {
         Argument.ThrowIfNull(argument: output, paramName: nameof(output));
-        Argument.ThrowIfNull(argument: rows, paramName: nameof(rows));
-        Argument.ThrowIfNull(argument: reportedRanges, paramName: nameof(reportedRanges));
-        Argument.ThrowIfNull(argument: scrollRequests, paramName: nameof(scrollRequests));
+        Argument.ThrowIfNull(argument: rowsCell, paramName: nameof(rowsCell));
+        Argument.ThrowIfNull(argument: reportedRangesStreamSink, paramName: nameof(reportedRangesStreamSink));
+        Argument.ThrowIfNull(argument: scrollRequestsStream, paramName: nameof(scrollRequestsStream));
 
         return Transaction.Run(
             f: () =>
                 Build(
                     bindableFactory: output.BindableFactory,
-                    rows: rows,
-                    reportedRanges: reportedRanges,
-                    scroll: ByPosition(scrollRequests: scrollRequests, clears: clears)));
+                    rowsCell: rowsCell,
+                    reportedRangesStreamSink: reportedRangesStreamSink,
+                    scroll: ByPosition(scrollRequestsStream: scrollRequestsStream, clearsStream: clearsStream)));
     }
 
     // The overload that takes a sink of the report requires it. With a report that goes nowhere, the rows of a list
@@ -384,46 +390,56 @@ public static class VirtualItemsSourceExtensions
     ///     The type of a row.
     /// </typeparam>
     /// <param name="output">The output of the view model. The source makes its values with the factory of the output.</param>
-    /// <param name="rows">All the rows of the list, in their order.</param>
-    /// <param name="scrollRequests">The positions to scroll to. None by default.</param>
-    /// <param name="clears">The events that withdraw a request that the control did not use yet. None by default.</param>
+    /// <param name="rowsCell">All the rows of the list, in their order.</param>
+    /// <param name="scrollRequestsStream">The positions to scroll to. None by default.</param>
+    /// <param name="clearsStream">The events that withdraw a request that the control did not use yet. None by default.</param>
     /// <returns>
     ///     The source. Expose it on the view model as an <see cref="IVirtualItemsSource" />, and bind
     ///     <c>VirtualizingItemsControl.Source</c> to it. The view model reads the rows that show
     ///     from it.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="output" /> or <paramref name="rows" /> is null.
+    ///     <paramref name="output" /> or <paramref name="rowsCell" /> is null.
     /// </exception>
     public static IVirtualItemsSource<TRow> CreateVirtualItemsSource<TRow>(
         this ViewModelBase.IOutput output,
-        Cell<IReadOnlyList<TRow>> rows,
-        Stream<int>? scrollRequests = null,
-        Stream<Unit>? clears = null)
+        Cell<IReadOnlyList<TRow>> rowsCell,
+        Stream<int>? scrollRequestsStream = null,
+        Stream<Unit>? clearsStream = null)
         where TRow : class
     {
         Argument.ThrowIfNull(argument: output, paramName: nameof(output));
-        Argument.ThrowIfNull(argument: rows, paramName: nameof(rows));
+        Argument.ThrowIfNull(argument: rowsCell, paramName: nameof(rowsCell));
 
         return Transaction.Run(
             f: () =>
             {
-                StreamSink<ReportedRange> reports = Stream.CreateSink<ReportedRange>();
-                Cell<ReportedRange> range = reports.Hold(initialValue: ReportedRange.Empty);
+                StreamSink<ReportedRange> reportsStreamSink = Stream.CreateSink<ReportedRange>();
+                Cell<ReportedRange> rangeCell = reportsStreamSink.Hold(initialValue: ReportedRange.Empty);
 
                 // The rows start at position zero. Thus, a range of the report is a place in the list.
                 return new VirtualItemsSource<TRow>(
                     values: Build(
                         bindableFactory: output.BindableFactory,
-                        rows: rows.Map(
+                        rowsCell: rowsCell.Map(
                             f: static list => new VirtualRows(TotalCount: list.Count, Offset: 0, Items: list)),
-                        reportedRanges: reports,
-                        scroll: ByPosition(scrollRequests: scrollRequests ?? Stream.Never<int>(), clears: clears)),
-                    constructedRows: RowsAt(items: rows, place: range.Map(f: static reported => reported.Constructed)),
-                    visibleRows: RowsAt(items: rows, place: range.Map(f: static reported => reported.Visible)),
-                    firstVisibilityAmount: range.Map(f: static reported => reported.FirstVisibilityAmount).Calm(),
-                    lastVisibilityAmount: range.Map(f: static reported => reported.LastVisibilityAmount).Calm(),
-                    reported: range);
+                        reportedRangesStreamSink: reportsStreamSink,
+                        scroll: ByPosition(
+                            scrollRequestsStream: scrollRequestsStream ?? Stream.Never<int>(),
+                            clearsStream: clearsStream)),
+                    constructedRowsCell: RowsAt(
+                        itemsCell: rowsCell,
+                        placeCell: rangeCell.Map(f: static reported => reported.Constructed)),
+                    visibleRowsCell: RowsAt(
+                        itemsCell: rowsCell,
+                        placeCell: rangeCell.Map(f: static reported => reported.Visible)),
+                    firstVisibilityAmountCell: rangeCell
+                        .Map(f: static reported => reported.FirstVisibilityAmount)
+                        .Calm(),
+                    lastVisibilityAmountCell: rangeCell
+                        .Map(f: static reported => reported.LastVisibilityAmount)
+                        .Calm(),
+                    reportedCell: rangeCell);
             });
     }
 
@@ -441,82 +457,90 @@ public static class VirtualItemsSourceExtensions
         Transaction.Run(
             f: () =>
             {
-                StreamSink<ReportedRange> reports = Stream.CreateSink<ReportedRange>();
-                Cell<ReportedRange> range = reports.Hold(initialValue: ReportedRange.Empty);
+                StreamSink<ReportedRange> reportsStreamSink = Stream.CreateSink<ReportedRange>();
+                Cell<ReportedRange> rangeCell = reportsStreamSink.Hold(initialValue: ReportedRange.Empty);
 
                 // The offset and the limit are two views of the one cell. Thus, the slice always reads
                 // both values of the same report. The limit also has the positions that the control
                 // wants after the end of the list. Thus, a key that the collection gets at its end is in
                 // the slice already, and its row comes with the new count. A report that changes only
                 // the positions that show does not change the slice.
-                Cell<int> offset = range.Map(f: static reported => reported.Constructed.First).Calm();
+                Cell<int> offsetCell = rangeCell.Map(f: static reported => reported.Constructed.First).Calm();
 
-                Cell<int> limit =
-                    range.Map(f: static reported => reported.Constructed.Count + reported.Ahead).Calm();
+                Cell<int> limitCell =
+                    rangeCell.Map(f: static reported => reported.Constructed.Count + reported.Ahead).Calm();
 
                 ReactiveCollection<TKey, TIdentity, TState> slice =
-                    collection.Slice(offsetCell: offset, limitCell: limit);
+                    collection.Slice(offsetCell: offsetCell, limitCell: limitCell);
 
                 // The output disposes of the map with the view model. A caller cannot forget it.
                 MappedItems<TRow> mapped = output.AddDisposable(disposable: map(arg: slice));
 
                 // The count, the offset, and the rows are one value. Thus, they always agree, and the
                 // control applies them in one update.
-                Cell<VirtualRows> rows =
-                    offset.Lift(
+                Cell<VirtualRows> rowsCell =
+                    offsetCell.Lift(
                         cell2: mapped.Items,
                         cell3: collection.KeysCell,
                         f: static (first, items, keys) =>
                             new VirtualRows(TotalCount: keys.Count, Offset: first, Items: items));
 
                 // The place of the rows that show in the rows of the slice.
-                Cell<ItemRange> shown =
-                    range.Map(
+                Cell<ItemRange> shownCell =
+                    rangeCell.Map(
                         f: static reported =>
                             reported.Visible with { First = reported.Visible.First - reported.Constructed.First });
 
                 return new VirtualItemsSource<TRow>(
                     values: Build(
                         bindableFactory: output.BindableFactory,
-                        rows: rows,
-                        reportedRanges: reports,
+                        rowsCell: rowsCell,
+                        reportedRangesStreamSink: reportsStreamSink,
                         scroll: scroll),
-                    constructedRows: mapped.Items,
-                    visibleRows: RowsAt(items: mapped.Items, place: shown),
-                    firstVisibilityAmount: range.Map(f: static reported => reported.FirstVisibilityAmount).Calm(),
-                    lastVisibilityAmount: range.Map(f: static reported => reported.LastVisibilityAmount).Calm(),
-                    reported: range);
+                    constructedRowsCell: mapped.Items,
+                    visibleRowsCell: RowsAt(itemsCell: mapped.Items, placeCell: shownCell),
+                    firstVisibilityAmountCell: rangeCell
+                        .Map(f: static reported => reported.FirstVisibilityAmount)
+                        .Calm(),
+                    lastVisibilityAmountCell: rangeCell
+                        .Map(f: static reported => reported.LastVisibilityAmount)
+                        .Calm(),
+                    reportedCell: rangeCell);
             });
 
     // The request of a source by position. A caller that gives no clears gets a request that only the
     // control clears.
     private static Func<IBindableFactory, ScrollRequestBindables> ByPosition(
-        Stream<int> scrollRequests,
-        Stream<Unit>? clears) =>
+        Stream<int> scrollRequestsStream,
+        Stream<Unit>? clearsStream) =>
         bindableFactory =>
-            bindableFactory.CreateScrollRequest(requests: scrollRequests, clears: clears ?? Stream.Never<Unit>());
+            bindableFactory.CreateScrollRequest(
+                requestsStream: scrollRequestsStream,
+                clearsStream: clearsStream ?? Stream.Never<Unit>());
 
     // The request of a source by key. It reads the keys of the collection that the source makes its rows
     // from, thus the position of the request and the rows agree.
     private static Func<IBindableFactory, ScrollRequestBindables> ByKey<TKey, TIdentity, TState>(
-        Stream<TKey> scrollRequests,
-        Stream<Unit>? clears,
+        Stream<TKey> scrollRequestsStream,
+        Stream<Unit>? clearsStream,
         ReactiveCollection<TKey, TIdentity, TState> collection)
         where TKey : notnull
         where TIdentity : notnull =>
         bindableFactory =>
             bindableFactory.CreateScrollRequestByKey(
-                requests: scrollRequests,
-                clears: clears ?? Stream.Never<Unit>(),
-                keys: collection.KeysCell);
+                requestsStream: scrollRequestsStream,
+                clearsStream: clearsStream ?? Stream.Never<Unit>(),
+                keysCell: collection.KeysCell);
 
     // The rows of a place in a list, where the two change. The control reports at each step of a scroll,
     // and most steps do not move the place. The first calm stops those steps. The list can change while
     // the rows of the place stay. The second calm stops a value that has the same rows.
-    private static Cell<IReadOnlyList<TRow>> RowsAt<TRow>(Cell<IReadOnlyList<TRow>> items, Cell<ItemRange> place)
+    private static Cell<IReadOnlyList<TRow>> RowsAt<TRow>(
+        Cell<IReadOnlyList<TRow>> itemsCell,
+        Cell<ItemRange> placeCell)
         where TRow : class =>
-        place.Calm()
-            .Lift(cell2: items, f: static IReadOnlyList<TRow> (range, list) => RowsAt(items: list, place: range))
+        placeCell.Calm()
+            .Lift(cell2: itemsCell, f: static IReadOnlyList<TRow> (range, list) => RowsAt(items: list, place: range))
             .Calm(areEqual: static (left, right) => HaveTheSameRows(left: left, right: right));
 
     // The two lists have the same objects in the same sequence. ReferenceEqualityComparer does not exist
@@ -551,15 +575,15 @@ public static class VirtualItemsSourceExtensions
 
     private static VirtualItemsSource Build(
         IBindableFactory bindableFactory,
-        Cell<VirtualRows> rows,
-        StreamSink<ReportedRange> reportedRanges,
+        Cell<VirtualRows> rowsCell,
+        StreamSink<ReportedRange> reportedRangesStreamSink,
         Func<IBindableFactory, ScrollRequestBindables> scroll)
     {
         ScrollRequestBindables request = scroll(arg: bindableFactory);
 
         return new VirtualItemsSource(
-            rows: bindableFactory.CreateOneWay(cell: rows),
-            rangeReported: bindableFactory.CreateBindableAction(firingsStreamSink: reportedRanges),
+            rows: bindableFactory.CreateOneWay(cell: rowsCell),
+            rangeReported: bindableFactory.CreateBindableAction(firingsStreamSink: reportedRangesStreamSink),
             scrollRequest: request.Request,
             scrollHandled: request.Handled);
     }

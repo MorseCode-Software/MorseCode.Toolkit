@@ -33,7 +33,7 @@ public interface IVirtualItemsSource<TRow> : IVirtualItemsSource
     ///         at one of the positions.
     ///     </para>
     /// </remarks>
-    Cell<IReadOnlyList<TRow>> ConstructedRows { get; }
+    Cell<IReadOnlyList<TRow>> ConstructedRowsCell { get; }
 
     /// <summary>
     ///     Gets the rows at the positions that show, in sequence. These are the rows for
@@ -43,21 +43,21 @@ public interface IVirtualItemsSource<TRow> : IVirtualItemsSource
     ///     The cell changes only when a different row shows. A scroll that brings no new row does not
     ///     change it.
     /// </remarks>
-    Cell<IReadOnlyList<TRow>> VisibleRows { get; }
+    Cell<IReadOnlyList<TRow>> VisibleRowsCell { get; }
 
     /// <summary>
-    ///     Gets how much of the first of the <see cref="VisibleRows" /> shows, from 0.0 to 1.0.
+    ///     Gets how much of the first of the <see cref="VisibleRowsCell" /> shows, from 0.0 to 1.0.
     /// </summary>
     /// <remarks>
     ///     Each row between the first and the last shows in full. With one row that shows, this is the
-    ///     number of <see cref="LastVisibilityAmount" />. With none, it is 0.0.
+    ///     number of <see cref="LastVisibilityAmountCell" />. With none, it is 0.0.
     /// </remarks>
-    Cell<double> FirstVisibilityAmount { get; }
+    Cell<double> FirstVisibilityAmountCell { get; }
 
     /// <summary>
-    ///     Gets how much of the last of the <see cref="VisibleRows" /> shows, from 0.0 to 1.0.
+    ///     Gets how much of the last of the <see cref="VisibleRowsCell" /> shows, from 0.0 to 1.0.
     /// </summary>
-    Cell<double> LastVisibilityAmount { get; }
+    Cell<double> LastVisibilityAmountCell { get; }
 
     /// <summary>
     ///     Gets the last report of the control.
@@ -66,5 +66,5 @@ public interface IVirtualItemsSource<TRow> : IVirtualItemsSource
     ///     The control reports at each step of a scroll. Calm a part of the report before a heavy
     ///     calculation uses it.
     /// </remarks>
-    Cell<ReportedRange> Reported { get; }
+    Cell<ReportedRange> ReportedCell { get; }
 }

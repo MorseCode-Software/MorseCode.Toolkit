@@ -19,11 +19,11 @@ public static CounterViewModel Create(IBindingScheduler bindingScheduler) =>
     Transaction.Run(() =>
         ViewModelBase.CreateBase(bindingScheduler, (output, construct) =>
         {
-            StreamSink<Unit> increments = Stream.CreateSink<Unit>();
-            Cell<int> count = increments.Accum(0, (_, total) => total + 1);
+            StreamSink<Unit> incrementsStreamSink = Stream.CreateSink<Unit>();
+            Cell<int> countCell = incrementsStreamSink.Accum(0, (_, total) => total + 1);
 
-            IOneWayBindableValue<int> countValue = output.BindableFactory.CreateOneWay(count);
-            IBindableAction increment = output.BindableFactory.CreateBindableAction(increments);
+            IOneWayBindableValue<int> countValue = output.BindableFactory.CreateOneWay(countCell);
+            IBindableAction increment = output.BindableFactory.CreateBindableAction(incrementsStreamSink);
 
             return construct.Construct(viewModelBase =>
                 new CounterViewModel(viewModelBase, countValue, increment));

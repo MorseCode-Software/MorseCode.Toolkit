@@ -13,11 +13,11 @@ namespace MorseCode.Controls.ViewModels;
 // ReSharper disable once InheritdocConsiderUsage - The summary of IVirtualItemsSource does not say how this class makes the source.
 internal sealed class VirtualItemsSource<TRow>(
     in IVirtualItemsSource values,
-    in Cell<IReadOnlyList<TRow>> constructedRows,
-    in Cell<IReadOnlyList<TRow>> visibleRows,
-    in Cell<double> firstVisibilityAmount,
-    in Cell<double> lastVisibilityAmount,
-    in Cell<ReportedRange> reported) : IVirtualItemsSource<TRow>
+    in Cell<IReadOnlyList<TRow>> constructedRowsCell,
+    in Cell<IReadOnlyList<TRow>> visibleRowsCell,
+    in Cell<double> firstVisibilityAmountCell,
+    in Cell<double> lastVisibilityAmountCell,
+    in Cell<ReportedRange> reportedCell) : IVirtualItemsSource<TRow>
     where TRow : class
 {
     /// <inheritdoc />
@@ -33,17 +33,17 @@ internal sealed class VirtualItemsSource<TRow>(
     public IBindableAction<ScrollRequest> ScrollHandled { get; } = values.ScrollHandled;
 
     /// <inheritdoc />
-    public Cell<IReadOnlyList<TRow>> ConstructedRows { get; } = constructedRows;
+    public Cell<IReadOnlyList<TRow>> ConstructedRowsCell { get; } = constructedRowsCell;
 
     /// <inheritdoc />
-    public Cell<IReadOnlyList<TRow>> VisibleRows { get; } = visibleRows;
+    public Cell<IReadOnlyList<TRow>> VisibleRowsCell { get; } = visibleRowsCell;
 
     /// <inheritdoc />
-    public Cell<double> FirstVisibilityAmount { get; } = firstVisibilityAmount;
+    public Cell<double> FirstVisibilityAmountCell { get; } = firstVisibilityAmountCell;
 
     /// <inheritdoc />
-    public Cell<double> LastVisibilityAmount { get; } = lastVisibilityAmount;
+    public Cell<double> LastVisibilityAmountCell { get; } = lastVisibilityAmountCell;
 
     /// <inheritdoc />
-    public Cell<ReportedRange> Reported { get; } = reported;
+    public Cell<ReportedRange> ReportedCell { get; } = reportedCell;
 }

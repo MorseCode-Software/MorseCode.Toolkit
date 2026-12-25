@@ -92,7 +92,7 @@ public sealed class ViewModelBaseConcurrencyTests
 
         for (int iteration = 0; iteration < Iterations; iteration++)
         {
-            StreamSink<Unit> firings = Stream.CreateSink<Unit>();
+            StreamSink<Unit> firingsStreamSink = Stream.CreateSink<Unit>();
             ConcurrentBag<IBindableAction> acceptedActions = [];
             Race race = new(threads: Threads);
 
@@ -107,7 +107,8 @@ public sealed class ViewModelBaseConcurrencyTests
                                 try
                                 {
                                     acceptedActions.Add(
-                                        item: output.BindableFactory.CreateBindableAction(firingsStreamSink: firings));
+                                        item: output.BindableFactory.CreateBindableAction(
+                                            firingsStreamSink: firingsStreamSink));
 
                                     return true;
                                 }
@@ -152,7 +153,7 @@ public sealed class ViewModelBaseConcurrencyTests
     [NotInParallel]
     public async Task ConstructWhileTheFactoryMakesAnObjectDisposesTheObject()
     {
-        CellSink<int> source = Cell.CreateSink(initialValue: 1);
+        CellSink<int> sourceCellSink = Cell.CreateSink(initialValue: 1);
         CountingScheduler scheduler = new();
         List<Thread> factoryCalls = [];
         List<Exception> caught = [];
@@ -180,7 +181,7 @@ public sealed class ViewModelBaseConcurrencyTests
                                         {
                                             try
                                             {
-                                                output.BindableFactory.CreateOneWay(cell: source);
+                                                output.BindableFactory.CreateOneWay(cell: sourceCellSink);
                                             }
                                             catch (Exception exception)
                                             {
@@ -210,7 +211,7 @@ public sealed class ViewModelBaseConcurrencyTests
             bool factoryCallEnded = factoryCalls[0].Join(timeout: TimeSpan.FromSeconds(value: 30));
 
             postsBeforeTheChange = scheduler.Posts;
-            source.Send(value: 2);
+            sourceCellSink.Send(value: 2);
             postsAfterTheChange = scheduler.Posts;
 
             await Assert.That(factoryCallEnded).IsTrue();

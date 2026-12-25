@@ -26,15 +26,15 @@ public sealed class RunOnDispatcherExtensionsTests
         using DispatcherThread ui = new();
         Dispatcher dispatcher = ui.Dispatcher;
         List<(int Value, bool IsOnTheThread)> found = [];
-        StreamSink<int> values = Stream.CreateSink<int>();
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
 
-        using IListener listener = values.RunOnDispatcher(
+        using IListener listener = valuesStreamSink.RunOnDispatcher(
             dispatcher: dispatcher,
             handler: value => found.Add(item: (value, dispatcher.CheckAccess())));
 
         foreach (int value in Enumerable.Range(start: 1, count: 100))
         {
-            values.Send(value: value);
+            valuesStreamSink.Send(value: value);
         }
 
         await ui.Settle();
@@ -53,20 +53,20 @@ public sealed class RunOnDispatcherExtensionsTests
         using DispatcherThread ui = new();
         Dispatcher dispatcher = ui.Dispatcher;
         List<int> found = [];
-        CellSink<int> values = Cell.CreateSink(initialValue: 1);
+        CellSink<int> valuesCellSink = Cell.CreateSink(initialValue: 1);
 
-        (IListener made, int countAtTheReturn) =
+        (IListener madeListener, int countAtTheReturn) =
             await dispatcher.InvokeAsync(
                 callback: () =>
                 (
-                    values.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add),
+                    valuesCellSink.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add),
                     found.Count
                 ));
 
-        using IListener listener = made;
+        using IListener listener = madeListener;
 
-        values.Send(value: 2);
-        values.Send(value: 3);
+        valuesCellSink.Send(value: 2);
+        valuesCellSink.Send(value: 3);
         await ui.Settle();
 
         await Assert.That(countAtTheReturn).IsEqualTo(expected: 0);
@@ -80,22 +80,22 @@ public sealed class RunOnDispatcherExtensionsTests
     {
         using DispatcherThread ui = new();
         using ManualResetEventSlim release = new();
-        StreamSink<int> values = Stream.CreateSink<int>();
-        CellSink<int> copy = Cell.CreateSink(initialValue: 0);
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+        CellSink<int> copyCellSink = Cell.CreateSink(initialValue: 0);
 
-        using IListener listener = values.RunOnDispatcher(
+        using IListener listener = valuesStreamSink.RunOnDispatcher(
             dispatcher: ui.Dispatcher,
-            handler: copy.Send);
+            handler: copyCellSink.Send);
 
         _ = ui.Dispatcher.InvokeAsync(callback: release.Wait);
-        values.Send(value: 7);
-        int whileBusy = copy.Sample();
+        valuesStreamSink.Send(value: 7);
+        int whileBusy = copyCellSink.Sample();
 
         release.Set();
         await ui.Settle();
 
         await Assert.That(whileBusy).IsEqualTo(expected: 0);
-        await Assert.That(copy.Sample()).IsEqualTo(expected: 7);
+        await Assert.That(copyCellSink.Sample()).IsEqualTo(expected: 7);
         await Assert.That(ui.Unhandled).IsEmpty();
     }
 
@@ -105,13 +105,13 @@ public sealed class RunOnDispatcherExtensionsTests
     {
         using DispatcherThread ui = new();
         List<int> found = [];
-        StreamSink<int> values = Stream.CreateSink<int>();
-        IListener listener = values.RunOnDispatcher(dispatcher: ui.Dispatcher, handler: found.Add);
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+        IListener listener = valuesStreamSink.RunOnDispatcher(dispatcher: ui.Dispatcher, handler: found.Add);
 
         await ui.Dispatcher.InvokeAsync(
             callback: () =>
             {
-                values.Send(value: 1);
+                valuesStreamSink.Send(value: 1);
                 listener.Dispose();
             });
 
@@ -126,14 +126,14 @@ public sealed class RunOnDispatcherExtensionsTests
     public async Task AThrowFromTheHandlerGetsToTheDispatcher()
     {
         using DispatcherThread ui = new();
-        StreamSink<int> values = Stream.CreateSink<int>();
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
 
-        using IListener listener = values.RunOnDispatcher(
+        using IListener listener = valuesStreamSink.RunOnDispatcher(
             dispatcher: ui.Dispatcher,
             handler: static value => throw new InvalidOperationException(message: $"Value {value}"));
 
-        values.Send(value: 1);
-        values.Send(value: 2);
+        valuesStreamSink.Send(value: 1);
+        valuesStreamSink.Send(value: 2);
         await ui.Settle();
 
         await Assert.That(ui.Unhandled.Select(selector: static exception => exception.Message))
@@ -146,20 +146,20 @@ public sealed class RunOnDispatcherExtensionsTests
     {
         using DispatcherThread ui = new();
         Dispatcher dispatcher = ui.Dispatcher;
-        StreamSink<int> stream = Stream.CreateSink<int>();
-        CellSink<int> cell = Cell.CreateSink(initialValue: 0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(initialValue: 0);
 
         // ReSharper disable NullableWarningSuppressionIsUsed - The null is the input under test.
-        await Assert.That(() => stream.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
+        await Assert.That(() => streamSink.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
             .Throws<ArgumentNullException>();
 
-        await Assert.That(() => cell.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
+        await Assert.That(() => cellSink.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
             .Throws<ArgumentNullException>();
 
-        await Assert.That(() => stream.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
+        await Assert.That(() => streamSink.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
             .Throws<ArgumentNullException>();
 
-        await Assert.That(() => cell.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
+        await Assert.That(() => cellSink.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
             .Throws<ArgumentNullException>();
         // ReSharper restore NullableWarningSuppressionIsUsed
     }

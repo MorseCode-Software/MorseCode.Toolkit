@@ -31,7 +31,7 @@ public sealed class WindowTests
                 window.Show();
                 Settle(window: window);
 
-                int builtAtStart = WorkbenchViewModelTests.Count(cell: tracker.Built);
+                int builtAtStart = WorkbenchViewModelTests.Count(cell: tracker.BuiltCell);
 
                 await Assert.That(builtAtStart).IsGreaterThan(minimum: 0);
                 await Assert.That(builtAtStart).IsLessThan(maximum: 100);
@@ -54,8 +54,8 @@ public sealed class WindowTests
                 // The list is at the end of the jump, 450,000 positions from the start.
                 await Assert.That(window.RowList.VisibleRange.First).IsGreaterThan(minimum: 449_000);
 
-                int built = WorkbenchViewModelTests.Count(cell: tracker.Built);
-                int alive = WorkbenchViewModelTests.Count(cell: tracker.Alive);
+                int built = WorkbenchViewModelTests.Count(cell: tracker.BuiltCell);
+                int alive = WorkbenchViewModelTests.Count(cell: tracker.AliveCell);
 
                 // The jump skips 450,000 positions. A list that builds a row for each position that it
                 // crosses builds far more than a few hundred rows.
@@ -66,7 +66,7 @@ public sealed class WindowTests
                 window.Close();
                 viewModel.Dispose();
 
-                await Assert.That(WorkbenchViewModelTests.Count(cell: tracker.Alive)).IsEqualTo(expected: 0);
+                await Assert.That(WorkbenchViewModelTests.Count(cell: tracker.AliveCell)).IsEqualTo(expected: 0);
             });
 
     private static void Settle(Layoutable window)

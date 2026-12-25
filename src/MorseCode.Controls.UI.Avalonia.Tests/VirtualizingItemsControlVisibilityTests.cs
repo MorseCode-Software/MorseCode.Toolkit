@@ -224,7 +224,7 @@ public sealed class VirtualizingItemsControlVisibilityTests
                 shown.Scroller.Offset = new Vector(x: 0, y: 2007);
                 shown.Settle();
 
-                await Assert.That(model.VisibleRows.Sample().Count).IsEqualTo(expected: 11);
+                await Assert.That(model.VisibleRowsCell.Sample().Count).IsEqualTo(expected: 11);
                 await TheVisibleRowsAreOnTheScreen(model: model, shown: shown);
                 await Assert.That(Rounded(amount: model.VisibilityAmounts.First)).IsEqualTo(expected: 0.65);
                 await Assert.That(Rounded(amount: model.VisibilityAmounts.Last)).IsEqualTo(expected: 0.35);
@@ -233,24 +233,24 @@ public sealed class VirtualizingItemsControlVisibilityTests
                 model.Remove(key: 0);
                 shown.Settle();
 
-                await Assert.That(model.VisibleRows.Sample()[index: 0].Position).IsEqualTo(expected: 101);
+                await Assert.That(model.VisibleRowsCell.Sample()[index: 0].Position).IsEqualTo(expected: 101);
                 await TheVisibleRowsAreOnTheScreen(model: model, shown: shown);
 
                 shown.Scroller.Offset = new Vector(x: 0, y: 10000);
                 shown.Settle();
 
-                await Assert.That(model.VisibleRows.Sample()[index: 0].Position).IsEqualTo(expected: 501);
+                await Assert.That(model.VisibleRowsCell.Sample()[index: 0].Position).IsEqualTo(expected: 501);
                 await TheVisibleRowsAreOnTheScreen(model: model, shown: shown);
 
                 // A control above the list shows 105 px of it: five rows, and 5 px of the row after them.
                 shown.ClipTo(height: 105, hiddenAtTheTop: 0);
 
-                await Assert.That(model.VisibleRows.Sample().Count).IsEqualTo(expected: 6);
+                await Assert.That(model.VisibleRowsCell.Sample().Count).IsEqualTo(expected: 6);
                 await Assert.That(Rounded(amount: model.VisibilityAmounts.Last)).IsEqualTo(expected: 0.25);
             });
 
     private static async Task TheVisibleRowsAreOnTheScreen(RecipeModel model, ShownVirtual shown) =>
-        await Assert.That(model.VisibleRows.Sample().Select(selector: static row => row.Text))
+        await Assert.That(model.VisibleRowsCell.Sample().Select(selector: static row => row.Text))
             .IsEquivalentTo(
                 expected: shown.Shown().Select(selector: static pair => pair.Text),
                 ordering: CollectionOrdering.Matching);

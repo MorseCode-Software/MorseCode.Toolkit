@@ -24,12 +24,12 @@ public sealed class RunOnDispatcherExtensionsTests
     {
         HeldDispatcher dispatcher = new();
         List<int> found = [];
-        StreamSink<int> values = Stream.CreateSink<int>();
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
 
-        using IListener listener = values.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add);
+        using IListener listener = valuesStreamSink.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add);
 
-        values.Send(value: 1);
-        values.Send(value: 2);
+        valuesStreamSink.Send(value: 1);
+        valuesStreamSink.Send(value: 2);
         int before = found.Count;
         dispatcher.Run();
 
@@ -43,11 +43,11 @@ public sealed class RunOnDispatcherExtensionsTests
     {
         HeldDispatcher dispatcher = new();
         List<int> found = [];
-        CellSink<int> values = Cell.CreateSink(initialValue: 1);
+        CellSink<int> valuesCellSink = Cell.CreateSink(initialValue: 1);
 
-        using IListener listener = values.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add);
+        using IListener listener = valuesCellSink.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add);
 
-        values.Send(value: 2);
+        valuesCellSink.Send(value: 2);
         int before = found.Count;
         dispatcher.Run();
 
@@ -60,17 +60,17 @@ public sealed class RunOnDispatcherExtensionsTests
     public async Task TheHandlerCanSend()
     {
         HeldDispatcher dispatcher = new();
-        StreamSink<int> values = Stream.CreateSink<int>();
-        CellSink<int> copy = Cell.CreateSink(initialValue: 0);
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+        CellSink<int> copyCellSink = Cell.CreateSink(initialValue: 0);
 
-        using IListener listener = values.RunOnDispatcher(
+        using IListener listener = valuesStreamSink.RunOnDispatcher(
             dispatcher: dispatcher,
-            handler: copy.Send);
+            handler: copyCellSink.Send);
 
-        values.Send(value: 7);
+        valuesStreamSink.Send(value: 7);
         dispatcher.Run();
 
-        await Assert.That(copy.Sample()).IsEqualTo(expected: 7);
+        await Assert.That(copyCellSink.Sample()).IsEqualTo(expected: 7);
     }
 
     [Test]
@@ -78,10 +78,10 @@ public sealed class RunOnDispatcherExtensionsTests
     {
         HeldDispatcher dispatcher = new();
         List<int> found = [];
-        StreamSink<int> values = Stream.CreateSink<int>();
-        IListener listener = values.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add);
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+        IListener listener = valuesStreamSink.RunOnDispatcher(dispatcher: dispatcher, handler: found.Add);
 
-        values.Send(value: 1);
+        valuesStreamSink.Send(value: 1);
         listener.Dispose();
         dispatcher.Run();
 
@@ -93,20 +93,20 @@ public sealed class RunOnDispatcherExtensionsTests
     public async Task ANullArgumentIsRefusedAtTheCall()
     {
         HeldDispatcher dispatcher = new();
-        StreamSink<int> stream = Stream.CreateSink<int>();
-        CellSink<int> cell = Cell.CreateSink(initialValue: 0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(initialValue: 0);
 
         // ReSharper disable NullableWarningSuppressionIsUsed - The null is the input under test.
-        await Assert.That(() => stream.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
+        await Assert.That(() => streamSink.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
             .Throws<ArgumentNullException>();
 
-        await Assert.That(() => cell.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
+        await Assert.That(() => cellSink.RunOnDispatcher(dispatcher: null!, handler: static _ => { }))
             .Throws<ArgumentNullException>();
 
-        await Assert.That(() => stream.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
+        await Assert.That(() => streamSink.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
             .Throws<ArgumentNullException>();
 
-        await Assert.That(() => cell.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
+        await Assert.That(() => cellSink.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
             .Throws<ArgumentNullException>();
         // ReSharper restore NullableWarningSuppressionIsUsed
     }
@@ -119,10 +119,10 @@ public sealed class RunOnDispatcherExtensionsTests
             {
                 Dispatcher dispatcher = Dispatcher.UIThread;
                 List<(int Value, bool IsOnTheThread)> found = [];
-                StreamSink<int> values = Stream.CreateSink<int>();
+                StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
                 TaskCompletionSource<bool> last = new();
 
-                using IListener listener = values.RunOnDispatcher(
+                using IListener listener = valuesStreamSink.RunOnDispatcher(
                     dispatcher: dispatcher,
                     handler: value =>
                     {
@@ -139,7 +139,7 @@ public sealed class RunOnDispatcherExtensionsTests
                     {
                         foreach (int value in Enumerable.Range(start: 1, count: 100))
                         {
-                            values.Send(value: value);
+                            valuesStreamSink.Send(value: value);
                         }
                     });
 
@@ -162,9 +162,9 @@ public sealed class RunOnDispatcherExtensionsTests
                 Dispatcher dispatcher = Dispatcher.UIThread;
                 List<string> unhandled = [];
                 List<int> found = [];
-                StreamSink<int> values = Stream.CreateSink<int>();
+                StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
 
-                using IListener listener = values.RunOnDispatcher(
+                using IListener listener = valuesStreamSink.RunOnDispatcher(
                     dispatcher: dispatcher,
                     handler: value =>
                     {
@@ -180,8 +180,8 @@ public sealed class RunOnDispatcherExtensionsTests
 
                 try
                 {
-                    values.Send(value: 1);
-                    values.Send(value: 2);
+                    valuesStreamSink.Send(value: 1);
+                    valuesStreamSink.Send(value: 2);
                     dispatcher.RunJobs();
                 }
                 finally

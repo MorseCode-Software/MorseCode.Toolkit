@@ -837,20 +837,24 @@ public sealed class ViewModelBaseTests
                         {
                             inTransaction.Add(item: Transaction.IsActive());
 
-                            CellSink<int> source = Cell.CreateSink(initialValue: 5);
+                            CellSink<int> sourceCellSink = Cell.CreateSink(initialValue: 5);
 
                             // The view model does not exist yet. This cell reads one of its members when
                             // the loop closes.
-                            Cell<int> echo = viewModelLoop.Map(f: static looped => looped.Source).SwitchC();
-                            IOneWayBindableValue<int> bound = output.BindableFactory.CreateOneWay(cell: source);
+                            Cell<int> echoCell = viewModelLoop.Map(f: static looped => looped.SourceCell).SwitchC();
+                            IOneWayBindableValue<int> bound = output.BindableFactory.CreateOneWay(cell: sourceCellSink);
 
                             return construct.Construct(
                                 constructor: viewModelBase =>
-                                    new Looped(viewModelBase: viewModelBase, source: source, echo: echo, bound: bound));
+                                    new Looped(
+                                        viewModelBase: viewModelBase,
+                                        sourceCell: sourceCellSink,
+                                        echoCell: echoCell,
+                                        bound: bound));
                         }));
 
         await Assert.That(inTransaction).IsEquivalentTo(expected: [true]);
-        await Assert.That(viewModel.Echo.Sample()).IsEqualTo(expected: 5);
+        await Assert.That(viewModel.EchoCell.Sample()).IsEqualTo(expected: 5);
         await Assert.That(viewModel.Bound.Value).IsEqualTo(expected: 5);
 
         viewModel.Dispose();
@@ -1009,14 +1013,14 @@ public sealed class ViewModelBaseTests
 
     private sealed class Looped(
         in ViewModelBase viewModelBase,
-        in Cell<int> source,
-        in Cell<int> echo,
+        in Cell<int> sourceCell,
+        in Cell<int> echoCell,
         in IOneWayBindableValue<int> bound)
         : ViewModelBase(viewModelBase: viewModelBase)
     {
-        public Cell<int> Source { get; } = source;
+        public Cell<int> SourceCell { get; } = sourceCell;
 
-        public Cell<int> Echo { get; } = echo;
+        public Cell<int> EchoCell { get; } = echoCell;
 
         public IOneWayBindableValue<int> Bound { get; } = bound;
     }

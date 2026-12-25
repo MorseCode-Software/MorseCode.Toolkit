@@ -18,10 +18,10 @@ namespace MorseCode.Controls.UI.Avalonia.Tests;
 internal sealed class VirtualModel : IVirtualItemsSource
 {
     private readonly Dictionary<int, VirtualRow> rows = [];
-    private readonly CellSink<int> totalCount;
-    private readonly StreamSink<int> requests = Stream.CreateSink<int>();
-    private readonly StreamSink<Unit> releases = Stream.CreateSink<Unit>();
-    private readonly Cell<Maybe<ScrollRequest>> request;
+    private readonly CellSink<int> totalCountCellSink;
+    private readonly StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+    private readonly StreamSink<Unit> releasesStreamSink = Stream.CreateSink<Unit>();
+    private readonly Cell<Maybe<ScrollRequest>> requestCell;
 
     // SodaFlow holds a listener weakly, so this field keeps the listeners alive.
     // ReSharper disable once NotAccessedField.Local - The field is there for its reference and not for its value.
@@ -39,26 +39,26 @@ internal sealed class VirtualModel : IVirtualItemsSource
     {
         BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate);
 
-        StreamSink<ReportedRange> rangeReports = Stream.CreateSink<ReportedRange>();
-        StreamSink<ScrollRequest> handledReports = Stream.CreateSink<ScrollRequest>();
+        StreamSink<ReportedRange> rangeReportsStreamSink = Stream.CreateSink<ReportedRange>();
+        StreamSink<ScrollRequest> handledReportsStreamSink = Stream.CreateSink<ScrollRequest>();
 
-        this.totalCount = Cell.CreateSink(initialValue: total);
+        this.totalCountCellSink = Cell.CreateSink(initialValue: total);
 
         // The model is a graph and sends nothing from a listener. The rows are a function of the range,
         // the count, and the releases, thus they answer in the same transaction as the report.
-        Cell<ReportedRange> range = rangeReports.Hold(initialValue: ReportedRange.Empty);
-        Cell<int> released = this.releases.Map(f: _ => ++this.releaseCount).Hold(initialValue: 0);
+        Cell<ReportedRange> rangeCell = rangeReportsStreamSink.Hold(initialValue: ReportedRange.Empty);
+        Cell<int> releasedCell = this.releasesStreamSink.Map(f: _ => ++this.releaseCount).Hold(initialValue: 0);
 
         Cell<VirtualRows> rowsCell =
-            range.Lift(
-                cell2: this.totalCount,
-                cell3: released,
+            rangeCell.Lift(
+                cell2: this.totalCountCellSink,
+                cell3: releasedCell,
                 f: (reported, count, _) => this.Answer(reported: reported, count: count));
 
         // Each request gets the next number, as in the source of a view model. A report of the request
         // that the model holds clears it, unless the model keeps it.
-        this.request =
-            this.requests.Map(
+        this.requestCell =
+            this.requestsStreamSink.Map(
                     f: static position =>
                         Change(
                             f: held =>
@@ -67,7 +67,7 @@ internal sealed class VirtualModel : IVirtualItemsSource
                                         value: new ScrollRequest(Position: position, Number: held.Next, Attempt: 0)),
                                     Next: held.Next + 1)))
                 .OrElse(
-                    stream2: handledReports.Map(
+                    stream2: handledReportsStreamSink.Map(
                         f: handled =>
                             Change(
                                 f: held =>
@@ -81,16 +81,16 @@ internal sealed class VirtualModel : IVirtualItemsSource
                 .Map(f: static held => held.Request);
 
         this.Rows = factory.CreateOneWay(cell: rowsCell);
-        this.ScrollRequest = factory.CreateOneWay(cell: this.request);
+        this.ScrollRequest = factory.CreateOneWay(cell: this.requestCell);
 
-        this.RangeReported = factory.CreateBindableAction(firingsStreamSink: rangeReports);
-        this.ScrollHandled = factory.CreateBindableAction(firingsStreamSink: handledReports);
+        this.RangeReported = factory.CreateBindableAction(firingsStreamSink: rangeReportsStreamSink);
+        this.ScrollHandled = factory.CreateBindableAction(firingsStreamSink: handledReportsStreamSink);
 
         // These listeners only record.
         this.listeners =
         [
-            rangeReports.Listen(handler: this.RecordRange),
-            handledReports.Listen(handler: handled => this.ScrollReports.Add(item: handled.Position))
+            rangeReportsStreamSink.Listen(handler: this.RecordRange),
+            handledReportsStreamSink.Listen(handler: handled => this.ScrollReports.Add(item: handled.Position))
         ];
     }
 
@@ -110,7 +110,7 @@ internal sealed class VirtualModel : IVirtualItemsSource
     ///     Gets the position of the request that the model holds now. A test makes a request with
     ///     <see cref="Request" />, and a report of the view can clear it.
     /// </summary>
-    public Maybe<int> CurrentRequest => this.request.Sample().Map(f: static held => held.Position);
+    public Maybe<int> CurrentRequest => this.requestCell.Sample().Map(f: static held => held.Position);
 
     /// <summary>
     ///     Gets or sets whether the model leaves the request when the view reports it. This stands for
@@ -158,21 +158,21 @@ internal sealed class VirtualModel : IVirtualItemsSource
     public void Release()
     {
         this.isHeld = false;
-        this.releases.Send(value: Unit.Value);
+        this.releasesStreamSink.Send(value: Unit.Value);
     }
 
     /// <summary>
     ///     Changes the number of positions in the whole list, and answers again.
     /// </summary>
     /// <param name="total">The new number of positions.</param>
-    public void Resize(int total) => this.totalCount.Send(value: total);
+    public void Resize(int total) => this.totalCountCellSink.Send(value: total);
 
     /// <summary>
     ///     Asks the view to scroll to a position, as a view model does. It does not count as a report
     ///     of the view.
     /// </summary>
     /// <param name="position">The position.</param>
-    public void Request(int position) => this.requests.Send(value: position);
+    public void Request(int position) => this.requestsStreamSink.Send(value: position);
 
     // Names the type once, so that a lambda that changes the request reads as a value.
     private static Func<Held, Held> Change(Func<Held, Held> f) => f;
