@@ -111,6 +111,17 @@ run time, for example a `TypeLoadException`. The restore reports it first:
   text advises a reference to `Avalonia` 12. Don't add one: the project then builds, and the controls
   throw. Use version 11 of the other package.
 
+### A library of views
+
+A library of views that an app on `net10.0` uses needs a `net10.0` build of its own. The app gets
+Avalonia 12, and a build for an earlier framework is compiled for Avalonia 11. Its views can then
+throw, for example a `TypeLoadException` or a `MissingMethodException`, and neither the restore nor the
+build warns about it. Give the library both targets:
+
+```xml
+<TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+```
+
 ## MorseCode.Controls.UI.Wpf
 
 ```bash

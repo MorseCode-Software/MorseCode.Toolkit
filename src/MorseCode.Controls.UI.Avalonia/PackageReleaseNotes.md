@@ -329,6 +329,10 @@ gives the error NU1107 when Avalonia 12 comes with another package, such as Aval
 of that error advises a reference to Avalonia 12. Do not add one, because the controls then throw. Use
 version 11 of the other package.
 
+A library of views that an app on net10.0 uses needs a net10.0 build of its own. Without one, its views
+are compiled for Avalonia 11, and the app has Avalonia 12. The views can then throw, for example a
+TypeLoadException or a MissingMethodException, with no warning from the restore or the build.
+
 New: the package has builds for net472, net6.0, and netstandard2.0, next to net8.0 and net10.0. The
 controls and the converters are the same in each build.
 
