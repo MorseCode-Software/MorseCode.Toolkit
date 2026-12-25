@@ -27,7 +27,7 @@
         <MinVerTagPrefix>morsecode-controls-ui-wpf-</MinVerTagPrefix>
         <Product>MorseCode.Controls.UI.Wpf</Product>
         <Title>MorseCode.Controls.UI.Wpf</Title>
-        <Description>WPF helpers for views and controls that listen to the streams and the cells of SodaFlow.</Description>
+        <Description>WPF helpers for views and controls on SodaFlow: converters that bind a control to a Maybe, and RunOnDispatcher, which listens to streams and cells.</Description>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Controls.UI.Wpf</AssemblyName>
@@ -35,9 +35,13 @@
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
     </PropertyGroup>
 
-    <!-- RunOnDispatcher listens to the streams and the cells of SodaFlow. -->
+    <!--
+        RunOnDispatcher listens to the streams and the cells of SodaFlow. MaybeConverter converts the
+        Maybe of SodaFlow view models.
+    -->
     <ItemGroup>
         <PackageReference Include="SodaFlow" Version="6.1.1"/>
+        <PackageReference Include="SodaFlow.Functional" Version="4.1.1"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -45,6 +49,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="MaybeConversion.cs"/>
+        <Compile Include="MaybeConverter.cs"/>
+        <Compile Include="MaybeConverter.Generic.cs"/>
         <Compile Include="RunOnDispatcherExtensions.cs"/>
     </ItemGroup>
 

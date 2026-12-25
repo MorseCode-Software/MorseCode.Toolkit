@@ -21,6 +21,7 @@ the types you will use most:
 | @MorseCode.Controls.UI.Avalonia.ComboBox | `MorseCode.Controls.UI.Avalonia` | A `ComboBox` that applies a new list and a new selected item together. |
 | @MorseCode.Controls.UI.Avalonia.MaybeConverter | `MorseCode.Controls.UI.Avalonia` | Binds a control to a view model property of type `Maybe<T>`. |
 | @MorseCode.Controls.UI.Avalonia.RunOnDispatcherExtensions | `MorseCode.Controls.UI.Avalonia` | Listens to a stream or a cell and runs the handler on an Avalonia dispatcher. |
+| @MorseCode.Controls.UI.Wpf.MaybeConverter | `MorseCode.Controls.UI.Wpf` | Binds a WPF control to a view model property of type `Maybe<T>`. |
 | @MorseCode.Controls.UI.Wpf.RunOnDispatcherExtensions | `MorseCode.Controls.UI.Wpf` | Listens to a stream or a cell and runs the handler on a WPF dispatcher. |
 
 ## How the API is split across packages

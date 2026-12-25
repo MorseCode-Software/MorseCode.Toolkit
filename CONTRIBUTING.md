@@ -410,9 +410,19 @@ base's rather than overriding it, so a variable of the base type skips the batch
 ### MaybeConverter
 
 `MaybeConverter<T, TSelf>` knows `T` when it is compiled, so it uses no reflection, and trimming and
-ahead-of-time compilation keep everything it needs. Avalonia does not call a converter while the
-`DataContext` is null or the binding path does not resolve. So a null that reaches a converter comes
-from a property that is not a `Maybe<T>`, and the converter returns an error.
+ahead-of-time compilation keep everything it needs. Neither Avalonia nor WPF calls a converter while
+the `DataContext` is null or the binding path does not resolve. So a null that reaches a converter
+comes from a property that is not a `Maybe<T>`, and the converter returns an error.
+
+Each UI framework has its own pair, because `IValueConverter` is a type of the framework, and so is
+the way to report an error. WPF has no `BindingNotification`, so its converters return `UnsetValue`:
+
+- `Binding.DoNothing` also writes nothing, but the binding then shows no error.
+- An exception is not caught by WPF. It goes to the code that set the property of the control, also
+  with `ValidatesOnExceptions`.
+
+The validation error for `UnsetValue` has a text of WPF, and a converter cannot change it. So the
+message of ours goes to the data binding trace. That trace is off in a process with no debugger.
 
 ### RunOnDispatcher
 

@@ -57,8 +57,9 @@ The documentation site is at <https://morsecode-software.github.io/MorseCode.Too
   [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Controls.UI.Avalonia.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Avalonia/)
   [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Controls.UI.Avalonia.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Avalonia/)
 
-- **MorseCode.Controls.UI.Wpf**: WPF helpers for views and controls on SodaFlow. `RunOnDispatcher`
-  listens to a SodaFlow stream or cell and runs the handler on the UI thread.<br>
+- **MorseCode.Controls.UI.Wpf**: WPF helpers for views and controls on SodaFlow. `MaybeConverter`
+  and `MaybeConverter<T, TSelf>` bind a control to a view model's `Maybe<T>`, one-way and two-way.
+  `RunOnDispatcher` listens to a SodaFlow stream or cell and runs the handler on the UI thread.<br>
   [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Controls.UI.Wpf.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Wpf/)
   [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Controls.UI.Wpf.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Wpf/)
 

@@ -4,6 +4,9 @@ title: Which package do I install?
 
 # Which package do I install?
 
+> [!NOTE]
+> This page describes version 0.4.0 of `MorseCode.Controls.UI.Wpf`, which is not yet on nuget.org.
+
 The packages version independently, and all of them are pre-1.0.
 
 | Package | Install it when | Depends on |
@@ -12,7 +15,7 @@ The packages version independently, and all of them are pre-1.0.
 | `MorseCode.StagedConstruction` | You want to build immutable objects in ordered stages. | Nothing |
 | `MorseCode.Controls.ViewModels` | Your view models give their data to a control of this toolkit. | `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Collections`, `SodaFlow.Functional`, `MorseCode.Mvvm` |
 | `MorseCode.Controls.UI.Avalonia` | Your views are Avalonia, and bind to view models on SodaFlow. | `Avalonia`, `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Functional`, `MorseCode.Controls.ViewModels` |
-| `MorseCode.Controls.UI.Wpf` | Your WPF views or controls listen to SodaFlow streams and cells. | `SodaFlow` |
+| `MorseCode.Controls.UI.Wpf` | Your views are WPF, and bind to view models on SodaFlow. | `SodaFlow`, `SodaFlow.Functional` |
 | `MorseCode.Analyzers` | You want the build to report code that breaks the conventions MorseCode writes C# with. | Nothing |
 
 ## MorseCode.Mvvm
@@ -126,8 +129,13 @@ dotnet add package MorseCode.Controls.UI.Wpf
 ```
 
 Helpers for WPF views and controls on SodaFlow. Reference it from the project that holds your views.
-It holds `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
-thread. See [RunOnDispatcher](run-on-dispatcher.md).
+It holds:
+
+- `MaybeConverter` and `MaybeConverter<T, TSelf>`, which bind a control to a view model property of
+  type `Maybe<T>`, one-way and two-way, turning the control's `null` into `None` and back. See
+  [MaybeConverter](maybe-converter.md).
+- `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
+  thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
 It targets `net472`, `net8.0-windows`, and `net10.0-windows`.
 

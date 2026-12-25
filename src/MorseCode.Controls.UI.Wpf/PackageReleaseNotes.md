@@ -1,3 +1,25 @@
+0.4.0
+
+New: MaybeConverter and MaybeConverter<T, TSelf>, the converters that
+MorseCode.Controls.UI.Avalonia has for Avalonia. They bind a control to a property of type Maybe<T>
+of a view model.
+
+MaybeConverter is for a one-way binding. Some(value) gives the value, and None gives null:
+
+  Text="{Binding Note.Value, Converter={x:Static mc:MaybeConverter.Instance}}"
+
+MaybeConverter<T, TSelf> is for a two-way binding. Close it with a sealed subclass that has no
+members, and use the Instance of the subclass:
+
+  public sealed class CourseOptionConverter : MaybeConverter<CourseOption, CourseOptionConverter>;
+
+A value of the wrong type gives DependencyProperty.UnsetValue, so the binding writes nothing to the
+view model. The message goes to PresentationTraceSources.DataBindingSource, with the binding errors
+of WPF.
+
+The package now also depends on SodaFlow.Functional [4.1.1, 5.0.0-0.0), which SodaFlow already
+brought in.
+
 0.3.0
 
 The first release. This package holds the helpers of the MorseCode toolkit for WPF. Its first

@@ -213,9 +213,9 @@ needs:
   examples build on `ViewModelBase`.
 - `MorseCode.Controls.ViewModels` and `MorseCode.Controls.UI.Avalonia`:
   `docs/docs/virtualizing-items-control.md` and `docs/docs/write-a-control.md`.
-- `MorseCode.Controls.UI.Avalonia`: `docs/docs/combo-box.md` and `docs/docs/maybe-converter.md`.
+- `MorseCode.Controls.UI.Avalonia`: `docs/docs/combo-box.md`.
 - `MorseCode.Controls.UI.Avalonia` and `MorseCode.Controls.UI.Wpf`:
-  `docs/docs/run-on-dispatcher.md`.
+  `docs/docs/maybe-converter.md` and `docs/docs/run-on-dispatcher.md`.
 - Every library that the page describes at the new version: `docs/docs/packages.md`.
 
 The pages of the analyzers do this another way: `docs/docs/named-argument-order.md`,
