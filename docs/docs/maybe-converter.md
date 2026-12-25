@@ -69,8 +69,6 @@ Then use the subclass's `Instance`, which the base class provides:
 </UserControl>
 ```
 
-In WPF, use WPF's own `ComboBox` in place of `mc:ComboBox`.
-
 Toward the control, `Some(value)` gives `value` and `None` gives `null`. Toward the view model,
 `null` gives `None` and a value gives `Some(value)`. For example, a combo box writes `null` when its
 selected item isn't in its list, and the view model gets `None`.

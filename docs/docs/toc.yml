@@ -21,8 +21,6 @@
 
 - name: Avalonia controls
   items:
-    - name: ComboBox
-      href: combo-box.md
     - name: VirtualizingItemsControl
       href: virtualizing-items-control.md
     - name: Write a control for the source
@@ -30,6 +28,8 @@
 
 - name: Avalonia and WPF
   items:
+    - name: ComboBox
+      href: combo-box.md
     - name: MaybeConverter
       href: maybe-converter.md
     - name: RunOnDispatcher

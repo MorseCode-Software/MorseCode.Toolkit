@@ -128,9 +128,11 @@ build warns about it. Give the library both targets:
 dotnet add package MorseCode.Controls.UI.Wpf
 ```
 
-Helpers for WPF views and controls on SodaFlow. Reference it from the project that holds your views.
+WPF controls and helpers for views that bind to view models on SodaFlow. Reference it from the project that holds your views.
 It holds:
 
+- `ComboBox`, a drop-in replacement for WPF's, which applies a new list and a new selected item
+  together. Use it in its place. See [ComboBox](combo-box.md).
 - `MaybeConverter` and `MaybeConverter<T, TSelf>`, which bind a control to a view model property of
   type `Maybe<T>`, one-way and two-way, turning the control's `null` into `None` and back. See
   [MaybeConverter](maybe-converter.md).

@@ -360,7 +360,7 @@ template passes the type of the snap points to the scroll viewer, and not the al
 
 ## The other view helpers inside the library
 
-### ComboBox
+### ComboBox for Avalonia
 
 Avalonia's `ComboBox` applies each property as it arrives:
 
@@ -406,6 +406,28 @@ that value.
 The setter of the control's property starts the batch before the value reaches the base. A binding
 sets the value through whichever of the two properties it was created with. The property hides the
 base's rather than overriding it, so a variable of the base type skips the batch too.
+
+### ComboBox for WPF
+
+WPF's `ComboBox` handles one of the two orders by itself. When the selected item arrives first, WPF
+keeps it as the wanted value, goes on showing the old item, and selects the new one when a list that
+has it arrives. When the list arrives first, WPF clears an item that the new list doesn't have, and
+the binding writes that `null`. So this control only has to make the list wait for the item.
+
+It does that with a coercion of `ItemsSource`. The coercion returns the old list, and WPF remembers
+the value of the binding. At the end of the dispatcher work, or in a measure that comes before it,
+the control asks WPF to coerce again and returns the new list. The control can't call `BeginInit()`
+as the one for Avalonia does: XAML has called it already while it loads the control, and WPF throws
+when the calls are nested. There is no second `SelectedItem` property either, because WPF's changes
+only once.
+
+A combo box that binds `SelectedValue` doesn't hold its list. Unlike `SelectedItem`, a value that the
+list doesn't have is lost, so the value would have to come after the list. WPF finds `SelectedValue`
+again by itself when a new list still has the selected item, so the Avalonia control's fix for that
+has no counterpart here.
+
+WPF looks for an implicit style by the exact type of a control, so the style of an application for
+`ComboBox` would not reach a subclass. The constructor sets a resource reference to that style.
 
 ### MaybeConverter
 
