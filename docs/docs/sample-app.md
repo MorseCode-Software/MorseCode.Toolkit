@@ -26,15 +26,16 @@ dotnet run --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench
 
 > [!NOTE]
 > The sample uses the published packages of this repository (`MorseCode.Mvvm`,
-> `MorseCode.StagedConstruction`, `MorseCode.Avalonia.Controls`, and `MorseCode.Analyzers`) at a
-> pinned version. Its solution is `samples/Workbench/MorseCode.Toolkit.Samples.Workbench.slnx`.
+> `MorseCode.StagedConstruction`, `MorseCode.Controls.ViewModels`, `MorseCode.Controls.UI.Avalonia`,
+> and `MorseCode.Analyzers`) at a pinned version. Its solution is
+> `samples/Workbench/MorseCode.Toolkit.Samples.Workbench.slnx`.
 
 ## What to read, and in what order
 
 | File | What it shows |
 | --- | --- |
 | `Program.cs`, `CompositionRoot.cs`, and `App.axaml.cs` | Pure dependency injection. There is no container. One place builds the view model and gives it what it needs, and the scheduler is captured on the UI thread. `App` gives the view model to the window as its data context, and disposes it when the application exits. The window builds nothing. |
-| `WorkbenchViewModel.cs` | The view model of the window: `ViewModelBase`, and the recipe of `VirtualizingItemsControl`. |
+| `WorkbenchViewModel.cs` | The view model of the window: `ViewModelBase`, and the source of `VirtualizingItemsControl`. |
 | `TrackedViewModelBase.cs` | A base with two stages. |
 | `RowViewModel.cs` | A row, built on that base. |
 | `RowTracker.cs` | The two counters, as folds over what the rows report. |
@@ -45,14 +46,15 @@ dotnet run --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench
 `WorkbenchViewModel.Create` calls `ViewModelBase.CreateBase`, which gives it an `IOutput`. Every
 subscription and bindable value the view model makes goes through that output:
 
-- `output.AddDisposable` registers the `MappedItems` that builds the rows.
-- `output.BindableFactory` makes the bindable values for the rows, the range, and the two counters.
+- `output.CreateVirtualItemsSource` makes the source of the list. Disposing the
+  view model releases the rows too.
+- `output.BindableFactory` makes the action of the button and the bindable values for the two
+  counters.
 
 Nothing is released by hand. When the application exits, `App` calls `Dispose` on the view model,
-and that releases all of it. It releases the last registration first. The `MappedItems` is
-registered before the bindable values that read it, so the bindable values stop first and the rows
-stop last. The same rule runs in each row: `TrackedViewModelBase` registers the "this row is gone"
-notice first, so it runs after every bindable value of the row has stopped.
+and that releases all of it, the rows included. It releases the last registration first. A row
+relies on that: `TrackedViewModelBase` registers the "this row is gone" notice first, so it runs
+after every bindable value of the row has stopped.
 
 The registrations close when the constructor returns.
 
@@ -76,26 +78,21 @@ first. [Staged construction](staged-construction.md) and
 
 ## VirtualizingItemsControl
 
-The sample pins `MorseCode.Avalonia.Controls` 0.2.1 and `MorseCode.Mvvm` 0.2.4, the published
-versions. Its view model follows the recipe of
-[the control page as it was for 0.2.1](https://github.com/MorseCode-Software/MorseCode.Toolkit/blob/morsecode-avalonia-controls-0.2.1/docs/docs/virtualizing-items-control.md).
-The [VirtualizingItemsControl](virtualizing-items-control.md) page on this site describes 0.3.0,
-where the control binds one `Source` that `MorseCode.Controls.ViewModels` makes, and the
-properties below are gone. The sample moves to it when it pins 0.3.0.
+The control binds to one property, `Source`, which is an `IVirtualItemsSource`. The view model makes
+it with `output.CreateVirtualItemsSource`, a method of `MorseCode.Controls.ViewModels`:
 
-In 0.2.1 the recipe is:
-
-- The window binds the `VisibleRange` of the control, one way to the source, to a bindable value.
-  That value writes a `CellSink<ItemRange>`.
-- Two cells, the offset and the limit, are derived from it. Both change in the same transaction.
-- `collection.Slice(offsetCell, limitCell)` keeps only the keys in the range, and `Map` builds a
-  `RowViewModel` for each one. `Map` keeps a row that left the range, up to a bound, and then
-  calls `onEvicted` to dispose it.
-- The `Rows` that the control reads is a `VirtualRows` that lifts the offset with
-  `MappedItems.Items`, so the offset and the rows always come from the same transaction.
+- `collection` is the `ReactiveCollection` of 500,000 items.
+- `project` builds a `RowViewModel` for a key. The source calls it only for the positions that the
+  list wants rows for: the ones on screen, and a few more on each side.
+- `onEvicted` disposes a row that left the list, after more rows than `retainedBeyondTheView` have
+  left.
+- `scrollRequestsStream` is the stream of positions to scroll to. The next section shows where it
+  comes from.
 
 The placeholder is as high as a row. If it were not, Avalonia would ask for more rows than fit on
 the screen.
+
+[VirtualizingItemsControl](virtualizing-items-control.md) explains the control and its source.
 
 ## Scrolling from the view model
 
@@ -103,16 +100,11 @@ The button **Scroll far down the list** has no code in the window. It binds its 
 `Jump` action of the view model, which is an `IBindableAction`. The view model decides where to go:
 
 - `Jump` fires a stream. A `Map` turns each firing into a position, 90 percent of the way down the
-  list.
-- `CreateScrollRequest`, a method of `MorseCode.Mvvm` that extends the bindable factory, takes that
-  stream of positions. It makes the `ScrollRequest` bindable value, a two-way
-  `ITwoWayBindableValue<Maybe<int>>` that starts as `Maybe.None` and becomes `Maybe.Some(position)` for
-  each position. The list binds its `ScrollRequest` property to it.
-- The list scrolls to the position, and writes `Maybe.None` back. That write clears the request.
+  list, and that stream is the `scrollRequestsStream` of the source.
+- Each position becomes the `ScrollRequest` of the source. The list scrolls until the row of that
+  position is on screen, and then reports the request as handled. That report clears the request.
 
 The request is a value and not an event, so a jump that the view model asks for before the window
-has laid out is not lost. The list keeps it until it can scroll.
-[The 0.2.1 control page](https://github.com/MorseCode-Software/MorseCode.Toolkit/blob/morsecode-avalonia-controls-0.2.1/docs/docs/virtualizing-items-control.md#scroll-from-the-view-model)
-explains the rules, including the one case that can lose a request. In 0.3.0 each request has a
-number, which closes that case: see
-[Scroll from the view model](virtualizing-items-control.md#scroll-from-the-view-model).
+has laid out is not lost. The list keeps it until it can scroll. See
+[Scroll from the view model](virtualizing-items-control.md#scroll-from-the-view-model) for the
+rules.

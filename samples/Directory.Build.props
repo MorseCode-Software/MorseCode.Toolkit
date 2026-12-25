@@ -29,7 +29,7 @@
         package is a development dependency, thus NuGet adds it with PrivateAssets="all".
     -->
     <ItemGroup>
-        <PackageReference Include="MorseCode.Analyzers" Version="0.1.1" PrivateAssets="all"/>
+        <PackageReference Include="MorseCode.Analyzers" Version="0.1.3" PrivateAssets="all"/>
     </ItemGroup>
 
 </Project>

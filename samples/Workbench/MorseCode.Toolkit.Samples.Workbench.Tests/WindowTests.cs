@@ -1,9 +1,13 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -37,7 +41,7 @@ public sealed class WindowTests
                 await Assert.That(builtAtStart).IsLessThan(maximum: 100);
 
                 // A click on the button runs the action of the view model. The view model asks for the
-                // scroll, the list scrolls, and the list clears the request.
+                // scroll, the list scrolls, and the report of the list clears the request.
                 // A press and a release of the left button over the middle of the button, as a user does.
                 Point middle =
                     window.JumpButton.TranslatePoint(
@@ -49,10 +53,17 @@ public sealed class WindowTests
                 window.MouseUp(point: middle, button: MouseButton.Left);
                 Settle(window: window);
 
-                await Assert.That(viewModel.ScrollRequest.Value).IsEqualTo(expected: Maybe<int>.None);
+                await Assert.That(viewModel.Source.ScrollRequest.Value)
+                    .IsEqualTo(expected: Maybe<ScrollRequest>.None);
 
-                // The list is at the end of the jump, 450,000 positions from the start.
-                await Assert.That(window.RowList.VisibleRange.First).IsGreaterThan(minimum: 449_000);
+                // The list is at the end of the jump, 450,000 positions from the start, and shows that row.
+                await Assert.That(viewModel.Source.Rows.Value.Offset).IsGreaterThan(minimum: 449_000);
+
+                await Assert.That(
+                        window.RowList.GetVisualDescendants()
+                            .OfType<TextBlock>()
+                            .Any(predicate: static text => text is { IsEffectivelyVisible: true, Text: "Item 450,000" }))
+                    .IsTrue();
 
                 int built = WorkbenchViewModelTests.Count(cell: tracker.BuiltCell);
                 int alive = WorkbenchViewModelTests.Count(cell: tracker.AliveCell);

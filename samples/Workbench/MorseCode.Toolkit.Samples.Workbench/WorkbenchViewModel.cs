@@ -1,5 +1,5 @@
 using System.Linq;
-using MorseCode.Avalonia.Controls;
+using MorseCode.Controls.ViewModels;
 using MorseCode.Mvvm;
 using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
@@ -18,19 +18,15 @@ internal sealed class WorkbenchViewModel : ViewModelBase, IWorkbenchViewModel
     private WorkbenchViewModel(
         ViewModelBase viewModelBase,
         int totalCount,
-        IOneWayBindableValue<VirtualRows> rows,
-        IOneWayToSourceBindableValue<ItemRange> visibleRange,
+        IVirtualItemsSource source,
         IBindableAction jump,
-        ITwoWayBindableValue<Maybe<int>> scrollRequest,
         IOneWayBindableValue<int> builtRows,
         IOneWayBindableValue<int> aliveRows)
         : base(viewModelBase: viewModelBase)
     {
         this.TotalCount = totalCount;
-        this.Rows = rows;
-        this.VisibleRange = visibleRange;
+        this.Source = source;
         this.Jump = jump;
-        this.ScrollRequest = scrollRequest;
         this.BuiltRows = builtRows;
         this.AliveRows = aliveRows;
     }
@@ -39,16 +35,10 @@ internal sealed class WorkbenchViewModel : ViewModelBase, IWorkbenchViewModel
     public int TotalCount { get; }
 
     /// <inheritdoc />
-    public IOneWayBindableValue<VirtualRows> Rows { get; }
-
-    /// <inheritdoc />
-    public IOneWayToSourceBindableValue<ItemRange> VisibleRange { get; }
+    public IVirtualItemsSource Source { get; }
 
     /// <inheritdoc />
     public IBindableAction Jump { get; }
-
-    /// <inheritdoc />
-    public ITwoWayBindableValue<Maybe<int>> ScrollRequest { get; }
 
     /// <inheritdoc />
     public IOneWayBindableValue<int> BuiltRows { get; }
@@ -91,52 +81,28 @@ internal sealed class WorkbenchViewModel : ViewModelBase, IWorkbenchViewModel
                                 ],
                                 Stream.CreateSink<CollectionEdit<int, RowId, RowState>>());
 
-                        // The view writes the range. The offset and the limit are two views of this one
-                        // cell. Thus, the slice always reads both values of the same range.
-                        CellSink<ItemRange> rangeCellSink = Cell.CreateSink(initialValue: ItemRange.Empty);
-                        Cell<int> offsetCell = rangeCellSink.Map(f: static visible => visible.First);
-                        Cell<int> limitCell = rangeCellSink.Map(f: static visible => visible.Count);
-
-                        // This is the first registration, thus it is the last to stop. The rows stop
-                        // after everything that reads them.
-                        MappedItems<IRowViewModel> mapped =
-                            output.AddDisposable(
-                                disposable: collection
-                                    .Slice(offsetCell: offsetCell, limitCell: limitCell)
-                                    .Map(
-                                        project: number =>
-                                            RowViewModel.Create(
-                                                bindingScheduler: bindingScheduler,
-                                                tracker: tracker,
-                                                position: number,
-                                                stateCell: collection.StateCell(key: number)),
-                                        retainedBeyondTheView: retainedBeyondTheView,
-                                        onEvicted: static row => row.Dispose()));
-
-                        // The offset and the rows are one value. Thus, they always agree.
-                        Cell<VirtualRows> rowsAtOffsetCell =
-                            offsetCell.Lift(
-                                c2: mapped.Items,
-                                f: static (first, items) => new VirtualRows(Offset: first, Items: items));
-
-                        IOneWayBindableValue<VirtualRows> rows =
-                            output.BindableFactory.CreateOneWay(cell: rowsAtOffsetCell);
-
-                        IOneWayToSourceBindableValue<ItemRange> visibleRange =
-                            output.BindableFactory.CreateOneWayToSource(sink: rangeCellSink);
-
                         // The jump asks for a position far down the list. The request is a value, thus it
-                        // is not lost when it comes before the window binds. The list writes none after
-                        // it scrolls, and that write clears the request.
+                        // is not lost when it comes before the window binds.
                         int jumpTarget = totalCount - totalCount / 10;
                         StreamSink<Unit> jumpFiringsStreamSink = Stream.CreateSink<Unit>();
 
                         IBindableAction jump =
                             output.BindableFactory.CreateBindableAction(firingsStreamSink: jumpFiringsStreamSink);
 
-                        ITwoWayBindableValue<Maybe<int>> scrollRequest =
-                            output.BindableFactory.CreateScrollRequest(
-                                requests: jumpFiringsStreamSink.Map(f: _ => jumpTarget));
+                        // The source builds a row for each position that the list reports, and it releases
+                        // the rows with the view model.
+                        IVirtualItemsSource source =
+                            output.CreateVirtualItemsSource(
+                                collection: collection,
+                                project: number =>
+                                    RowViewModel.Create(
+                                        bindingScheduler: bindingScheduler,
+                                        tracker: tracker,
+                                        position: number,
+                                        stateCell: collection.StateCell(key: number)),
+                                onEvicted: static row => row.Dispose(),
+                                scrollRequestsStream: jumpFiringsStreamSink.Map(f: _ => jumpTarget),
+                                retainedBeyondTheView: retainedBeyondTheView);
 
                         IOneWayBindableValue<int> builtRows =
                             output.BindableFactory.CreateOneWay(cell: tracker.BuiltCell);
@@ -149,10 +115,8 @@ internal sealed class WorkbenchViewModel : ViewModelBase, IWorkbenchViewModel
                                 new WorkbenchViewModel(
                                     viewModelBase: viewModelBase,
                                     totalCount: totalCount,
-                                    rows: rows,
-                                    visibleRange: visibleRange,
+                                    source: source,
                                     jump: jump,
-                                    scrollRequest: scrollRequest,
                                     builtRows: builtRows,
                                     aliveRows: aliveRows));
                     }));

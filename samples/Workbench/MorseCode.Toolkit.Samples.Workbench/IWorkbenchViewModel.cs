@@ -1,7 +1,6 @@
-using MorseCode.Avalonia.Controls;
+using MorseCode.Controls.ViewModels;
 using MorseCode.Mvvm;
 using SodaFlow.Bindable.ObjectModel;
-using SodaFlow.Functional;
 
 namespace MorseCode.Toolkit.Samples.Workbench;
 
@@ -22,20 +21,10 @@ internal interface IWorkbenchViewModel : IViewModel
     IBindableAction Jump { get; }
 
     /// <summary>
-    ///     Gets the position that the view model wants to show, or none. The list scrolls there and
-    ///     writes none back.
+    ///     Gets the source that the list binds to. It has the rows and the scroll request for the
+    ///     list, and it receives the reports of the list.
     /// </summary>
-    ITwoWayBindableValue<Maybe<int>> ScrollRequest { get; }
-
-    /// <summary>
-    ///     Gets the rows for the range that the view reported last.
-    /// </summary>
-    IOneWayBindableValue<VirtualRows> Rows { get; }
-
-    /// <summary>
-    ///     Gets the range that the view reports. The view writes it, and the view model reads it.
-    /// </summary>
-    IOneWayToSourceBindableValue<ItemRange> VisibleRange { get; }
+    IVirtualItemsSource Source { get; }
 
     /// <summary>
     ///     Gets the number of row view models built, from the start.

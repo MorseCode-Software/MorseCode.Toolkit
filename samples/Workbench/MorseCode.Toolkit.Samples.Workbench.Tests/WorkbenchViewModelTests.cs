@@ -1,6 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
-using MorseCode.Avalonia.Controls;
+using MorseCode.Controls.ViewModels;
 using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
@@ -24,7 +24,7 @@ public sealed class WorkbenchViewModelTests
         using IWorkbenchViewModel viewModel = Create(tracker: tracker, retainedBeyondTheView: 8);
 
         await Assert.That(Count(cell: tracker.BuiltCell)).IsEqualTo(expected: 0);
-        await Assert.That(viewModel.Rows.Value.Items.Count).IsEqualTo(expected: 0);
+        await Assert.That(viewModel.Source.Rows.Value.Items.Count).IsEqualTo(expected: 0);
     }
 
     [Test]
@@ -34,16 +34,19 @@ public sealed class WorkbenchViewModelTests
 
         using IWorkbenchViewModel viewModel = Create(tracker: tracker, retainedBeyondTheView: 8);
 
-        await Assert.That(viewModel.ScrollRequest.Value).IsEqualTo(expected: Maybe<int>.None);
+        await Assert.That(viewModel.Source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
 
         viewModel.Jump.Execute(parameter: null);
 
-        await Assert.That(viewModel.ScrollRequest.Value).IsEqualTo(expected: Maybe<int>.Some(value: 450_000));
+        ScrollRequest request = new(Position: 450_000, Number: 0, Attempt: 0);
 
-        // The list writes none after it scrolls.
-        viewModel.ScrollRequest.Value = Maybe<int>.None;
+        await Assert.That(viewModel.Source.ScrollRequest.Value)
+            .IsEqualTo(expected: Maybe<ScrollRequest>.Some(value: request));
 
-        await Assert.That(viewModel.ScrollRequest.Value).IsEqualTo(expected: Maybe<int>.None);
+        // The list reports the request after it shows the row.
+        viewModel.Source.ScrollHandled.Execute(parameter: request);
+
+        await Assert.That(viewModel.Source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
 
     [Test]
@@ -53,14 +56,14 @@ public sealed class WorkbenchViewModelTests
 
         using IWorkbenchViewModel viewModel = Create(tracker: tracker, retainedBeyondTheView: 8);
 
-        viewModel.VisibleRange.Value = new ItemRange(First: 400_000, Count: 12);
+        Report(viewModel: viewModel, first: 400_000, count: 12);
 
-        IRowViewModel first = viewModel.Rows.Value.Items.OfType<IRowViewModel>().First();
+        IRowViewModel first = viewModel.Source.Rows.Value.Items.OfType<IRowViewModel>().First();
 
         await Assert.That(Count(cell: tracker.BuiltCell)).IsEqualTo(expected: 12);
         await Assert.That(Count(cell: tracker.AliveCell)).IsEqualTo(expected: 12);
-        await Assert.That(viewModel.Rows.Value.Offset).IsEqualTo(expected: 400_000);
-        await Assert.That(viewModel.Rows.Value.Items.Count).IsEqualTo(expected: 12);
+        await Assert.That(viewModel.Source.Rows.Value.Offset).IsEqualTo(expected: 400_000);
+        await Assert.That(viewModel.Source.Rows.Value.Items.Count).IsEqualTo(expected: 12);
         await Assert.That(first.Position).IsEqualTo(expected: 400_000);
         await Assert.That(first.Title.Value).IsEqualTo(expected: "Item 400,000");
     }
@@ -72,8 +75,8 @@ public sealed class WorkbenchViewModelTests
 
         using IWorkbenchViewModel viewModel = Create(tracker: tracker, retainedBeyondTheView: 8);
 
-        viewModel.VisibleRange.Value = new ItemRange(First: 0, Count: 10);
-        viewModel.VisibleRange.Value = new ItemRange(First: 100_000, Count: 10);
+        Report(viewModel: viewModel, first: 0, count: 10);
+        Report(viewModel: viewModel, first: 100_000, count: 10);
 
         // Ten rows left the range, and the map keeps eight of them. Thus, the map releases two.
         await Assert.That(Count(cell: tracker.BuiltCell)).IsEqualTo(expected: 20);
@@ -86,8 +89,8 @@ public sealed class WorkbenchViewModelTests
         IRowTracker tracker = RowTracker.Create();
         IWorkbenchViewModel viewModel = Create(tracker: tracker, retainedBeyondTheView: 8);
 
-        viewModel.VisibleRange.Value = new ItemRange(First: 10, Count: 10);
-        viewModel.VisibleRange.Value = new ItemRange(First: 5_000, Count: 10);
+        Report(viewModel: viewModel, first: 10, count: 10);
+        Report(viewModel: viewModel, first: 5_000, count: 10);
 
         viewModel.Dispose();
 
@@ -102,4 +105,17 @@ public sealed class WorkbenchViewModelTests
             retainedBeyondTheView: retainedBeyondTheView);
 
     internal static int Count(Cell<int> cell) => Transaction.Run(f: cell.Sample);
+
+    // The list reports the rows on the screen and the rows that it wants. Here the two are the same.
+    private static void Report(IWorkbenchViewModel viewModel, int first, int count)
+    {
+        ItemRange range = new(First: first, Count: count);
+
+        viewModel.Source.RangeReported.Execute(
+            parameter: new ReportedRange(
+                Visible: range,
+                Constructed: range,
+                FirstVisibilityAmount: 1.0,
+                LastVisibilityAmount: 1.0));
+    }
 }
