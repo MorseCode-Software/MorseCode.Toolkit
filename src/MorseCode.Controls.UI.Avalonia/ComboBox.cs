@@ -210,6 +210,7 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         {
             this.KeepSelectedItem();
             this.EndInit();
+            this.UpdateSelectedValue();
         }
         finally
         {
@@ -230,6 +231,30 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         {
             base.SelectedItem = this.SelectedItem;
         }
+    }
+
+    // EndInit clears SelectedValue when it applies the list, and the base finds the value again only when the
+    // selected item changes. The base also finds the value when SelectedValueBinding changes. Thus, the base gets
+    // that change here, with the binding that the control has. A set of SelectedValue is not the same, because the
+    // base then selects the first item with that value.
+    private void UpdateSelectedValue()
+    {
+        if (!this.SelectsByValue)
+        {
+            base.OnPropertyChanged(
+                change: UnchangedValue(property: SelectedValueBindingProperty, value: this.SelectedValueBinding));
+        }
+
+        return;
+
+        // The type of the binding is not the same in Avalonia 11 and Avalonia 12.
+        AvaloniaPropertyChangedEventArgs<T> UnchangedValue<T>(AvaloniaProperty<T> property, T value) =>
+            new(
+                sender: this,
+                property: property,
+                oldValue: value,
+                newValue: value,
+                priority: BindingPriority.LocalValue);
     }
 
     private bool IsBound(AvaloniaProperty property) =>

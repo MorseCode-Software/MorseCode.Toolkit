@@ -488,6 +488,53 @@ public sealed class ComboBoxTests
                 await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "D");
             });
 
+    // The base clears SelectedValue when it applies the list, and the selected item does not change here. Each item
+    // has the same value, thus a selection by the value selects the first item, which is the wrong one.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task ANewListThatStillHasTheSelectedItemKeepsTheSelectedValue(bool hasValueBinding) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["AA", "BB"], selected: "BB");
+                using Shown shown = Shown.InCode(model: model);
+
+                if (hasValueBinding)
+                {
+                    shown.Box.SelectedValueBinding = new ReflectionBinding(path: "Length");
+                }
+
+                Shown.Settle();
+                object? before = shown.Box.SelectedValue;
+
+                model.Post(Change.Items("CC", "BB"));
+                Shown.Settle();
+
+                await Assert.That(before).IsEqualTo(expected: hasValueBinding ? 2 : "BB");
+                await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: before);
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "BB");
+                await Assert.That(shown.Box.SelectedIndex).IsEqualTo(expected: 1);
+                await Assert.That(model.Writes).IsEmpty();
+            });
+
+    [Test]
+    public Task ANewListWithoutTheSelectedItemClearsTheSelectedValue() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["AA", "BB"], selected: "BB");
+                using Shown shown = Shown.InCode(model: model);
+                shown.Box.SelectedValueBinding = new ReflectionBinding(path: "Length");
+                Shown.Settle();
+
+                model.Post(Change.Items("CC", "DD"));
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsNull();
+                await Assert.That(shown.Box.SelectedValue).IsNull();
+            });
+
     [Test]
     public Task ABindingInXamlBatches() =>
         TestApplication.Run(
