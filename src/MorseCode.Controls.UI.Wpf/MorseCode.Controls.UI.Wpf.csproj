@@ -37,7 +37,7 @@
 
     <!-- RunOnDispatcher listens to the streams and the cells of SodaFlow. -->
     <ItemGroup>
-        <PackageReference Include="SodaFlow" Version="6.1.0"/>
+        <PackageReference Include="SodaFlow" Version="6.1.1"/>
     </ItemGroup>
 
     <ItemGroup>
