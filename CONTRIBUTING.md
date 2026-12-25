@@ -415,7 +415,7 @@ This is how the repository produces them.
   take one of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
   `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The one exception is `MorseCode.Mvvm` 0.1.0,
   which depends on `MorseCode.StagedConstruction` `[0.1.0, 1.0.0)`.
-- **Trimming and native AOT.** The .NET 8 build of each library, and every build of the Avalonia
-  package, runs the .NET trim, AOT, and single-file analyzers and fails on any warning, so code that
-  needs reflection can't reach a release unnoticed. The older targets have no such analyzers, and
-  WPF doesn't support trimming.
+- **Trimming and native AOT.** The .NET 8 build of each library except the WPF one, and the .NET 10
+  build of the Avalonia package, run the .NET trim, AOT, and single-file analyzers and fail on any
+  warning, so code that needs reflection can't reach a release unnoticed. The older targets have no
+  such analyzers, and WPF doesn't support trimming.

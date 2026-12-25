@@ -103,8 +103,24 @@ Below .NET 10, Avalonia 12 has no support for iOS or Android, so the builds for 
 Avalonia 11. A project can target an earlier framework for some apps and `net10.0` for others, with
 the matching version of Avalonia on each. The controls and converters are the same in every build.
 
-To use Avalonia 12, target `net10.0`. With Avalonia 12 on an earlier framework, the restore warns with
-NU1608, and `VirtualizingItemsControl` throws a `TypeLoadException` at run time.
+To use Avalonia 12, target `net10.0`. With Avalonia 12 on an earlier framework, the controls throw at
+run time, for example a `TypeLoadException`. The restore reports it first:
+
+- The warning NU1608, when your project references `Avalonia` 12 itself.
+- The error NU1107, when Avalonia 12 comes with another package, such as `Avalonia.Desktop` 12. Its
+  text advises a reference to `Avalonia` 12. Don't add one: the project then builds, and the controls
+  throw. Use version 11 of the other package.
+
+### A library of views
+
+A library of views that an app on `net10.0` uses needs a `net10.0` build of its own. The app gets
+Avalonia 12, and a build for an earlier framework is compiled for Avalonia 11. Its views can then
+throw, for example a `TypeLoadException` or a `MissingMethodException`, and neither the restore nor the
+build warns about it. Give the library both targets:
+
+```xml
+<TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+```
 
 ## MorseCode.Controls.UI.Wpf
 
@@ -143,10 +159,11 @@ the packages of a project that uses it. It needs the .NET 7 SDK or later, or Vis
 
 ## Trimming and native AOT
 
-From 0.3.0, the .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm`, and
-`MorseCode.Controls.ViewModels`, and every build of `MorseCode.Controls.UI.Avalonia`, are marked as
-compatible with trimming and native AOT. The other builds aren't marked. `MorseCode.Controls.UI.Wpf`
-isn't marked either, because WPF doesn't support trimming or native AOT.
+From 0.3.0, the .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm`,
+`MorseCode.Controls.ViewModels`, and `MorseCode.Controls.UI.Avalonia`, and the .NET 10 build of
+`MorseCode.Controls.UI.Avalonia`, are marked as compatible with trimming and native AOT. The other
+builds aren't marked. `MorseCode.Controls.UI.Wpf` isn't marked either, because WPF doesn't support
+trimming or native AOT.
 
 The mark covers the code of these packages. `SodaFlow.Core` 6, which they depend on, carries the
 same mark on its .NET 8 build.

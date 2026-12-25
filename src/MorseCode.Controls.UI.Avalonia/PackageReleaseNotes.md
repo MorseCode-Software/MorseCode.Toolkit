@@ -315,22 +315,29 @@ Dispatcher.UnhandledException. For this method, the package now depends on SodaF
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
 [5.1.1, 6.0.0-0.0) and SodaFlow.Functional [4.1.1, 5.0.0-0.0). Before, the one on
-SodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor. A project that
-asks for a SodaFlow major past the ceiling now gets NuGet warning NU1608 at restore, where before
-it got nothing and could fail at run time. A SodaFlow major therefore needs a release of this
-package, even when nothing here changes.
+SodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor on net10.0. On each
+earlier target, its range ends before Avalonia 12. A project that asks for a SodaFlow major past the
+ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could fail at run
+time. A SodaFlow major therefore needs a release of this package, even when nothing here changes.
 
 Breaking: the package uses Avalonia 12 on net10.0 and later only. Each earlier target uses Avalonia
 11.3.24 or later, below 12. Avalonia 12 has no support for iOS or Android below net10.0. Thus, an app
 for a phone on net8.0-ios or net9.0-ios needs Avalonia 11. A project that uses Avalonia 12 on net8.0 or
-net9.0, which 0.2.1 supported, must move to net10.0. If it does not, the restore gives NU1608, and
-VirtualizingItemsControl throws TypeLoadException.
+net9.0, which 0.2.1 supported, must move to net10.0. If it does not, the controls throw at run time, for
+example a TypeLoadException. The restore gives the warning NU1608 for a reference to Avalonia 12. It
+gives the error NU1107 when Avalonia 12 comes with another package, such as Avalonia.Desktop 12. The text
+of that error advises a reference to Avalonia 12. Do not add one, because the controls then throw. Use
+version 11 of the other package.
+
+A library of views that an app on net10.0 uses needs a net10.0 build of its own. Without one, its views
+are compiled for Avalonia 11, and the app has Avalonia 12. The views can then throw, for example a
+TypeLoadException or a MissingMethodException, with no warning from the restore or the build.
 
 New: the package has builds for net472, net6.0, and netstandard2.0, next to net8.0 and net10.0. The
 controls and the converters are the same in each build.
 
-Changed: the range of each dependency, apart from Avalonia, ends before the prereleases of the next
-breaking version, as in MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0). NuGet sorts a prerelease
+Changed: the range of each dependency, apart from Avalonia on net10.0, ends before the prereleases of the
+next breaking version, as in MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0). NuGet sorts a prerelease
 such as 0.4.0-rc.1 before 0.4.0, so a range that ends at 0.4.0 lets a restore take that prerelease
 with no warning. Such a restore gives NU1608, as a restore of 0.4.0 itself does. The bound is a
 SemVer 2.0.0 version, thus the package needs NuGet 4.3.0 or later.
@@ -493,7 +500,7 @@ which holds the conventions that MorseCode Software builds its own applications
 with.
 
 Targets net10.0 for Avalonia 12, and net472, net6.0, net8.0, and netstandard2.0 for Avalonia 11.
-Depends on Avalonia,
-MorseCode.Controls.ViewModels, SodaFlow.Bindable.ObjectModel, and SodaFlow.Functional.
+Depends on Avalonia, MorseCode.Controls.ViewModels, SodaFlow, SodaFlow.Bindable.ObjectModel, and
+SodaFlow.Functional.
 
 Source: https://github.com/MorseCode-Software/MorseCode.Toolkit
