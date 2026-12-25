@@ -75,7 +75,6 @@
 
     <ItemGroup>
         <Compile Include="..\MorseCode.Controls.ViewModels\Argument.cs" Link="Argument.cs"/>
-        <Compile Include="..\MorseCode.Controls.ViewModels\IsExternalInit.cs" Link="IsExternalInit.cs"/>
     </ItemGroup>
 
     <ItemGroup>

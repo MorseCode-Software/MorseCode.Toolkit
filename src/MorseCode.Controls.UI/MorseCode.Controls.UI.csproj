@@ -30,6 +30,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\MorseCode.Controls.ViewModels\IsExternalInit.cs" Link="IsExternalInit.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <Compile Include="ItemChange.cs"/>
         <Compile Include="RowLengths.cs"/>
         <Compile Include="RowPlaceholder.cs"/>
