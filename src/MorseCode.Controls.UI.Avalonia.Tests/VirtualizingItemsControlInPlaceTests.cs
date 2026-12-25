@@ -349,6 +349,48 @@ public sealed class VirtualizingItemsControlInPlaceTests
                 await Assert.That((container.DataContext as VirtualRow)?.Position).IsEqualTo(expected: 2003);
             });
 
+    // The control finds the positions that have a container before it shows the first new row. A new row can take the
+    // container of a later position away. Here, a row that leaves gives the focus to a different row, and the panel
+    // then keeps no container for the row off the screen that had the focus.
+    [Test]
+    public Task ARowThatLeavesCanTakeTheContainerOfALaterPositionAway() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                TextBlock leaving = new() { Text = "a control", Height = 20 };
+                object?[] rows = [.. Given(first: 0, count: 1000).Items];
+                rows[3] = leaving;
+
+                GivenRowsModel model = new();
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                model.Give(value: new VirtualRows(TotalCount: rows.Length, Offset: 0, Items: rows));
+                shown.List.ScrollIntoView(index: 500);
+                shown.Settle();
+
+                Control? focused = shown.List.ContainerFromIndex(index: 500);
+                focused?.Focusable = true;
+                focused?.Focus();
+                shown.List.ScrollIntoView(index: 0);
+                shown.Settle();
+
+                await Assert.That(focused).IsNotNull();
+                await Assert.That(shown.List.ContainerFromIndex(index: 500)).IsSameReferenceAs(expected: focused);
+
+                Control next = Containers(shown: shown)[index: 1];
+                next.Focusable = true;
+                leaving.DetachedFromVisualTree += (_, _) => next.Focus();
+
+                model.Give(value: Given(first: 2000, count: 1000));
+
+                await Assert.That(next.IsFocused).IsTrue();
+                await Assert.That(shown.List.ContainerFromIndex(index: 500)).IsNull();
+
+                shown.Settle();
+
+                await Assert.That(Texts(shown: shown))
+                    .IsEquivalentTo(expected: Rows(first: 2000, count: 10), ordering: CollectionOrdering.Matching);
+            });
+
     // A source can give a row for each position of a long list. An edit must not read them all, because it
     // runs on the UI thread.
     [Test]
