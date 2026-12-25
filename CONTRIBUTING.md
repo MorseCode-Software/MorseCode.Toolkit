@@ -266,6 +266,12 @@ draw, so the cost grows with what is in a row, and with how many rows arrive in 
 changes while it stays on screen costs less than one that scrolls in, because its view never leaves
 the tree.
 
+A row that is itself a control is its own container. `VirtualizingRowPanel` keeps it as a hidden child
+when it leaves the screen, and removes it when its position changes. To know whether to add it, the
+panel looks at the control's visual parent and not at the recycle key it once set on it, because that
+key stays on the control after a removal, and when the row moves to another panel. Avalonia's
+`VirtualizingStackPanel` relies on the key, so such a row disappears there when its position changes.
+
 `VirtualItemList` raises one reset, and not one event for every position, when the count changes by
 more than 512 positions. Avalonia then clears its containers and makes them again.
 
