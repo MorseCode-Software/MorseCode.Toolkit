@@ -1,25 +1,27 @@
 # Releasing
 
 Each package in this repository releases on its own, from a tag. The tag is the project's
-`MinVerTagPrefix` followed by the version, such as `morsecode-mvvm-0.3.0`. Pushing the tag starts
+`MinVerTagPrefix` followed by the version, such as `morsecode-mvvm-x.y.z`. Pushing the tag starts
 the Build workflow. Its Publish job pushes that one package to nuget.org, and only that package.
 
-The version in a tag is three numbers, such as `0.3.0`, and can end with a prerelease part, such as
-`0.3.0-rc.1`. Each number is at most 2147483647, the largest that MinVer reads. The package takes
-its version from the tag only when the tag has that form. A tag such as `morsecode-mvvm-0.3` or
-`morsecode-mvvm-0.3.0.0` would leave the package at the version of an earlier tag, so the build
+In this file, `x.y.z` stands for the version you release. Put the real one in its place.
+
+The version in a tag is three numbers, such as `1.2.3`, and can end with a prerelease part, such as
+`1.2.3-rc.1`. Each number is at most 2147483647, the largest that MinVer reads. The package takes
+its version from the tag only when the tag has that form. A tag such as `morsecode-mvvm-1.2` or
+`morsecode-mvvm-1.2.3.0` would leave the package at the version of an earlier tag, so the build
 refuses it before it builds anything.
 
-nuget.org accepts a prerelease part only when it starts with a letter or has a dot. So `0.3.0-rc1`
-and `0.3.0-rc.1` are fine, and `0.3.0-0` and `0.3.0-1` are not. The build refuses such a tag too,
+nuget.org accepts a prerelease part only when it starts with a letter or has a dot. So `1.2.3-rc1`
+and `1.2.3-rc.1` are fine, and `1.2.3-0` and `1.2.3-1` are not. The build refuses such a tag too,
 and the pack fails when a package, or the range of one of its dependencies, has such a version.
 
 Write the prerelease part in lowercase. nuget.org and MinVer ignore its case, so to them
-`0.3.0-RC.1` and `0.3.0-rc.1` are the same version, and the build refuses a tag with a capital
+`1.2.3-RC.1` and `1.2.3-rc.1` are the same version, and the build refuses a tag with a capital
 letter there.
 
 A stable version can't depend on a prerelease. While `MorseCode.StagedConstruction` has only
-`0.3.0-rc.1`, the build of `morsecode-mvvm-0.3.0` fails in the pack, and nothing is published.
+`x.y.z-rc.1`, the build of `morsecode-mvvm-x.y.z` fails in the pack, and nothing is published.
 Release the stable version of the dependency first, or give the package a prerelease version too.
 Only the package that the tag releases is checked. Every build packs every package, and the others
 keep the stable version of their last tag even when they depend on a release candidate. They aren't
@@ -35,9 +37,9 @@ A package carries the release notes of its own version only. The pack takes the 
 version and nothing else, and adds a link to the file for the earlier versions.
 
 So write the section for a version before you tag it. The first line of the file must be the
-version in the tag, such as `0.3.0`, and the release-order check fails before the build when it
-isn't. A prerelease takes the section of its release: the tag `morsecode-mvvm-0.3.0-rc.1` needs the
-first line `0.3.0`.
+version in the tag, such as `x.y.z`, and the release-order check fails before the build when it
+isn't. A prerelease takes the section of its release: the tag `morsecode-mvvm-x.y.z-rc.1` needs the
+first line `x.y.z`.
 
 nuget.org refuses a package whose release notes are longer than 35,000 characters. The pack fails
 when the top section and the link are over that, counted with two characters for each line end.
@@ -55,7 +57,7 @@ names the file to write.
    to push, on the commit you mean to tag:
 
    ```bash
-   dotnet cake --target=Verify-Release-Order --tag=morsecode-controls-ui-avalonia-0.3.0
+   dotnet cake --target=Verify-Release-Order --tag=morsecode-controls-ui-avalonia-x.y.z
    ```
 
    If a package that it compiles against changed after its own last tag, the check fails and lists
@@ -73,7 +75,7 @@ names the file to write.
 2. **Tag the commit**, on `main`:
 
    ```bash
-   git tag morsecode-stagedconstruction-0.3.0 <commit>
+   git tag morsecode-stagedconstruction-x.y.z <commit>
    ```
 
    The build of a tag runs the same check before it builds. A tag on a commit that `main` doesn't
@@ -82,7 +84,7 @@ names the file to write.
 3. **Push the tags of the first wave, each in a push of its own:**
 
    ```bash
-   git push origin morsecode-stagedconstruction-0.3.0
+   git push origin morsecode-stagedconstruction-x.y.z
    ```
 
    A wave is a set of packages that don't depend on each other, so they can release at the same
@@ -166,7 +168,7 @@ the tree shows whether they exist, which is why they're listed here.
    Then no other account can start a release or move a tag that published.
 
 The first release after a change to any of these is its test, because only a tag runs the Publish
-job. Do it with a prerelease version, such as `0.3.0-rc.1`, of a package that is due for a release.
+job. Do it with a prerelease version, such as `x.y.z-rc.1`, of a package that is due for a release.
 
 ## Rehearse a release
 
@@ -179,7 +181,7 @@ dotnet cake --target=Pack
 ```
 
 ```bash
-dotnet cake --target=Publish --tag=morsecode-mvvm-0.3.0 --nuget-source=C:/feed
+dotnet cake --target=Publish --tag=morsecode-mvvm-x.y.z --nuget-source=C:/feed
 ```
 
 `--tag` stands in for the tag that GitHub Actions would build. Publish runs the dependency check
@@ -200,7 +202,7 @@ page says so in a note under its title:
 
 ```markdown
 > [!NOTE]
-> This page describes version 1.2.3, which is not yet on nuget.org.
+> This page describes version x.y.z, which is not yet on nuget.org.
 ```
 
 Remove each note, in a pull request, once nuget.org lists the version of the package that the page
@@ -219,6 +221,6 @@ needs:
 The pages of the analyzers do this another way: `docs/docs/named-argument-order.md`,
 `docs/docs/explicit-cast.md`, and `docs/docs/primary-constructor-parameter.md`. They install the
 newest version of `MorseCode.Analyzers` on nuget.org, and mark each behavior that only a later
-version has with a phrase such as "From version 1.2.3". Once nuget.org lists that version, in a pull
+version has with a phrase such as "From version x.y.z". Once nuget.org lists that version, in a pull
 request, change the `Version` of the package reference on the three pages. Then take out each mark
 on them and on `docs/docs/packages.md`, so that each sentence states the behavior as it is.
