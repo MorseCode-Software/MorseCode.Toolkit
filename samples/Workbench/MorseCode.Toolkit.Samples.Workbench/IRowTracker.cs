@@ -11,12 +11,12 @@ internal interface IRowTracker
     /// <summary>
     ///     Gets the number of row view models that were built, from the start.
     /// </summary>
-    Cell<int> Built { get; }
+    Cell<int> BuiltCell { get; }
 
     /// <summary>
     ///     Gets the number of row view models that are built and not yet disposed.
     /// </summary>
-    Cell<int> Alive { get; }
+    Cell<int> AliveCell { get; }
 
     /// <summary>
     ///     Records that a row view model was built.

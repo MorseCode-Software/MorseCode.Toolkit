@@ -56,9 +56,10 @@ internal abstract class TrackedViewModelBase : ViewModelBase
                 return continuation(
                     output: output,
                     next: Stage.From<Cell<string>, IOneWayBindableValue<string>, Constructor<Values>>(
-                        body: title =>
+                        body: titleCell =>
                         {
-                            IOneWayBindableValue<string> bindable = output.BindableFactory.CreateOneWay(cell: title);
+                            IOneWayBindableValue<string> bindable =
+                                output.BindableFactory.CreateOneWay(cell: titleCell);
 
                             return (Output: bindable,
                                 Next: construct.Select(

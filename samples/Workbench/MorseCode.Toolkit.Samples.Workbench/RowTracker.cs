@@ -8,20 +8,20 @@ namespace MorseCode.Toolkit.Samples.Workbench;
 // ReSharper disable once InheritdocConsiderUsage - The summary of IRowTracker does not say how the counts come from the changes.
 internal sealed class RowTracker : IRowTracker
 {
-    private readonly StreamSink<int> changes;
+    private readonly StreamSink<int> changesStreamSink;
 
-    private RowTracker(StreamSink<int> changes, Cell<int> built, Cell<int> alive)
+    private RowTracker(StreamSink<int> changesStreamSink, Cell<int> builtCell, Cell<int> aliveCell)
     {
-        this.changes = changes;
-        this.Built = built;
-        this.Alive = alive;
+        this.changesStreamSink = changesStreamSink;
+        this.BuiltCell = builtCell;
+        this.AliveCell = aliveCell;
     }
 
     /// <inheritdoc />
-    public Cell<int> Built { get; }
+    public Cell<int> BuiltCell { get; }
 
     /// <inheritdoc />
-    public Cell<int> Alive { get; }
+    public Cell<int> AliveCell { get; }
 
     /// <summary>
     ///     Makes a tracker with no rows.
@@ -31,13 +31,13 @@ internal sealed class RowTracker : IRowTracker
         Transaction.Run(
             f: static () =>
             {
-                StreamSink<int> changes = Stream.CreateSink<int>();
+                StreamSink<int> changesStreamSink = Stream.CreateSink<int>();
 
                 return new RowTracker(
-                    changes: changes,
-                    built: changes.Filter(predicate: static change => change > 0)
+                    changesStreamSink: changesStreamSink,
+                    builtCell: changesStreamSink.Filter(predicate: static change => change > 0)
                         .Accum(initialState: 0, f: static (change, total) => total + change),
-                    alive: changes.Accum(initialState: 0, f: static (change, total) => total + change));
+                    aliveCell: changesStreamSink.Accum(initialState: 0, f: static (change, total) => total + change));
             });
 
     /// <inheritdoc />
@@ -48,5 +48,5 @@ internal sealed class RowTracker : IRowTracker
 
     // A map builds a row inside a transaction, and a send is not legal there. Thus, the change goes
     // out when that transaction closes.
-    private void Post(int change) => Transaction.Post(action: () => this.changes.Send(a: change));
+    private void Post(int change) => Transaction.Post(action: () => this.changesStreamSink.Send(a: change));
 }
