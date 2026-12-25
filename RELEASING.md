@@ -79,25 +79,48 @@ names the file to write.
    The build of a tag runs the same check before it builds. A tag on a commit that `main` doesn't
    contain, such as the head of a pull request branch, fails there, and nothing is published.
 
-3. **Push one tag at a time:**
+3. **Push the tags of the first wave, each in a push of its own:**
 
    ```bash
    git push origin morsecode-stagedconstruction-0.3.0
    ```
 
+   A wave is a set of packages that don't depend on each other, so they can release at the same
+   time. [Release waves](#release-waves) lists them. The builds of one wave can run side by side, so
+   push its next tag without waiting for the build of the last one.
+
    Don't push several tags in one push. GitHub starts no workflow at all when more than three tags
-   arrive in one push, so nothing builds and nothing publishes, with no error. Up to three tags in
-   one push build at the same time, in no particular order.
+   arrive in one push, so nothing builds and nothing publishes, with no error.
 
-   When the build and the inspection pass, the Publish job waits for your approval. Open the run,
-   choose **Review deployments**, select `release`, and choose **Approve and deploy**.
+   Each tag has a run of its own. When its build and its inspection pass, its Publish job waits for
+   your approval. Open the run, choose **Review deployments**, select `release`, and choose
+   **Approve and deploy**. Do this for every run of the wave.
 
-4. **Wait until nuget.org lists the version**, not just until the Publish job is green. nuget.org
-   validates and indexes a package after it accepts it, which usually takes less than 15 minutes.
-   The version is listed when it appears at
+4. **Wait until nuget.org lists the versions that the next wave depends on**, not just until the
+   Publish jobs are green. nuget.org validates and indexes a package after it accepts it, which
+   usually takes less than 15 minutes. A version is listed when it appears at
    `https://api.nuget.org/v3-flatcontainer/<package id in lowercase>/index.json`.
 
-5. **Push the next tag**, and repeat from step 4 until the last package is out.
+5. **Release the next wave.** Run the check of step 1 for each of its tags, then push them as in
+   step 3. Repeat from step 4 until the last wave is out.
+
+## Release waves
+
+A package goes in the wave after the last package of this repository that it depends on:
+
+| Wave | Packages | Waits for |
+| --- | --- | --- |
+| 1 | `MorseCode.StagedConstruction`, `MorseCode.Controls.UI.Wpf`, `MorseCode.Analyzers` | Nothing |
+| 2 | `MorseCode.Mvvm` | `MorseCode.StagedConstruction` |
+| 3 | `MorseCode.Controls.ViewModels` | `MorseCode.Mvvm` |
+| 4 | `MorseCode.Controls.UI.Avalonia` | `MorseCode.Controls.ViewModels` |
+
+Leave out each package that has nothing to release, and each wave that is then empty. A package
+that nothing waits for doesn't hold up the next wave: `MorseCode.Mvvm` can go as soon as nuget.org
+lists `MorseCode.StagedConstruction`, whether or not `MorseCode.Analyzers` is out.
+
+The project references between the packages decide the waves, so a change to one of those changes
+this table.
 
 ## When the check stops a release
 
