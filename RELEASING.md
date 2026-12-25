@@ -115,7 +115,8 @@ A package goes in the wave after the last package of this repository that it dep
 | 1 | `MorseCode.StagedConstruction`, `MorseCode.Controls.UI.Wpf`, `MorseCode.Analyzers` | Nothing |
 | 2 | `MorseCode.Mvvm` | `MorseCode.StagedConstruction` |
 | 3 | `MorseCode.Controls.ViewModels` | `MorseCode.Mvvm` |
-| 4 | `MorseCode.Controls.UI.Avalonia` | `MorseCode.Controls.ViewModels` |
+| 4 | `MorseCode.Controls.UI` | `MorseCode.Controls.ViewModels` |
+| 5 | `MorseCode.Controls.UI.Avalonia` | `MorseCode.Controls.UI` |
 
 Leave out each package that has nothing to release, and each wave that is then empty. A package
 that nothing waits for doesn't hold up the next wave: `MorseCode.Mvvm` can go as soon as nuget.org

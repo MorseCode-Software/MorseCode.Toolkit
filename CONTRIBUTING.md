@@ -197,6 +197,13 @@ The [VirtualizingItemsControl](docs/docs/virtualizing-items-control.md) page is 
 a view. [Write a control for the source](docs/docs/write-a-control.md) is the contract that the
 control and every other control of a source keeps.
 
+The parts with no UI framework in them are in `MorseCode.Controls.UI`, so that a control for another
+framework can use them: `VirtualItemList`, the list that the control gives to its framework, with its
+`RowPlaceholder` and `ItemChange`, and `RowLengths`, which knows where each row starts. The types are
+internal, and the package names the UI packages as its friend assemblies. So a change to one of their
+members can break a published UI package, and
+[the rule for that](#a-change-that-breaks-a-published-package) holds for them.
+
 ### The source
 
 - **The control reports through actions, and writes no value.** An action does nothing once its view
@@ -274,7 +281,7 @@ key stays on the control after a removal, and when the row moves to another pane
 `VirtualizingStackPanel` relies on the key, so such a row disappears there when its position changes.
 
 `VirtualItemList` raises one reset, and not one event for every position, when the count changes by
-more than 512 positions. Avalonia then clears its containers and makes them again.
+more than 512 positions. The UI framework then clears its containers and makes them again.
 
 ### What a scroll costs
 
