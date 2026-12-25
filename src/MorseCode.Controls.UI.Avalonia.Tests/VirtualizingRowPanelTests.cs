@@ -542,6 +542,48 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.StartOf(index: 1)).IsEqualTo(expected: RowLength);
             });
 
+    // A move removes the row from the panel and adds it again at its new position.
+    [Test]
+    [Arguments(1, 3)]
+    [Arguments(3, 1)]
+    public Task ARowThatIsItsOwnContainerShowsAtItsNewPositionAfterAMove(int from, int to) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                AvaloniaList<Control> rows = BorderRows(count: 100);
+                using ShownPanel shown = new(rows: rows);
+                Control moved = rows[index: from];
+
+                rows.Move(oldIndex: from, newIndex: to);
+                shown.Settle();
+
+                await Assert.That(moved.GetVisualParent()).IsSameReferenceAs(expected: shown.Panel);
+                await Assert.That(shown.Items.ContainerFromIndex(index: to)).IsSameReferenceAs(expected: moved);
+                await Assert.That(shown.StartOf(index: to)).IsEqualTo(expected: to * RowLength);
+            });
+
+    // A new template of the items control has a new panel, and the rows come to it from the old panel. One of the rows
+    // is off the screen at that time, and the old panel hides it.
+    [Test]
+    public Task RowsThatAreTheirOwnContainersShowInANewPanel() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                AvaloniaList<Control> rows = BorderRows(count: 100);
+                using ShownPanel shown = new(rows: rows);
+                VirtualizingRowPanel oldPanel = shown.Panel;
+                shown.ScrollTo(offset: 1500);
+
+                shown.ApplyANewTemplate();
+                shown.ScrollTo(offset: 0);
+
+                await Assert.That(shown.Panel).IsNotSameReferenceAs(expected: oldPanel);
+                await Assert.That(rows[index: 0].GetVisualParent()).IsSameReferenceAs(expected: shown.Panel);
+                await Assert.That(rows[index: 0].IsVisible).IsTrue();
+                await Assert.That(shown.StartOf(index: 0)).IsEqualTo(expected: 0);
+                await Assert.That(shown.StartOf(index: 1)).IsEqualTo(expected: RowLength);
+            });
+
     // An items control that says that an item needs no container must give a control as the item.
     [Test]
     public Task AnItemWithNoContainerThatIsNotAControlIsAnError() =>
@@ -1100,6 +1142,12 @@ public sealed class VirtualizingRowPanelTests
         }
     }
 
+    private static AvaloniaList<Control> BorderRows(int count) =>
+    [
+        .. Enumerable.Range(start: 0, count: count)
+            .Select(selector: static _ => new Border { Height = RowLength })
+    ];
+
     // An items control that says that each item is its own container.
     private sealed class ItemsControlWithNoContainers : ItemsControl
     {
@@ -1286,6 +1334,12 @@ public sealed class VirtualizingRowPanelTests
             this.Settle();
 
             return this.Items.ContainerFromIndex(index: index);
+        }
+
+        public void ApplyANewTemplate()
+        {
+            this.Items.Template = ScrollTemplate();
+            this.Settle();
         }
 
         public void SetOffsetWithNoLayout(Vector offset) => this.Scroller.Offset = offset;

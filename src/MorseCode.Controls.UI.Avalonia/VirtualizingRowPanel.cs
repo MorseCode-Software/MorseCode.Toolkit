@@ -553,10 +553,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             return this.realized[index: index - this.firstRealized];
         }
 
-        return this.Items[index: index] is Control item
-               && item.GetValue(property: RecycleKeyProperty) == ItemIsItsOwnContainer
-            ? item
-            : null;
+        // A row that is its own container stays a child of the panel off the screen.
+        return this.Items[index: index] is Control item && this.IsChild(control: item) ? item : null;
     }
 
     /// <inheritdoc />
@@ -1193,7 +1191,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             throw new InvalidOperationException(message: "An item with no container must be a control.");
         }
 
-        if (!control.IsSet(property: RecycleKeyProperty))
+        // The panel removes the control when its position changes, and a different panel can have had it before.
+        // RecycleKeyProperty has its value then too, thus that value does not show that the control is here.
+        if (!this.IsChild(control: control))
         {
             ItemContainerGenerator generator = this.Generator;
 
@@ -1207,6 +1207,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         return control;
     }
+
+    private bool IsChild(Control control) => ReferenceEquals(objA: control.GetVisualParent(), objB: this);
 
     // A container whose row leaves the screen.
     private void Recycle(Control container, int index)

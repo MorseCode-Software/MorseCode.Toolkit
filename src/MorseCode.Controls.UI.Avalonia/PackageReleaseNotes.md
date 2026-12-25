@@ -4,6 +4,9 @@ Faster: an edit of a source that has a row for each position no longer takes lon
 list. VirtualizingItemsControl compared the whole list at each edit, on the UI thread, and it now
 compares only the positions that have a container.
 
+Fixed: a row that is itself a control no longer disappears from a VirtualizingRowPanel when its
+position in the list changes, or when the items control gets a new template.
+
 0.3.0
 
 Breaking: this package was MorseCode.Avalonia.Controls up to 0.2.1. Its package id, its assembly,

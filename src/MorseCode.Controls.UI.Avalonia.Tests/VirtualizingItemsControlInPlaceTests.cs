@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
+using Avalonia.VisualTree;
 using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -163,6 +164,46 @@ public sealed class VirtualizingItemsControlInPlaceTests
 
                 await Assert.That(Texts(shown: shown))
                     .IsEquivalentTo(expected: Rows(first: 0, count: 10), ordering: CollectionOrdering.Matching);
+            });
+
+    // Each of these edits gives the control a new position. The list raises one event for each position whose
+    // item changes, thus the panel removes the control from its old position.
+    [Test]
+    [Arguments(Edit.RemoveTheFirstRow, 2)]
+    [Arguments(Edit.InsertARowAtTheStart, 4)]
+    [Arguments(Edit.SwapWithTheNextRow, 4)]
+    public Task AnItemThatIsAControlShowsAtItsNewPosition(Edit edit, int newPosition) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                GivenRowsModel model = new();
+                TextBlock control = new() { Text = "a control", Height = 20 };
+
+                object?[] rows = [.. Given(first: 0, count: 10).Items];
+                rows[3] = control;
+                model.Give(value: new VirtualRows(TotalCount: rows.Length, Offset: 0, Items: rows));
+                using ShownVirtual shown = new(model: model, buffer: 0);
+
+                await Assert.That(control.IsAttachedToVisualTree()).IsTrue();
+
+                object?[] edited =
+                    edit switch
+                    {
+                        Edit.RemoveTheFirstRow => [.. rows.Skip(count: 1)],
+                        Edit.InsertARowAtTheStart => [new VirtualRow(Position: 100), .. rows],
+                        _ => [.. rows.Take(count: 3), rows[4], control, .. rows.Skip(count: 5)]
+                    };
+
+                model.Give(value: new VirtualRows(TotalCount: edited.Length, Offset: 0, Items: edited));
+                shown.Settle();
+
+                await Assert.That(control.IsAttachedToVisualTree()).IsTrue();
+                await Assert.That(control.IsVisible).IsTrue();
+
+                await Assert.That(shown.List.ContainerFromIndex(index: newPosition))
+                    .IsSameReferenceAs(expected: control);
+
+                await Assert.That(control.Bounds.Top).IsEqualTo(expected: newPosition * 20);
             });
 
     // A row that is a ContentControl is its own container. Before, the control set the row template as
@@ -414,6 +455,21 @@ public sealed class VirtualizingItemsControlInPlaceTests
                 await Assert.That(Texts(shown: shown)[index: 0]).IsEqualTo(expected: $"Row {count}");
                 await Assert.That(before.ItemReads + after.ItemReads - readsBefore).IsLessThan(maximum: 200);
             });
+
+    /// <summary>
+    ///     An edit that gives a row a new position.
+    /// </summary>
+    public enum Edit
+    {
+        /// <summary>The first row leaves the list.</summary>
+        RemoveTheFirstRow,
+
+        /// <summary>A new row comes before the first row.</summary>
+        InsertARowAtTheStart,
+
+        /// <summary>The row and the row after it change places.</summary>
+        SwapWithTheNextRow
+    }
 
     // The rows for a number of positions in sequence, from the first position of a list of 1,000. The
     // row of a position shows the number that the position has plus the first number.
