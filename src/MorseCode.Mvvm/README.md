@@ -8,8 +8,8 @@ dotnet add package MorseCode.Mvvm
 
 `ViewModelBase` is the base a view model builds on with MorseCode.StagedConstruction. The view model
 registers every subscription and bindable it makes during construction, and one `Dispose` releases
-them all, once, in order, and without one failure leaking the rest. Registration closes when the
-view model is constructed, so nothing can be left out or slipped in later.
+them all, once and in order. Registration closes when the view model is constructed, so nothing can
+be left out or slipped in later.
 
 The package also holds `IViewModel`, the interface a view model shows to its view, and the
 `Disposable` helpers that `ViewModelBase` uses.

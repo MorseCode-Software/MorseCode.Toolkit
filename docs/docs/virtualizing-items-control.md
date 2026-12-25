@@ -508,7 +508,7 @@ Setting `ItemsSource` throws an `InvalidOperationException`. Set `Source` instea
 
 - **A fast scroll can show placeholders for a moment.** Only a step longer than one screen shows
   them.
-- **A large row view can make a fast scroll drop frames.** Keep the row view small. See
+- **The size of the row view matters.** For performance, keep it small. See
   [Row views are reused](#row-views-are-reused).
 - **Rows are built on the thread that sends the range.** The view sends it from the UI thread.
   `Map` runs inside the transaction, so a row that is heavy to build holds up that one transaction.
