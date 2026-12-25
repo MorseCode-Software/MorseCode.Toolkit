@@ -389,6 +389,13 @@ the base selects from its own record of selected items, which can hold an item f
 A combo box that selects by `SelectedValue` starts no batch. `EndInit()` clears `SelectedValue` when it
 applies the list, and it loses a value that arrived during the batch.
 
+A combo box that selects by `SelectedItem` can still have a view that reads `SelectedValue`. The base
+finds that value again only when the selected item changes, so a new list that still has the item
+would leave it `null`. After `EndInit()`, the control hands the base a change of
+`SelectedValueBinding` to the binding it already has, which makes the base find the value and leaves
+the selection alone. Setting `SelectedValue` would not do: the base then selects the first item with
+that value.
+
 The setter of the control's property starts the batch before the value reaches the base. A binding
 sets the value through whichever of the two properties it was created with. The property hides the
 base's rather than overriding it, so a variable of the base type skips the batch too.

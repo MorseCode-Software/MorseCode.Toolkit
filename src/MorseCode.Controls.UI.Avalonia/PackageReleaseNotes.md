@@ -1,5 +1,8 @@
 0.3.1
 
+Fixed: SelectedValue of ComboBox keeps the value of the selected item when a new list still has that
+item. It became null, and the selected item stayed.
+
 Faster: an edit of a source that has a row for each position no longer takes longer with a longer
 list. VirtualizingItemsControl compared the whole list at each edit, on the UI thread, and it now
 compares only the positions that have a container.
