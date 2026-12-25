@@ -80,6 +80,7 @@
         <Compile Include="MaybeConverterGenericTests.cs"/>
         <Compile Include="MaybeConverterTests.cs"/>
         <Compile Include="MaybeSelectionModel.cs"/>
+        <Compile Include="ReadCountingList.cs"/>
         <Compile Include="RecipeModel.cs"/>
         <Compile Include="RecyclingPanel.cs"/>
         <Compile Include="RowLengthsTests.cs"/>

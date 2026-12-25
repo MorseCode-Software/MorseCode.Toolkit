@@ -313,6 +313,108 @@ public sealed class VirtualizingItemsControlInPlaceTests
                 await Assert.That(Texts(shown: shown)[index: 3]).IsEqualTo(expected: "Row 4");
             });
 
+    // The panel keeps the container of the row with the focus when the row leaves the screen. That container
+    // is outside the range that the panel shows, and it must get the new row too.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task ARowWithTheFocusThatChangesOffTheScreenShowsItsNewRow(bool usesThePanelOfAvalonia) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                GivenRowsModel model = new();
+
+                using ShownVirtual shown =
+                    new(
+                        model: model,
+                        buffer: 0,
+                        panel: () =>
+                            usesThePanelOfAvalonia ? new VirtualizingStackPanel() : new VirtualizingRowPanel());
+
+                model.Give(value: Given(first: 0, count: 1000));
+                shown.Settle();
+
+                Control container = Containers(shown: shown)[index: 3];
+                container.Focusable = true;
+                container.Focus();
+
+                shown.List.ScrollIntoView(index: 500);
+                shown.Settle();
+
+                await Assert.That(shown.Shown().Any(predicate: static pair => pair.Position < 100)).IsFalse();
+                await Assert.That(shown.List.ContainerFromIndex(index: 3)).IsSameReferenceAs(expected: container);
+
+                model.Give(value: Given(first: 2000, count: 1000));
+
+                await Assert.That((container.DataContext as VirtualRow)?.Position).IsEqualTo(expected: 2003);
+            });
+
+    // The control finds the positions that have a container before it shows the first new row. A new row can take the
+    // container of a later position away. Here, a row that leaves gives the focus to a different row, and the panel
+    // then keeps no container for the row off the screen that had the focus.
+    [Test]
+    public Task ARowThatLeavesCanTakeTheContainerOfALaterPositionAway() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                TextBlock leaving = new() { Text = "a control", Height = 20 };
+                object?[] rows = [.. Given(first: 0, count: 1000).Items];
+                rows[3] = leaving;
+
+                GivenRowsModel model = new();
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                model.Give(value: new VirtualRows(TotalCount: rows.Length, Offset: 0, Items: rows));
+                shown.List.ScrollIntoView(index: 500);
+                shown.Settle();
+
+                Control? focused = shown.List.ContainerFromIndex(index: 500);
+                focused?.Focusable = true;
+                focused?.Focus();
+                shown.List.ScrollIntoView(index: 0);
+                shown.Settle();
+
+                await Assert.That(focused).IsNotNull();
+                await Assert.That(shown.List.ContainerFromIndex(index: 500)).IsSameReferenceAs(expected: focused);
+
+                Control next = Containers(shown: shown)[index: 1];
+                next.Focusable = true;
+                leaving.DetachedFromVisualTree += (_, _) => next.Focus();
+
+                model.Give(value: Given(first: 2000, count: 1000));
+
+                await Assert.That(next.IsFocused).IsTrue();
+                await Assert.That(shown.List.ContainerFromIndex(index: 500)).IsNull();
+
+                shown.Settle();
+
+                await Assert.That(Texts(shown: shown))
+                    .IsEquivalentTo(expected: Rows(first: 2000, count: 10), ordering: CollectionOrdering.Matching);
+            });
+
+    // A source can give a row for each position of a long list. An edit must not read them all, because it
+    // runs on the UI thread.
+    [Test]
+    public Task AnEditOfAWholeListReadsOnlyTheRowsThatHaveAContainer() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                const int count = 10_000;
+
+                ReadCountingList before = new(items: Given(first: 0, count: count).Items);
+                ReadCountingList after = new(items: Given(first: count, count: count).Items);
+
+                GivenRowsModel model = new();
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                model.Give(value: new VirtualRows(TotalCount: count, Offset: 0, Items: before));
+                shown.Settle();
+
+                int readsBefore = before.ItemReads + after.ItemReads;
+                model.Give(value: new VirtualRows(TotalCount: count, Offset: 0, Items: after));
+
+                await Assert.That(Texts(shown: shown)[index: 0]).IsEqualTo(expected: $"Row {count}");
+                await Assert.That(before.ItemReads + after.ItemReads - readsBefore).IsLessThan(maximum: 200);
+            });
+
     // The rows for a number of positions in sequence, from the first position of a list of 1,000. The
     // row of a position shows the number that the position has plus the first number.
     private static VirtualRows Given(int first, int count) =>

@@ -57,7 +57,7 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 5, rows: rows);
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        IEnumerable<ItemChange> changes = items.Update(newRows: rows with { TotalCount = 5 });
+        IEnumerable<ItemChange> changes = items.Update(newRows: rows with { TotalCount = 5 }, positions: EachPosition);
 
         await Assert.That(events).IsEmpty();
         await Assert.That(changes).IsEmpty();
@@ -78,7 +78,8 @@ public sealed class VirtualItemListTests
         List<ItemChange> changes =
         [
             .. items.Update(
-                newRows: new VirtualRows(TotalCount: 10, Offset: 2, Items: [shared, new VirtualRow(Position: 3)]))
+                newRows: new VirtualRows(TotalCount: 10, Offset: 2, Items: [shared, new VirtualRow(Position: 3)]),
+                positions: EachPosition)
         ];
 
         // Position 1 loses its row, and position 3 gets one. Position 2 keeps the same row.
@@ -93,8 +94,7 @@ public sealed class VirtualItemListTests
         await Assert.That((changes[1].After as VirtualRow)?.Position).IsEqualTo(expected: 3);
     }
 
-    // The list reads only the two sets of rows. This test reads each position of the list before and
-    // after the update, and compares.
+    // This test reads each position of the list before and after the update, and compares.
     [Test]
     public async Task TheChangedPositionsOfEachTwoSetsOfRowsAreThePositionsWhoseItemDiffers()
     {
@@ -134,38 +134,50 @@ public sealed class VirtualItemListTests
         await Assert.That(wrong).IsEmpty();
     }
 
-    // A jump puts the new rows far from the old rows. Each position between them holds the
-    // placeholder before and after, thus the list must not read it.
+    // A source can give a row for each position of the list, thus the two sets of rows can be very long. The
+    // caller gives the positions that have a container, and an update must read no other row.
     [Test]
-    public async Task AJumpToFarRowsReadsOnlyTheRows()
+    public async Task AnUpdateReadsOnlyThePositionsThatTheCallerGives()
     {
-        const int farOffset = 9_000_000;
+        ReadCountingList before = new(items: [.. Pool()]);
+        ReadCountingList after = new(items: [.. Pool()]);
 
-        ReadCountingList near = new(items: [.. Pool().Take(count: 30)]);
+        VirtualItemList items = Items(count: 60, rows: new VirtualRows(TotalCount: 0, Offset: 0, Items: before));
 
-        ReadCountingList far =
-            new(
-                items:
-                [
-                    .. Enumerable.Range(start: farOffset, count: 30)
-                        .Select(selector: static position => new VirtualRow(Position: position))
-                ]);
-
-        VirtualItemList items =
-            Items(count: 10_000_000, rows: new VirtualRows(TotalCount: 0, Offset: 0, Items: near));
-
-        int readsBefore = near.Reads + far.Reads;
+        int readsBefore = before.ItemReads + after.ItemReads;
 
         List<ItemChange> changes =
-            [.. items.Update(newRows: new VirtualRows(TotalCount: 10_000_000, Offset: farOffset, Items: far))];
+        [
+            .. items.Update(
+                newRows: new VirtualRows(TotalCount: 60, Offset: 0, Items: after),
+                positions: static () => [4, 7])
+        ];
 
+        // Each row object is new, thus each position changed.
         await Assert.That(changes.Select(selector: static change => change.Index).ToList())
-            .IsEquivalentTo(
-                expected: [.. Enumerable.Range(start: 0, count: 30), .. Enumerable.Range(start: farOffset, count: 30)],
-                ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: [4, 7], ordering: CollectionOrdering.Matching);
 
-        // A walk of each position between the rows reads the two lists 9 million times.
-        await Assert.That(near.Reads + far.Reads - readsBefore).IsLessThan(maximum: 1000);
+        await Assert.That(before.ItemReads + after.ItemReads - readsBefore).IsEqualTo(expected: 4);
+    }
+
+    // The event for the length can give a container to a position, or take one from it.
+    [Test]
+    public async Task AnUpdateAsksForThePositionsAfterTheEventForTheLength()
+    {
+        VirtualItemList items = Items(count: 5, rows: VirtualRows.Empty);
+        List<NotifyCollectionChangedEventArgs> events = Record(items: items);
+        List<int> eventsWhenAsked = [];
+
+        items.Update(
+            newRows: VirtualRows.Empty with { TotalCount = 3 },
+            positions: () =>
+            {
+                eventsWhenAsked.Add(item: events.Count);
+
+                return [];
+            });
+
+        await Assert.That(eventsWhenAsked).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
@@ -190,7 +202,7 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 3, rows: VirtualRows.Empty);
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        items.Update(newRows: VirtualRows.Empty with { TotalCount = 5 });
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = 5 }, positions: EachPosition);
 
         await Assert.That(events.Count).IsEqualTo(expected: 1);
         await Assert.That(events[0].Action).IsEqualTo(expected: NotifyCollectionChangedAction.Add);
@@ -205,7 +217,7 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 5, rows: VirtualRows.Empty);
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        items.Update(newRows: VirtualRows.Empty with { TotalCount = 2 });
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = 2 }, positions: EachPosition);
 
         await Assert.That(events.Count).IsEqualTo(expected: 1);
         await Assert.That(events[0].Action).IsEqualTo(expected: NotifyCollectionChangedAction.Remove);
@@ -219,7 +231,8 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 2, rows: VirtualRows.Empty);
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        List<ItemChange> changes = [.. items.Update(newRows: Rows(offset: 1, 1, 2, 3) with { TotalCount = 4 })];
+        List<ItemChange> changes =
+            [.. items.Update(newRows: Rows(offset: 1, 1, 2, 3) with { TotalCount = 4 }, positions: EachPosition)];
 
         await Assert.That(events.Select(selector: static args => args.Action).ToList())
             .IsEquivalentTo(expected: [NotifyCollectionChangedAction.Add], ordering: CollectionOrdering.Matching);
@@ -245,7 +258,8 @@ public sealed class VirtualItemListTests
                 newRows: Rows(offset: 0, positions: [.. Enumerable.Range(start: 0, count: 1000)]) with
                 {
                     TotalCount = 5000
-                })
+                },
+                positions: static () => Enumerable.Range(start: 0, count: 5000))
         ];
 
         await Assert.That(events).IsEmpty();
@@ -258,7 +272,8 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 100, rows: Rows(offset: 0, 0, 1));
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        IEnumerable<ItemChange> changes = items.Update(newRows: Rows(offset: 0, 0, 1) with { TotalCount = 5000 });
+        IEnumerable<ItemChange> changes =
+            items.Update(newRows: Rows(offset: 0, 0, 1) with { TotalCount = 5000 }, positions: EachPosition);
 
         await Assert.That(events.Count).IsEqualTo(expected: 1);
         await Assert.That(events[0].Action).IsEqualTo(expected: NotifyCollectionChangedAction.Reset);
@@ -271,7 +286,7 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 0, rows: VirtualRows.Empty);
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        items.Update(newRows: VirtualRows.Empty with { TotalCount = 500_000 });
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = 500_000 }, positions: EachPosition);
 
         await Assert.That(events.Count).IsEqualTo(expected: 1);
         await Assert.That(events[0].Action).IsEqualTo(expected: NotifyCollectionChangedAction.Reset);
@@ -284,7 +299,7 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 500_000, rows: VirtualRows.Empty);
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        items.Update(newRows: VirtualRows.Empty with { TotalCount = 10 });
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = 10 }, positions: EachPosition);
 
         await Assert.That(events.Count).IsEqualTo(expected: 1);
         await Assert.That(events[0].Action).IsEqualTo(expected: NotifyCollectionChangedAction.Reset);
@@ -298,7 +313,7 @@ public sealed class VirtualItemListTests
         VirtualItemList items = Items(count: 100, rows: VirtualRows.Empty);
         List<NotifyCollectionChangedEventArgs> events = Record(items: items);
 
-        items.Update(newRows: VirtualRows.Empty with { TotalCount = 612 });
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = 612 }, positions: EachPosition);
 
         await Assert.That(events.Count).IsEqualTo(expected: 1);
         await Assert.That(events[0].Action).IsEqualTo(expected: NotifyCollectionChangedAction.Add);
@@ -343,7 +358,7 @@ public sealed class VirtualItemListTests
     private static VirtualItemList Items(int count, VirtualRows rows)
     {
         VirtualItemList items = new();
-        items.Update(newRows: rows with { TotalCount = count });
+        items.Update(newRows: rows with { TotalCount = count }, positions: EachPosition);
 
         return items;
     }
@@ -355,6 +370,9 @@ public sealed class VirtualItemListTests
 
         return events;
     }
+
+    // Each position of the short lists of these tests, and positions outside them, which an update ignores.
+    private static IEnumerable<int> EachPosition() => Enumerable.Range(start: -1, count: 62);
 
     private static VirtualRow[] Pool() =>
     [
@@ -370,10 +388,10 @@ public sealed class VirtualItemListTests
     private static bool GivesThePositionsThatDiffer(VirtualRows oldRows, VirtualRows newRows)
     {
         VirtualItemList items = new();
-        items.Update(newRows: oldRows);
+        items.Update(newRows: oldRows, positions: EachPosition);
 
         object?[] before = [.. items];
-        List<ItemChange> given = [.. items.Update(newRows: newRows)];
+        List<ItemChange> given = [.. items.Update(newRows: newRows, positions: EachPosition)];
         object?[] after = [.. items];
 
         List<int> expected =
@@ -387,38 +405,5 @@ public sealed class VirtualItemListTests
                 predicate: change =>
                     ReferenceEquals(objA: change.Before, objB: before[change.Index])
                     && ReferenceEquals(objA: change.After, objB: after[change.Index]));
-    }
-
-    // Counts each read of the count and of an item.
-    // ReSharper disable once InheritdocConsiderUsage - The summary of IReadOnlyList does not say what this list counts.
-    private sealed class ReadCountingList(in IReadOnlyList<object?> items) : IReadOnlyList<object?>
-    {
-        private readonly IReadOnlyList<object?> items = items;
-
-        public int Reads { get; private set; }
-
-        public int Count
-        {
-            get
-            {
-                this.Reads++;
-
-                return this.items.Count;
-            }
-        }
-
-        public object? this[int index]
-        {
-            get
-            {
-                this.Reads++;
-
-                return this.items[index: index];
-            }
-        }
-
-        public IEnumerator<object?> GetEnumerator() => this.items.GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 }
