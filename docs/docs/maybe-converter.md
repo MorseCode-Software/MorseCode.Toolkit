@@ -4,10 +4,6 @@ title: MaybeConverter
 
 # MaybeConverter
 
-> [!NOTE]
-> The converters for WPF are in version 0.4.0 of `MorseCode.Controls.UI.Wpf`, which is not yet on
-> nuget.org.
-
 View models on SodaFlow use `Maybe<T>` rather than `null` for a value that can be missing. Controls
 use `null`: a combo box with no selected item reports `null`, for example. Two converters bridge the
 gap. Which one to use depends on the direction of the binding.
