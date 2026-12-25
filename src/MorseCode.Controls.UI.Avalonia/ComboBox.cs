@@ -30,6 +30,11 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         transaction in one turn of the dispatcher.
 ///     </para>
 ///     <para>
+///         A combo box that binds <see cref="SelectingItemsControl.SelectedValue" />
+///         and not <see cref="SelectedItem" /> works as the combo box of Avalonia.
+///         It applies each change when it arrives.
+///     </para>
+///     <para>
 ///         A selection that the user makes goes back through the binding, as on a
 ///         usual combo box. A selected item that the list does not have selects no
 ///         item, and the binding writes null back, also as on a usual combo box.
@@ -44,28 +49,41 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         This property and the property of the base are the same property for
-    ///         styles and notifications. A binding sets the value through the property
-    ///         that it names. Thus, only a binding that names this property applies
-    ///         the list and the selected item together.
+    ///         This property is not the property of the base. When a new list and a
+    ///         new selected item arrive together, this property changes one time, after
+    ///         the control applied the two. The property of the base also changes for
+    ///         each step between them.
     ///     </para>
     ///     <para>
-    ///         XAML on this control names this property. A binding that code makes
-    ///         with <see cref="SelectingItemsControl.SelectedItemProperty" /> goes to
-    ///         the base, and does not. A set through a reference of the type
+    ///         XAML on this control names this property. A binding, a style, or a
+    ///         listener that names
+    ///         <see cref="SelectingItemsControl.SelectedItemProperty" /> uses the
+    ///         property of the base. Such a binding does not apply the list and the
+    ///         selected item together, and it can write a step back. A set through a
+    ///         reference of the type
     ///         <see cref="global::Avalonia.Controls.ComboBox" /> does the same.
     ///     </para>
     /// </remarks>
     public new static readonly DirectProperty<ComboBox, object?> SelectedItemProperty =
-        SelectingItemsControl.SelectedItemProperty.AddOwner<ComboBox>(
+        AvaloniaProperty.RegisterDirect<ComboBox, object?>(
+            name: nameof(SelectedItem),
             getter: static box => box.SelectedItem,
             setter: static (box, value) => box.SelectedItem = value,
             unsetValue: null,
             defaultBindingMode: BindingMode.TwoWay,
             enableDataValidation: true);
 
-    // True from the start of a batch until the end that the dispatcher runs.
+    // True from the start of a batch until EndInit returns.
     private bool isBatching;
+
+    // True while EndInit runs.
+    private bool isEnding;
+
+    // The index of the selected item at the start of the batch.
+    private int indexAtStart;
+
+    // The value of the last change that SelectedItemProperty raised.
+    private object? raisedItem;
 
     /// <summary>
     ///     Gets or sets the selected item.
@@ -98,22 +116,65 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     {
         // The batch must start before the base applies the list, because the base clears the
         // selection when it applies it.
-        if (change.Property == ItemsSourceProperty)
+        if (change.Property == ItemsSourceProperty && !this.SelectsByValue)
         {
             this.StartBatch();
         }
+        else if ((change.Property == SelectedValueProperty || change.Property == SelectedValueBindingProperty)
+                 && !this.isEnding
+                 && this.SelectsByValue)
+        {
+            // The list can come before the binding of SelectedValue, for example in XAML with a data context that
+            // is there already.
+            this.EndBatch();
+        }
 
         base.OnPropertyChanged(change: change);
+
+        // In a batch, the base raises each step. The end of the batch raises only the result. A handler that
+        // changes the control then starts a new batch, and does not run inside the EndInit of this one.
+        if (change.Property == SelectingItemsControl.SelectedItemProperty && !this.isBatching)
+        {
+            this.RaiseSelectedItem();
+        }
+    }
+
+    // EndInit clears SelectedValue when it applies the list, and loses a value that arrived in the batch. Thus,
+    // the list of a combo box that selects by SelectedValue starts no batch.
+    private bool SelectsByValue =>
+        this.IsBound(property: SelectedValueProperty)
+        || (this.SelectedValueBinding is not null && !this.IsBound(property: SelectedItemProperty));
+
+    // Avalonia 11 shows the error of a binding for the property of the base only.
+    /// <inheritdoc />
+    protected override void UpdateDataValidation(AvaloniaProperty property, BindingValueType state, Exception? error) =>
+        base.UpdateDataValidation(
+            property: property == SelectedItemProperty ? SelectingItemsControl.SelectedItemProperty : property,
+            state: state,
+            error: error);
+
+    // A layout can come before the next work of the dispatcher. That is so for the first layout of a window, and
+    // for a template that a layout builds. Between BeginInit and EndInit, the control gets no style, thus it has
+    // no size. The two values are here by the time of the measure, thus the batch can end.
+    /// <inheritdoc />
+    protected override Size MeasureCore(Size availableSize)
+    {
+        this.EndBatch();
+
+        return base.MeasureCore(availableSize: availableSize);
     }
 
     // Avalonia applies each change when it arrives. When its list changes, it clears its selection, and then it
     // selects the item that it showed before, if the new list has that item. A two-way binding writes each of
     // these values back. When the selected item arrives before the list, it cannot find the item and loses it.
-    // Between BeginInit and EndInit, the base holds the two values, applies them together, and writes nothing back.
+    // Between BeginInit and EndInit, the base holds the two values. EndInit applies the list and then the selected
+    // item. When the new list does not have the old item, the property of the base changes to null between the two.
+    // Thus, this control has a property of its own, which does not change in a batch.
     //
     // The end of the batch runs after the work that the dispatcher already has, at the same priority.
-    // Each change that the current item gives thus joins the batch. Normal priority comes before
-    // the render, thus no frame shows the values of half a batch.
+    // Each change that the current item gives thus joins the batch. Normal priority comes before the render.
+    // A batch that starts in the render, which runs the layout, ends in the measure. Thus, no frame shows the
+    // values of half a batch.
     private void StartBatch()
     {
         if (this.isBatching)
@@ -122,7 +183,11 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         }
 
         this.isBatching = true;
+
+        // The measure ends the batch, and a change of the two values does not always ask for one.
+        this.InvalidateMeasure();
         this.BeginInit();
+        this.indexAtStart = this.SelectedIndex;
 #if !NET10_0_OR_GREATER
         Dispatcher.UIThread.Post(action: this.EndBatch, priority: DispatcherPriority.Normal);
 #else
@@ -132,13 +197,57 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
 
     private void EndBatch()
     {
+        // The measure ended the batch before the dispatcher did, or EndInit runs a layout. With an open list, it
+        // scrolls to the selected item, and that scroll measures this control again.
+        if (!this.isBatching || this.isEnding)
+        {
+            return;
+        }
+
+        this.isEnding = true;
+
         try
         {
+            this.KeepSelectedItem();
             this.EndInit();
         }
         finally
         {
             this.isBatching = false;
+            this.isEnding = false;
         }
+
+        this.RaiseSelectedItem();
+    }
+
+    // With no new selected item in the batch, the base selects from its own record of selected items. That
+    // record can hold an item from an earlier list, and a new list can have that item again. Thus, the batch
+    // always gives the base the item. An index of -1 that came in the batch clears the selection, and the
+    // base ignores that index when it also has an item.
+    private void KeepSelectedItem()
+    {
+        if (this.SelectedIndex >= 0 || this.indexAtStart < 0)
+        {
+            base.SelectedItem = this.SelectedItem;
+        }
+    }
+
+    private bool IsBound(AvaloniaProperty property) =>
+        BindingOperations.GetBindingExpressionBase(target: this, property: property) is not null;
+
+    private void RaiseSelectedItem()
+    {
+        object? newItem = this.SelectedItem;
+        object? oldItem = this.raisedItem;
+
+        // Compare the references, as the base does. A new list can have a different object that is equal to the
+        // old item, and the binding must get the new object.
+        if (ReferenceEquals(objA: newItem, objB: oldItem))
+        {
+            return;
+        }
+
+        this.raisedItem = newItem;
+        this.RaisePropertyChanged(property: SelectedItemProperty, oldValue: oldItem, newValue: newItem);
     }
 }

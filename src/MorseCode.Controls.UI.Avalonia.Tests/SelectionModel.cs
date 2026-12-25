@@ -78,8 +78,8 @@ internal sealed class SelectionModel(in IReadOnlyList<string> items, in string s
     /// <summary>
     ///     Gives the selected item a new value and announces it.
     /// </summary>
-    /// <param name="value">The new selected item.</param>
-    internal void SetSelected(string value)
+    /// <param name="value">The new selected item, or null for no item.</param>
+    internal void SetSelected(string? value)
     {
         this.selected = value;
 

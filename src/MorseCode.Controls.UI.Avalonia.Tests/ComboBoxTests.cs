@@ -1,8 +1,15 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -19,6 +26,8 @@ namespace MorseCode.Controls.UI.Avalonia.Tests;
 /// </summary>
 public sealed class ComboBoxTests
 {
+    private static readonly string[] AllItems = ["A", "B", "C", "D"];
+
     [Test]
     public Task AListAndThenItsSelectedItemInOneItemApplyTogether() =>
         TestApplication.Run(
@@ -70,6 +79,413 @@ public sealed class ComboBoxTests
                     .IsEquivalentTo(expected: ["null"], ordering: CollectionOrdering.Matching);
 
                 await Assert.That(shown.Box.SelectedItem).IsNull();
+            });
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AListWithoutTheOldItemAndItsSelectedItemWriteNothing(bool listFirst) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+
+                Change items = Change.Items("C", "D");
+                Change selected = Change.Selected(value: "D");
+                model.Post(listFirst ? [items, selected] : [selected, items]);
+                Shown.Settle();
+
+                await Assert.That(model.Writes).IsEmpty();
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "D");
+                await Assert.That(model.Selected).IsEqualTo(expected: "D");
+            });
+
+    [Test]
+    public Task ThePropertyChangesOneTimeForABatch() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+                List<string> changes = [];
+
+                shown.Box.PropertyChanged +=
+                    (_, change) =>
+                    {
+                        if (change.Property == ComboBox.SelectedItemProperty)
+                        {
+                            changes.Add(item: $"{change.OldValue ?? "null"} to {change.NewValue ?? "null"}");
+                        }
+                    };
+
+                model.Post(Change.Items("C", "D"), Change.Selected(value: "D"));
+                Shown.Settle();
+                model.Post(Change.Items("A", "B"));
+                Shown.Settle();
+
+                await Assert.That(changes)
+                    .IsEquivalentTo(expected: ["B to D", "D to null"], ordering: CollectionOrdering.Matching);
+            });
+
+    // A view model that loads its list again often gets new objects that are equal to the old ones. The view
+    // model must then get the object that is in the new list. Two Version objects with the same numbers are equal.
+    [Test]
+    public Task AnEqualItemOfANewListGoesToTheViewModel() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Version oldItem = new(major: 2, minor: 0);
+                Version newItem = new(major: 2, minor: 0);
+                Version[] oldItems = [new(major: 1, minor: 0), oldItem];
+                Version[] newItems = [new(major: 1, minor: 0), newItem];
+                VersionModel model = new();
+                ComboBox box = new() { DataContext = model, ItemsSource = oldItems };
+                model.Selected = oldItem;
+
+                box.Bind(
+                    property: ComboBox.SelectedItemProperty,
+                    binding: new ReflectionBinding(path: "Selected") { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                object? itemAtTheStart = box.SelectedItem;
+
+                box.ItemsSource = newItems;
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemAtTheStart).IsSameReferenceAs(expected: oldItem);
+                await Assert.That(box.SelectedItem).IsSameReferenceAs(expected: newItem);
+                await Assert.That(model.Selected).IsSameReferenceAs(expected: newItem);
+            });
+
+    // Avalonia keeps its own record of the selected items, and an item of an earlier list can stay in it. A
+    // later list that has the item again then selects it, although the view model has no selected item.
+    [Test]
+    public Task AnItemOfAnEarlierListIsNotSelectedAgainWhenTheViewModelHasNoSelectedItem() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["C"], selected: "C");
+                using Shown shown = Shown.InCode(model: model);
+
+                model.Post(Change.Items("D"), Change.Selected(value: "D"));
+                Shown.Settle();
+                model.Post(Change.Items("C", "D"), Change.Selected(value: "C"));
+                Shown.Settle();
+                model.Post(Change.Items("D", "C"), Change.Selected(value: null));
+                Shown.Settle();
+                model.Post(Change.Items("B", "D"));
+                Shown.Settle();
+
+                await Assert.That(model.Writes).IsEmpty();
+                await Assert.That(shown.Box.SelectedItem).IsNull();
+            });
+
+    [Test]
+    public Task AnIndexOfMinusOneThatArrivesWithAListSelectsNothing() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+                string[] newItems = ["D", "B"];
+
+                shown.Box.ItemsSource = newItems;
+                shown.Box.SelectedIndex = -1;
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsNull();
+                await Assert.That(model.Selected).IsNull();
+            });
+
+    [Test]
+    public Task AnErrorOfTheBindingShowsOnTheControl() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+
+                // The property is not a Maybe, thus the converter gives an error.
+                shown.Box.Bind(
+                    property: ComboBox.SelectedItemProperty,
+                    binding: new ReflectionBinding(path: "Selected") { Converter = StringMaybeConverter.Instance });
+
+                Shown.Settle();
+
+                await Assert.That(DataValidationErrors.GetHasErrors(control: shown.Box)).IsTrue();
+            });
+
+    [Test]
+    public Task AStyleCanSelectAndSetTheProperty() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                string[] items = ["A", "B"];
+                ComboBox box = new() { ItemsSource = items };
+
+                box.Styles.Add(
+                    item: new Style(selector: static style => style.OfType<global::Avalonia.Controls.ComboBox>())
+                    {
+                        Setters = { new Setter(property: ComboBox.SelectedItemProperty, value: "B") }
+                    });
+
+                box.Styles.Add(
+                    item: new Style(
+                        selector: static style =>
+                            style.OfType<global::Avalonia.Controls.ComboBox>()
+                                .PropertyEquals(property: ComboBox.SelectedItemProperty, value: "A"))
+                    {
+                        Setters = { new Setter(property: Control.TagProperty, value: "A is selected") }
+                    });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                object? itemAtTheStart = box.SelectedItem;
+                object? tagAtTheStart = box.Tag;
+                box.SelectedIndex = 0;
+                Shown.Settle();
+                object? tagAfterTheChange = box.Tag;
+                window.Close();
+
+                await Assert.That(itemAtTheStart).IsEqualTo(expected: "B");
+                await Assert.That(tagAtTheStart).IsNull();
+                await Assert.That(tagAfterTheChange).IsEqualTo(expected: "A is selected");
+            });
+
+    [Test]
+    [Arguments(BindingMode.OneWay, 0)]
+    [Arguments(BindingMode.OneWayToSource, 1)]
+    public Task ABindingInOneDirectionWritesOnlyInThatDirection(BindingMode mode, int writes) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model, mode: mode);
+
+                shown.Box.SelectedIndex = 0;
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "A");
+                await Assert.That(model.Writes).Count().IsEqualTo(expected: writes);
+            });
+
+    // A handler of SelectionChanged often reads the view model.
+    [Test]
+    public Task TheViewModelHasTheItemOfTheUserWhenSelectionChangedRuns() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+                List<string> selectedAtTheEvent = [];
+                shown.Box.SelectionChanged += (_, _) => selectedAtTheEvent.Add(item: model.Selected ?? "null");
+
+                shown.Box.SelectedIndex = 0;
+
+                await Assert.That(selectedAtTheEvent)
+                    .IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
+            });
+
+    // Only the user and a selected item that the list does not have write to the view model. The seeds are
+    // fixed, thus a failure comes again.
+    [Test]
+    public Task RandomChangesOfTheViewModelWriteNothing() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                List<string> failures = [];
+
+                for (int seed = 0; seed < 100; seed++)
+                {
+                    Random random = new(Seed: seed);
+                    SelectionModel model = new(items: ["A", "B"], selected: "B");
+                    using Shown shown = Shown.InCode(model: model);
+
+                    for (int step = 0; step < 12; step++)
+                    {
+                        string[] list = [.. AllItems.Where(predicate: _ => random.Next(maxValue: 2) == 0)];
+
+                        string? selected =
+                            list.Length == 0 || random.Next(maxValue: 5) == 0
+                                ? null
+                                : list[random.Next(maxValue: list.Length)];
+
+                        Change items = Change.Items(items: list);
+                        Change item = Change.Selected(value: selected);
+                        model.Post(random.Next(maxValue: 2) == 0 ? [items, item] : [item, items]);
+                        Shown.Settle();
+
+                        if (model.Writes.Count > 0 || !Equals(objA: shown.Box.SelectedItem, objB: selected))
+                        {
+                            string writes = string.Join(separator: ", ", values: model.Writes);
+                            failures.Add(item: $"seed {seed}, step {step}: {writes}");
+
+                            break;
+                        }
+                    }
+                }
+
+                await Assert.That(failures).IsEmpty();
+            });
+
+    // Window.Show runs the first layout before the dispatcher runs its next work. A window that takes the
+    // size of its content uses that layout for its size and its place.
+    [Test]
+    public Task AWindowThatTheControlFillsHasItsSizeWhenItOpens() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                (Size opened, Size settled) = OpenAWindowAround(isUsual: false);
+                (Size usual, _) = OpenAWindowAround(isUsual: true);
+
+                await Assert.That(opened).IsEqualTo(expected: usual);
+                await Assert.That(settled).IsEqualTo(expected: usual);
+            });
+
+    // A panel makes a container until the containers fill the screen. A row with no height gets it to make
+    // one for each item.
+    [Test]
+    public Task ARowOfAListHasItsHeightInTheLayoutThatMakesIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                IReadOnlyList<object?> rows =
+                [
+                    .. Enumerable.Range(start: 0, count: 200)
+                        .Select(selector: static _ => new SelectionModel(items: ["A", "B"], selected: "B"))
+                ];
+
+                GivenRowsModel source = new();
+                source.Give(value: new VirtualRows(TotalCount: rows.Count, Offset: 0, Items: rows));
+
+                VirtualizingItemsControl list = new()
+                {
+                    ItemTemplate =
+                        new FuncDataTemplate<SelectionModel>(
+                            build: static (_, _) => Shown.Bound(mode: BindingMode.TwoWay),
+                            supportsRecycling: true),
+                    Source = source
+                };
+
+                Window window = new() { Content = list, Width = 300, Height = 200 };
+                window.Show();
+                int containersAtTheStart = list.GetRealizedContainers().Count();
+                Shown.Settle();
+                window.UpdateLayout();
+                int firstPosition = list.GetRealizedContainers().Min(selector: list.IndexFromContainer);
+                window.Close();
+
+                await Assert.That(containersAtTheStart).IsLessThan(maximum: 20);
+                await Assert.That(firstPosition).IsEqualTo(expected: 0);
+            });
+
+    // A panel that uses its rows again gives a row the next view model in its measure. The combo box of the row
+    // keeps its size and its place in the tree, thus only the batch can ask for the measure.
+    [Test]
+    public Task AViewModelThatALayoutGivesShowsInThatLayout() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                ComboBox box = Shown.Bound(mode: BindingMode.TwoWay);
+
+                ModelInMeasure row = new()
+                {
+                    Child = box,
+                    Next = new SelectionModel(items: ["A", "B"], selected: "B")
+                };
+
+                Window window = new() { Content = row, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                SelectionModel next = new(items: ["C", "D"], selected: "D");
+                row.Next = next;
+                row.InvalidateMeasure();
+                window.UpdateLayout();
+                object? shownItem = box.SelectionBoxItem;
+                window.Close();
+
+                await Assert.That(shownItem).IsEqualTo(expected: "D");
+                await Assert.That(next.Writes).IsEmpty();
+            });
+
+    // With an open list, the end of a batch scrolls to the new item. That scroll runs a layout, which measures
+    // the control while the batch ends.
+    [Test]
+    public Task ABatchEndsWhileTheListIsOpen() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+                shown.Box.IsDropDownOpen = true;
+                shown.Layout();
+
+                model.Post(Change.Items("C", "D"), Change.Selected(value: "D"));
+                Shown.Settle();
+                shown.Layout();
+
+                await Assert.That(model.Writes).IsEmpty();
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "D");
+            });
+
+    // Avalonia writes null and then the value again when it applies a list. Thus, these tests look at the value
+    // that the view model has at the end.
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(false, false)]
+    public Task AComboBoxThatSelectsByValueKeepsTheValueOfTheViewModel(
+        bool hasValueBinding,
+        bool isDataContextFirst) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+
+                using Shown shown =
+                    Shown.ByValue(
+                        model: model,
+                        hasValueBinding: hasValueBinding,
+                        isDataContextFirst: isDataContextFirst);
+
+                string? valueAtTheStart = model.Selected;
+                object? itemAtTheStart = shown.Box.SelectedItem;
+                model.Post(Change.Items("C", "B"));
+                Shown.Settle();
+                string? valueAfterTheList = model.Selected;
+                model.Post(Change.Selected(value: "C"));
+                Shown.Settle();
+
+                await Assert.That(valueAtTheStart).IsEqualTo(expected: "B");
+                await Assert.That(itemAtTheStart).IsEqualTo(expected: "B");
+                await Assert.That(valueAfterTheList).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "C");
+                await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "C");
+            });
+
+    [Test]
+    public Task AComboBoxThatSelectsByItemBatchesAlsoWithASelectedValueBinding() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+                shown.Box.SelectedValueBinding = new ReflectionBinding(path: ".");
+                Shown.Settle();
+
+                model.Post(Change.Items("C", "D"), Change.Selected(value: "D"));
+                Shown.Settle();
+
+                await Assert.That(model.Writes).IsEmpty();
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "D");
+                await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "D");
             });
 
     [Test]
@@ -187,8 +603,51 @@ public sealed class ComboBoxTests
                 await Assert.That(shown.Box.SelectedItem).IsNull();
             });
 
+    private static (Size Opened, Size Settled) OpenAWindowAround(bool isUsual)
+    {
+        SelectionModel model = new(items: ["A long name of an item", "B"], selected: "A long name of an item");
+
+        Window window = new()
+        {
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ContentTemplate =
+                new FuncDataTemplate<SelectionModel>(
+                    build: (_, _) => isUsual ? Shown.UsualBound() : Shown.Bound(mode: BindingMode.TwoWay)),
+            Content = model
+        };
+
+        window.Show();
+        Size opened = window.ClientSize;
+        Shown.Settle();
+        window.UpdateLayout();
+        Size settled = window.ClientSize;
+        window.Close();
+
+        return (Opened: opened, Settled: settled);
+    }
+
+    private sealed class VersionModel
+    {
+        public Version? Selected { get; set; }
+    }
+
+    private sealed class ModelInMeasure : Decorator
+    {
+        public SelectionModel? Next { get; set; }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            if (this.Child is { } child)
+            {
+                child.DataContext = this.Next;
+            }
+
+            return base.MeasureOverride(availableSize: availableSize);
+        }
+    }
+
     // A combo box in a window. It binds to a model and has the first values of the model.
-    private sealed class Shown : System.IDisposable
+    private sealed class Shown : IDisposable
     {
         private readonly Window window;
 
@@ -203,14 +662,50 @@ public sealed class ComboBoxTests
 
         public global::Avalonia.Controls.ComboBox Box { get; }
 
-        public static Shown InCode(SelectionModel model)
+        public static Shown InCode(SelectionModel model, BindingMode mode = BindingMode.TwoWay)
         {
-            ComboBox box = new() { DataContext = model };
+            ComboBox box = Bound(mode: mode);
+            box.DataContext = model;
+
+            return new Shown(box: box, model: model);
+        }
+
+        public static ComboBox Bound(BindingMode mode)
+        {
+            ComboBox box = new();
             box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
 
             box.Bind(
                 property: ComboBox.SelectedItemProperty,
+                binding: new ReflectionBinding(path: "Selected") { Mode = mode });
+
+            return box;
+        }
+
+        public static Shown ByValue(SelectionModel model, bool hasValueBinding, bool isDataContextFirst)
+        {
+            ComboBox box = new();
+
+            if (isDataContextFirst)
+            {
+                box.DataContext = model;
+            }
+
+            // XAML sets the properties of a control between these two calls.
+            box.BeginInit();
+            box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+            if (hasValueBinding)
+            {
+                box.SelectedValueBinding = new ReflectionBinding(path: ".");
+            }
+
+            box.Bind(
+                property: SelectingItemsControl.SelectedValueProperty,
                 binding: new ReflectionBinding(path: "Selected") { Mode = BindingMode.TwoWay });
+
+            box.EndInit();
+            box.DataContext = model;
 
             return new Shown(box: box, model: model);
         }
@@ -236,18 +731,28 @@ public sealed class ComboBoxTests
 
         public static Shown Usual(SelectionModel model)
         {
-            global::Avalonia.Controls.ComboBox box = new() { DataContext = model };
+            global::Avalonia.Controls.ComboBox box = UsualBound();
+            box.DataContext = model;
+
+            return new Shown(box: box, model: model);
+        }
+
+        public static global::Avalonia.Controls.ComboBox UsualBound()
+        {
+            global::Avalonia.Controls.ComboBox box = new();
             box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
 
             box.Bind(
                 property: SelectingItemsControl.SelectedItemProperty,
                 binding: new ReflectionBinding(path: "Selected") { Mode = BindingMode.TwoWay });
 
-            return new Shown(box: box, model: model);
+            return box;
         }
 
         // Runs the work of the dispatcher, which includes the posted changes and the end of a batch.
         public static void Settle() => Dispatcher.UIThread.RunJobs();
+
+        public void Layout() => this.window.UpdateLayout();
 
         public void Dispose() => this.window.Close();
     }

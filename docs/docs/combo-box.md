@@ -72,6 +72,14 @@ joins the other one:
 - Setting `SelectedItem` through a variable typed as Avalonia's `ComboBox` goes straight to the base
   too.
 
+The same choice matters for a style or a listener. When a list and a selected item arrive together,
+this control's property changes once, to the result. Avalonia's property also changes for each step in
+between, such as `null` when the new list doesn't have the old item.
+
+`SelectionChanged` is Avalonia's event, so it can be raised for those steps too. It is raised before
+the binding writes back a selection that the new list lost, so read the selected item from the combo
+box in its handler, and not from the view model.
+
 ## Change both in one transaction
 
 Both changes must reach the UI thread in one piece of dispatcher work.
@@ -84,6 +92,11 @@ A list and a selection that arrive in separate pieces of work still work when th
 first, because the list already has the item when the selection comes.
 
 ## What it does not cover
+
+The control applies the list together with `SelectedItem`. A combo box that binds `SelectedValue`
+instead behaves as Avalonia's does: each change applies as it arrives, and the binding can write
+`null` and then the value again when the list changes. Bind `SelectedItem` when the view model changes
+the list and the selection together.
 
 The control covers replacements of `ItemsSource`. A change inside the same collection, such as
 removing the selected item from an `ObservableCollection`, is handled as Avalonia's combo box

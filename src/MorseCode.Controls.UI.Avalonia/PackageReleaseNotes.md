@@ -274,6 +274,31 @@ no width would never fill the panel, and Avalonia would make a container for eve
 A PlaceholderTemplate that is set or changed while placeholders are on screen now reaches them.
 Before, they kept the old look until Avalonia used their containers for other positions.
 
+Fixed: ComboBox wrote null to the view model before the new selected item when a list and a selected
+item arrived together and the new list did not have the old item, as when a form loads another record.
+The view model took the null as a choice of the user. The control now has a SelectedItem property of
+its own, which changes one time, after the two are applied, so the binding writes nothing back for the
+steps between them. It is no longer the same property as SelectedItem of Avalonia's ComboBox: a
+listener or a style that needs the one change names
+MorseCode.Controls.UI.Avalonia.ComboBox.SelectedItemProperty, and the property of Avalonia still
+changes for each step. SelectionChanged is now raised before the binding writes back a selection that
+the new list lost, where it was raised after.
+
+Fixed: ComboBox could select an item that it had shown with an earlier list, and write it to the view
+model, when a new list had that item again and the view model had no selected item.
+
+Fixed: ComboBox had no style and no size in a layout that ran before the dispatcher did its next work,
+which is so for the first layout of a window and for a template that a layout builds. A dialog with
+SizeToContent and CenterOwner whose content came from a data template opened with no size, and then
+stayed off the center of its owner. A list made containers for more rows than fit on the screen, one
+for each item when the combo box was all of the row. The combo box now has its style, its values, and
+its size in that layout.
+
+Fixed: ComboBox lost the value of a view model that was bound to SelectedValue. When the view opened,
+nothing was selected and the binding wrote null. A later list that still had the item wrote null too.
+A combo box that binds SelectedValue now behaves as the one of Avalonia, and applies each change when
+it arrives. The control applies the list together with SelectedItem only.
+
 New: RunOnDispatcher, an extension method of the Stream and the Cell of SodaFlow. It listens to the
 stream or the cell, and runs the handler on the IDispatcher that the caller gives, such as
 Dispatcher.UIThread. The handler runs after the transaction, in the sequence of the transactions, so
