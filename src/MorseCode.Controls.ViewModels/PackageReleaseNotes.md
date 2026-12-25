@@ -59,19 +59,19 @@ stays until the view model clears it or makes a new one.
 
 New: the overloads of CreateVirtualItemsSource for a collection return an IVirtualItemsSource of
 the row type. It is an IVirtualItemsSource, so the view binds to it as before, and it gives the view
-model these cells. VisibleRows is the rows on screen, and it changes only when a different row
-shows. FirstVisibilityAmount and LastVisibilityAmount say how much of the first and of the last of
-those rows is on screen. ConstructedRows is the rows that the control was given, which is the list
-in Rows with the type of the rows. Reported is the last ReportedRange. Before, a view model could
-read its rows only as a list of object, and had to work out the visible ones itself.
+model these cells. VisibleRowsCell is the rows on screen, and it changes only when a different row
+shows. FirstVisibilityAmountCell and LastVisibilityAmountCell say how much of the first and of the
+last of those rows is on screen. ConstructedRowsCell is the rows that the control was given, which is
+the list in Rows with the type of the rows. ReportedCell is the last ReportedRange. Before, a view
+model could read its rows only as a list of object, and had to work out the visible ones itself.
 
 New: an overload of CreateVirtualItemsSource for a list whose rows all exist, for a view model that
 wants only the virtualization of the row views. It takes a Cell of an IReadOnlyList of rows, where
 the type of a row is a class, so the list goes into VirtualRows without a copy, and an optional
 Stream of scroll positions and of clears. The count is the count of the list, and the rows start at
 position zero. It returns an IVirtualItemsSource of the row type, as the overloads for a collection
-do. VisibleRows is the rows of the list on screen. ConstructedRows is the rows of the list at the
-positions of Constructed, which here is a part of the list in Rows. Each changes only when a
+do. VisibleRowsCell is the rows of the list on screen. ConstructedRowsCell is the rows of the list
+at the positions of Constructed, which here is a part of the list in Rows. Each changes only when a
 different row object is at one of its positions, so an edit elsewhere in the list changes neither.
 With 0.2.x, an app bound TotalCount and Rows to such a list. Without this overload, 0.3.0 would make
 it pass a sink of the report and a stream of positions that never fires.

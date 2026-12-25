@@ -33,9 +33,9 @@ using Avalonia.Threading;
 using MorseCode.Controls.UI.Avalonia;
 using SodaFlow;
 
-public sealed class StatusText(in Cell<string> status) : TextBlock
+public sealed class StatusText(in Cell<string> statusCell) : TextBlock
 {
-    private readonly Cell<string> status = status;
+    private readonly Cell<string> statusCell = statusCell;
     private IListener? listener;
 
     protected override Type StyleKeyOverride => typeof(TextBlock);
@@ -44,7 +44,7 @@ public sealed class StatusText(in Cell<string> status) : TextBlock
     {
         base.OnAttachedToVisualTree(e);
 
-        this.listener = this.status.RunOnDispatcher(Dispatcher.UIThread, text => this.Text = text);
+        this.listener = this.statusCell.RunOnDispatcher(Dispatcher.UIThread, text => this.Text = text);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -68,12 +68,12 @@ public sealed class StatusText : TextBlock
 {
     private IListener? listener;
 
-    public StatusText(Cell<string> status)
+    public StatusText(Cell<string> statusCell)
     {
         this.Loaded += (_, _) =>
         {
             this.listener?.Dispose();
-            this.listener = status.RunOnDispatcher(this.Dispatcher, text => this.Text = text);
+            this.listener = statusCell.RunOnDispatcher(this.Dispatcher, text => this.Text = text);
         };
 
         this.Unloaded += (_, _) =>

@@ -73,7 +73,7 @@ public static CounterViewModel Create(IBindingScheduler bindingScheduler) =>
         ViewModelBase.CreateBase(bindingScheduler, (output, construct) =>
         {
             // The view model does not exist yet. This cell reads its member when the loop closes.
-            Cell<int> step = viewModelLoop.Map(viewModel => viewModel.Step).SwitchC();
+            Cell<int> stepCell = viewModelLoop.Map(viewModel => viewModel.StepCell).SwitchC();
 
             // ... the rest of the graph ...
 
@@ -91,7 +91,7 @@ the continuation runs inside it, so the whole graph still starts from one instan
 without a loop has nothing else to open a transaction, and keeps its `Transaction.Run`.
 
 Inside the loop, the looped cell is a promise about the view model and not the view model. Build
-cells from it, as `step` is built above, but don't read its value before the loop closes: SodaFlow
+cells from it, as `stepCell` is built above, but don't read its value before the loop closes: SodaFlow
 throws if you do. Its [documentation](https://morsecode-software.github.io/SodaFlow/) has the rules
 for loops.
 
@@ -109,7 +109,7 @@ for loops.
 makes the object:
 
 ```csharp
-IListener listener = output.AddListener(count.Listen(Console.WriteLine));
+IListener listener = output.AddListener(countCell.Listen(Console.WriteLine));
 ```
 
 `AddListener` keeps a reference to the listener. The garbage collector therefore does not remove the
