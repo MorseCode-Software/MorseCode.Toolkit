@@ -262,6 +262,43 @@ internal sealed class RowLengths
     }
 
     /// <summary>
+    ///     Finds the first position that shows on a screen that starts at a distance. When rows with no length
+    ///     start at the distance, it is the first of them. Otherwise, it is the position that covers the
+    ///     distance.
+    /// </summary>
+    /// <param name="distance">The distance from the start of the first position.</param>
+    /// <returns>The position, or -1 when there is no position.</returns>
+    public int FirstIndexAt(double distance)
+    {
+        int last = this.IndexAt(distance: distance);
+        double least = distance - Tolerance;
+
+        if (last <= 0 || this.PositionOf(index: last) < least)
+        {
+            return last;
+        }
+
+        int first = 0;
+
+        // The starts are in order. Thus, a binary search finds the first position that starts at the distance.
+        while (first < last)
+        {
+            int middle = first + (last - first) / 2;
+
+            if (this.PositionOf(index: middle) < least)
+            {
+                first = middle + 1;
+            }
+            else
+            {
+                last = middle;
+            }
+        }
+
+        return first;
+    }
+
+    /// <summary>
     ///     Gives the list a new count, and removes each measured length. The estimate stays.
     /// </summary>
     /// <param name="count">The new count.</param>
@@ -278,10 +315,21 @@ internal sealed class RowLengths
     /// </summary>
     /// <param name="index">The first new position.</param>
     /// <param name="count">The number of new positions.</param>
-    public void Insert(int index, int count) =>
+    public void Insert(int index, int count)
+    {
+        // A list that a user follows at its end gets each new row here, and each row before it has a measured length.
+        // No measured length moves then.
+        if (index > this.LastMeasured())
+        {
+            this.Count += count;
+
+            return;
+        }
+
         this.Rebuild(
             count: this.Count + count,
             measured: this.Measured(move: position => position >= index ? position + count : position));
+    }
 
     /// <summary>
     ///     Removes positions. The positions after them move down by the number removed.
@@ -347,6 +395,25 @@ internal sealed class RowLengths
         int rank = this.blockIndexes.BinarySearch(item: index / BlockLength);
 
         return rank >= 0 ? this.blocks[index: rank][index % BlockLength] : double.NaN;
+    }
+
+    // The last position that has a measured length, or -1.
+    private int LastMeasured()
+    {
+        for (int rank = this.blocks.Count - 1; rank >= 0; rank--)
+        {
+            int slot =
+                Array.FindLastIndex(
+                    array: this.blocks[index: rank],
+                    match: static length => !double.IsNaN(d: length));
+
+            if (slot >= 0)
+            {
+                return this.blockIndexes[index: rank] * BlockLength + slot;
+            }
+        }
+
+        return -1;
     }
 
     // The measured lengths, at the positions that the function gives. A negative position drops a length.

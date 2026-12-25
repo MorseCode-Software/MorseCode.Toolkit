@@ -117,6 +117,12 @@ public class VirtualizingItemsControl : ItemsControl
     // length of the area are sums of heights, thus they have small errors.
     private const double EndTolerance = 1;
 
+    // The most scrolls for a position that no scroll puts on the screen.
+    private const int MostMissedScrolls = 3;
+
+    // Avalonia puts a container on whole pixels. Thus, a row at an end of the screen can be off it by less than this.
+    private const double ScreenTolerance = 1.0;
+
     private static readonly FuncTemplate<Panel?> DefaultPanel =
         new(func: static () => new VirtualizingRowPanel());
 
@@ -165,6 +171,9 @@ public class VirtualizingItemsControl : ItemsControl
     // when its row is before the start of the panel, and when the list cannot scroll yet. The control
     // scrolls to it again as for a request, but it has nothing to report.
     private Maybe<int> positionToShow = Maybe<int>.None;
+
+    // The position that the last scrolls did not put on the screen, and the number of those scrolls.
+    private (int Position, int Count) missedScrolls;
 
     // True from rows that came to the screen while the list was at its end until the next scroll.
     private bool isEndPinned;
@@ -466,6 +475,11 @@ public class VirtualizingItemsControl : ItemsControl
             return this.displayMemberTemplate;
         }
     }
+
+    // A panel that is not one of these two is read as a list from top to bottom.
+    private bool IsFromLeftToRight =>
+        this.ItemsPanelRoot is VirtualizingStackPanel { Orientation: Orientation.Horizontal }
+            or VirtualizingRowPanel { Orientation: Orientation.Horizontal };
 
     /// <inheritdoc />
     protected override Type StyleKeyOverride => typeof(ListBox);
@@ -864,6 +878,13 @@ public class VirtualizingItemsControl : ItemsControl
                 return false;
             }
 
+            if (!this.IsOnTheScreen(position: position))
+            {
+                return this.StopsAfterAMiss(position: position);
+            }
+
+            this.missedScrolls = default;
+
             return true;
         }
 
@@ -876,9 +897,51 @@ public class VirtualizingItemsControl : ItemsControl
 
         this.ScrollTo(position: position);
 
-        // A panel that makes no container for the position cannot show it. Without this result, the
-        // control scrolls for the position again at each layout.
-        return this.ContainerFromIndex(index: position) is null;
+        return this.ContainerFromIndex(index: position) is null && this.StopsAfterAMiss(position: position);
+    }
+
+    // Counts a scroll that did not put the position on the screen. The layout after a new measure of the panel brings
+    // the next try. Some panels cannot show the position, for example a panel that makes no container for it. Without a
+    // limit, the control scrolls for the position again at each layout.
+    private bool StopsAfterAMiss(int position)
+    {
+        int count = this.missedScrolls.Position == position ? this.missedScrolls.Count + 1 : 1;
+        bool stops = count >= MostMissedScrolls;
+
+        this.missedScrolls = stops ? default : (Position: position, Count: count);
+
+        if (!stops)
+        {
+            this.ItemsPanelRoot?.InvalidateMeasure();
+        }
+
+        return stops;
+    }
+
+    // True when the scroll viewer of the list shows the container of the position in full, or shows nothing else.
+    private bool IsOnTheScreen(int position)
+    {
+        if (this.ContainerFromIndex(index: position) is not { } container)
+        {
+            return false;
+        }
+
+        // With no scroll viewer in the control, there is no screen to compare the container with.
+        if (this.ScrollerOfTheList() is null
+            || this.ItemsPanelRoot?.FindAncestorOfType<ScrollContentPresenter>() is not { } screen
+            || container.TranslatePoint(point: default, relativeTo: screen) is not { } start)
+        {
+            return true;
+        }
+
+        (double from, double length, double longest) =
+            this.IsFromLeftToRight
+                ? (start.X, container.Bounds.Width, screen.Bounds.Width)
+                : (start.Y, container.Bounds.Height, screen.Bounds.Height);
+
+        double shown = Math.Min(val1: from + length, val2: longest) - Math.Max(val1: from, val2: 0.0);
+
+        return shown >= Math.Min(val1: length, val2: longest) - ScreenTolerance;
     }
 
     // True when the panel put the container of the position before the start of the panel. The
@@ -954,14 +1017,13 @@ public class VirtualizingItemsControl : ItemsControl
     // True when the scroll viewer of the list is at the end of its scroll area.
     private bool IsAtTheEnd()
     {
-        if (this.ItemsPanelRoot is not { } panel || this.ScrollerOfTheList() is not { } scroller)
+        if (this.ScrollerOfTheList() is not { } scroller)
         {
             return false;
         }
 
         (double offset, double viewport, double extent) =
-            panel is VirtualizingStackPanel { Orientation: Orientation.Horizontal }
-                or VirtualizingRowPanel { Orientation: Orientation.Horizontal }
+            this.IsFromLeftToRight
                 ? (scroller.Offset.X, scroller.Viewport.Width, scroller.Extent.Width)
                 : (scroller.Offset.Y, scroller.Viewport.Height, scroller.Extent.Height);
 
@@ -1286,10 +1348,7 @@ public class VirtualizingItemsControl : ItemsControl
 
         Rect viewport = ViewportOf(visual: panel);
 
-        // A panel that is not one of these two is read as a list from top to bottom.
-        bool isHorizontal =
-            panel is VirtualizingStackPanel { Orientation: Orientation.Horizontal }
-                or VirtualizingRowPanel { Orientation: Orientation.Horizontal };
+        bool isHorizontal = this.IsFromLeftToRight;
 
         double firstAmount = 0.0;
 

@@ -451,6 +451,15 @@ The default `ItemsPanel` is `VirtualizingRowPanel`, which comes with this packag
 does not jump when rows of different heights arrive, and when a row above the screen changes height,
 the rows on screen stay where they are.
 
+Give a list of many rows a limited height, for example with a `Grid` row of `*` or with `MaxHeight`.
+A parent such as a `StackPanel`, a `Grid` row of `Auto`, or a `ScrollViewer` around the control gives
+the list no limit. The list is then as high as its rows, up to the height of the window, and scrolls
+by itself. Where other controls share the window, the end of such a list can be outside it.
+
+Give a row whose content loads later, such as a picture, a height from the start, for example with
+`MinHeight`. A scroll to rows that have no height yet can go back. To hide rows, leave them out of the
+list in the view model. A row that is hidden by giving it no height makes the scroll bar too long.
+
 For a list that runs from left to right, set the panel's `Orientation`:
 
 ```xml

@@ -9,6 +9,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -116,6 +117,31 @@ public sealed class VirtualizingRowPanelSnapPointsTests
                 await Assert.That(shown.SnapPointsAcross().Count).IsEqualTo(expected: 0);
             });
 
+    // The setup did not measure most of the last rows. The wheel goes up from the end. Rows come that have other
+    // lengths than the estimate. Each step ends with the start or the end of a row at the edge of the screen.
+    [Test]
+    [Arguments(Orientation.Vertical, SnapPointsAlignment.Near)]
+    [Arguments(Orientation.Vertical, SnapPointsAlignment.Far)]
+    [Arguments(Orientation.Horizontal, SnapPointsAlignment.Near)]
+    [Arguments(Orientation.Horizontal, SnapPointsAlignment.Far)]
+    public Task AStepOfTheWheelUpIntoRowsThatDidNotShowEndsAtASnapPoint(
+        Orientation orientation,
+        SnapPointsAlignment alignment) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownSnap shown = new(orientation: orientation, alignment: alignment);
+                shown.ScrollTo(offset: ShownSnap.Lengths.Sum());
+
+                for (int step = 0; step < 6; step++)
+                {
+                    shown.Wheel(steps: 1);
+
+                    await Assert.That(shown.DistanceFromTheEdge(alignment: alignment))
+                        .IsLessThanOrEqualTo(maximum: 1);
+                }
+            });
+
     // A scroll presenter of Avalonia can subscribe before it reads the snap points. Thus, the panel tells a new
     // subscriber at its next arrange.
     [Test]
@@ -129,6 +155,20 @@ public sealed class VirtualizingRowPanelSnapPointsTests
 
                 await Assert.That(shown.HorizontalEvents).IsEqualTo(expected: 1);
                 await Assert.That(shown.VerticalEvents).IsEqualTo(expected: 1);
+            });
+
+    // A handler that the scroll viewer removed gets no event for a change of the rows.
+    [Test]
+    [Arguments(Orientation.Vertical)]
+    [Arguments(Orientation.Horizontal)]
+    public Task AHandlerThatWasRemovedGetsNoSnapPointEvent(Orientation orientation) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownSnap shown = new(orientation: orientation, alignment: SnapPointsAlignment.Near);
+                shown.ScrollTo(offset: 0);
+
+                await Assert.That(shown.CallsAfterUnsubscribe()).IsEqualTo(expected: 0);
             });
 
     // The setup measured the rows between these offsets. Thus, their positions do not change, and the panel does not
@@ -357,6 +397,24 @@ public sealed class VirtualizingRowPanelSnapPointsTests
             this.Settle();
         }
 
+        // The distance between an edge of the screen and the nearest row edge of the same kind.
+        public double DistanceFromTheEdge(SnapPointsAlignment alignment)
+        {
+            Rect screen = new(size: this.Scroller.Viewport);
+
+            return this.items.GetRealizedContainers()
+                .Min(
+                    selector: container =>
+                        Math.Abs(
+                            value: (this.orientation, alignment) switch
+                            {
+                                (Orientation.Vertical, SnapPointsAlignment.Near) => container.Bounds.Top,
+                                (Orientation.Vertical, _) => container.Bounds.Bottom - screen.Bottom,
+                                (_, SnapPointsAlignment.Near) => container.Bounds.Left,
+                                _ => container.Bounds.Right - screen.Right
+                            }));
+        }
+
         // The snap points of the panel in the direction of the list.
         public IReadOnlyList<double> SnapPoints(SnapPointsAlignment alignment) =>
             this.SnapPointsOf(orientation: this.orientation, alignment: alignment);
@@ -377,6 +435,27 @@ public sealed class VirtualizingRowPanelSnapPointsTests
             }
 
             this.Settle();
+        }
+
+        // Adds a handler to each snap point event and removes it. The result is the number of its calls in a layout
+        // that comes after a change of a row.
+        public int CallsAfterUnsubscribe()
+        {
+            int calls = 0;
+
+            if (this.Panel is IScrollSnapPointsInfo info)
+            {
+                info.HorizontalSnapPointsChanged += Handle;
+                info.VerticalSnapPointsChanged += Handle;
+                info.HorizontalSnapPointsChanged -= Handle;
+                info.VerticalSnapPointsChanged -= Handle;
+            }
+
+            this.Resize(index: 0, length: 60);
+
+            return calls;
+
+            void Handle(object? sender, RoutedEventArgs e) => calls++;
         }
 
         public void ClearEvents()

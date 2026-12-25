@@ -67,10 +67,11 @@ is on screen: it scrolls again after the row has arrived and been laid out, and 
 once, then. While a request waits for its row, the control does not scroll, unless the position
 leaves the screen. A scroll by the user, or a call of ScrollIntoView, ends that wait: the control
 does not scroll back and does not report the request, which stays in the source until the view
-model clears it or makes a new one. A request for a position that already has its row is reported
-as before, after one scroll, except in the case of the next paragraph. A control of your own that
-reads an IVirtualItemsSource must do the same, and the remarks of IVirtualItemsSource.ScrollRequest
-now say so.
+model clears it or makes a new one. A request for a position that already has its row is also
+reported only when that row is on screen after the scroll. If it is not, the control scrolls again
+after the next layout. A panel that cannot show the position gets three scrolls, and the control then
+reports the request. A control of your own that reads an IVirtualItemsSource must wait for the row
+too, and the remarks of IVirtualItemsSource.ScrollRequest now say so.
 
 Fixed: a scroll request for a position that already had its row could be reported as handled while
 that row was partly above the screen. When the count dropped while the list was far down, so that
@@ -213,6 +214,11 @@ its start, center, or end as the alignment says, from the same sums that place t
 ScrollViewer.VerticalSnapPointsType, or HorizontalSnapPointsType for a list from left to right, on
 the control. A row the panel has not shown yet counts at the average height, so a snap to such a
 row can stop a little off its edge, and it stays there when the row shows.
+In a parent that does not limit the height of the list, such as a StackPanel or a ScrollViewer around
+the control, the list is as high as its rows only up to the height of the window, and then scrolls by
+itself. Before, it was as high as all of its rows, and only a ScrollViewer around it could scroll
+them. Give a list of many rows a limited height. Give a row whose content loads later, such as a
+picture, a height from the start too: a scroll to rows that have no height yet can go back.
 Another virtualizing panel in ItemsPanel still works.
 With VirtualizingStackPanel, rows of different heights can move the rows on screen when they
 arrive, and a placeholder must be about as high as a row. The Bounds of a container in
