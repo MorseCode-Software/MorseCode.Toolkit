@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The targets of MorseCode.Controls.ViewModels, which it references. No UI framework is in this project. -->
+    <PropertyGroup>
+        <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+        <IsAotCompatible>true</IsAotCompatible>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <PackageId>MorseCode.Controls.UI</PackageId>
+        <MinVerTagPrefix>morsecode-controls-ui-</MinVerTagPrefix>
+        <Product>MorseCode.Controls.UI</Product>
+        <Title>MorseCode.Controls.UI</Title>
+        <Description>The code that the UI packages of the MorseCode toolkit share. It has no public API. The package for a UI framework brings it in.</Description>
+        <PackageIcon>MorseCode.png</PackageIcon>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <AssemblyName>MorseCode.Controls.UI</AssemblyName>
+        <RootNamespace>MorseCode.Controls.UI</RootNamespace>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    </PropertyGroup>
+
+    <!-- VirtualItemList holds the VirtualRows that a view model gives. -->
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Controls.ViewModels\MorseCode.Controls.ViewModels.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\MorseCode.Controls.ViewModels\IsExternalInit.cs" Link="IsExternalInit.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="ItemChange.cs"/>
+        <Compile Include="RowLengths.cs"/>
+        <Compile Include="RowPlaceholder.cs"/>
+        <Compile Include="VirtualItemList.cs"/>
+    </ItemGroup>
+
+    <!--
+        Each type is internal. A change to a member that a UI package calls is a breaking change, as if the
+        member was public. CONTRIBUTING.md has the rule, and Verify-Binary-Compatibility in build.cake
+        enforces it.
+    -->
+    <ItemGroup>
+        <InternalsVisibleTo Include="MorseCode.Controls.UI.Avalonia"/>
+        <InternalsVisibleTo Include="MorseCode.Controls.UI.Avalonia.Tests"/>
+        <InternalsVisibleTo Include="MorseCode.Controls.UI.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="..\..\logo\MorseCode.png" Pack="true" PackagePath="\">
+            <Link>MorseCode.png</Link>
+        </None>
+        <None Include="README.md" Pack="true" PackagePath="\"/>
+    </ItemGroup>
+
+</Project>

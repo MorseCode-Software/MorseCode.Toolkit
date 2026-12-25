@@ -5,7 +5,8 @@ title: Which package do I install?
 # Which package do I install?
 
 > [!NOTE]
-> This page describes version 0.4.0 of `MorseCode.Controls.UI.Wpf`, which is not yet on nuget.org.
+> This page describes version 0.3.2 of `MorseCode.Controls.UI.Avalonia`, which is not yet on
+> nuget.org.
 
 The packages version independently, and all of them are pre-1.0.
 
@@ -14,8 +15,9 @@ The packages version independently, and all of them are pre-1.0.
 | `MorseCode.Mvvm` | You write view models on SodaFlow. | `SodaFlow.Bindable.ObjectModel`, `MorseCode.StagedConstruction` |
 | `MorseCode.StagedConstruction` | You want to build immutable objects in ordered stages. | Nothing |
 | `MorseCode.Controls.ViewModels` | Your view models give their data to a control of this toolkit. | `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Collections`, `SodaFlow.Functional`, `MorseCode.Mvvm` |
-| `MorseCode.Controls.UI.Avalonia` | Your views are Avalonia, and bind to view models on SodaFlow. | `Avalonia`, `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Functional`, `MorseCode.Controls.ViewModels` |
+| `MorseCode.Controls.UI.Avalonia` | Your views are Avalonia, and bind to view models on SodaFlow. | `Avalonia`, `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Functional`, `MorseCode.Controls.UI`, `MorseCode.Controls.ViewModels` |
 | `MorseCode.Controls.UI.Wpf` | Your views are WPF, and bind to view models on SodaFlow. | `SodaFlow`, `SodaFlow.Functional` |
+| `MorseCode.Controls.UI` | Never by itself. The package for your UI framework brings it in. | `MorseCode.Controls.ViewModels` |
 | `MorseCode.Analyzers` | You want the build to report code that breaks the conventions MorseCode writes C# with. | Nothing |
 
 ## MorseCode.Mvvm
@@ -128,8 +130,8 @@ build warns about it. Give the library both targets:
 dotnet add package MorseCode.Controls.UI.Wpf
 ```
 
-WPF controls and helpers for views that bind to view models on SodaFlow. Reference it from the project that holds your views.
-It holds:
+WPF controls and helpers for views that bind to view models on SodaFlow. Reference it from the
+project that holds your views. It holds:
 
 - `ComboBox`, a drop-in replacement for WPF's, which applies a new list and a new selected item
   together. Use it in its place. See [ComboBox](combo-box.md).
@@ -140,6 +142,11 @@ It holds:
   thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
 It targets `net472`, `net8.0-windows`, and `net10.0-windows`.
+
+## MorseCode.Controls.UI
+
+The code that the packages for the UI frameworks share. It has no public API, so don't reference it
+yourself. NuGet installs it with `MorseCode.Controls.UI.Avalonia`.
 
 ## MorseCode.Analyzers
 
@@ -167,10 +174,10 @@ the packages of a project that uses it. It needs the .NET 7 SDK or later, or Vis
 ## Trimming and native AOT
 
 The .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm`,
-`MorseCode.Controls.ViewModels`, and `MorseCode.Controls.UI.Avalonia`, and the .NET 10 build of
-`MorseCode.Controls.UI.Avalonia`, are marked as compatible with trimming and native AOT. The other
-builds aren't marked. `MorseCode.Controls.UI.Wpf` isn't marked either, because WPF doesn't support
-trimming or native AOT.
+`MorseCode.Controls.ViewModels`, `MorseCode.Controls.UI`, and `MorseCode.Controls.UI.Avalonia`, and
+the .NET 10 build of `MorseCode.Controls.UI.Avalonia`, are marked as compatible with trimming and
+native AOT. The other builds aren't marked. `MorseCode.Controls.UI.Wpf` isn't marked either, because
+WPF doesn't support trimming or native AOT.
 
 The mark covers the code of these packages. `SodaFlow.Core` 6, which they depend on, carries the
 same mark on its .NET 8 build.
@@ -180,7 +187,8 @@ same mark on its .NET 8 build.
 A package of this repository states its dependency on another package of this repository, and its
 dependency on a SodaFlow package, as a range that ends before the next breaking version.
 `MorseCode.Mvvm` depends on `MorseCode.StagedConstruction` this way, `MorseCode.Controls.ViewModels`
-on `MorseCode.Mvvm`, and `MorseCode.Controls.UI.Avalonia` on `MorseCode.Controls.ViewModels`.
+on `MorseCode.Mvvm`, and `MorseCode.Controls.UI.Avalonia` on `MorseCode.Controls.ViewModels` and
+`MorseCode.Controls.UI`.
 
 On its own, NuGet never picks a version past the end of a range. If your project asks for one
 directly, NuGet uses it and warns with NU1608. Don't ignore that warning: the pairing can fail at

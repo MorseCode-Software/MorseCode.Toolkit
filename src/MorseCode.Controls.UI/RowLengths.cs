@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace MorseCode.Controls.UI.Avalonia;
+namespace MorseCode.Controls.UI;
 
 /// <summary>
 ///     The length of each position of a list in the direction of its panel. A position whose row the panel

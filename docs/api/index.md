@@ -39,7 +39,8 @@ the methods that build it. It depends on `MorseCode.Mvvm` and SodaFlow, and on n
 the project of your view models can reference it.
 
 `MorseCode.Controls.UI.Avalonia` holds the Avalonia controls. It depends on
-`MorseCode.Controls.ViewModels`, so a project of views gets that package too.
+`MorseCode.Controls.ViewModels`, so a project of views gets that package too. It also brings in
+`MorseCode.Controls.UI`, which has no public API and so no pages here.
 
 `MorseCode.Controls.UI.Wpf` holds the controls and helpers for WPF. It depends on SodaFlow only.
 

@@ -68,29 +68,28 @@
         <ProjectReference Include="..\MorseCode.Controls.ViewModels\MorseCode.Controls.ViewModels.csproj"/>
     </ItemGroup>
 
+    <!-- The list and the lengths of the rows, which have no UI framework in them. Their types are internal. -->
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Controls.UI\MorseCode.Controls.UI.csproj"/>
+    </ItemGroup>
+
     <ItemGroup>
         <Compile Include="..\MorseCode.Controls.ViewModels\Argument.cs" Link="Argument.cs"/>
-        <Compile Include="..\MorseCode.Controls.ViewModels\IsExternalInit.cs" Link="IsExternalInit.cs"/>
     </ItemGroup>
 
     <ItemGroup>
         <Compile Include="ComboBox.cs"/>
-        <Compile Include="ItemChange.cs"/>
         <Compile Include="MaybeConversion.cs"/>
         <Compile Include="MaybeConverter.cs"/>
         <Compile Include="MaybeConverter.Generic.cs"/>
-        <Compile Include="RowLengths.cs"/>
-        <Compile Include="RowPlaceholder.cs"/>
         <Compile Include="RowSnapPoints.cs"/>
         <Compile Include="RunOnDispatcherExtensions.cs"/>
         <Compile Include="VirtualizingItemsControl.cs"/>
-        <Compile Include="VirtualItemList.cs"/>
         <Compile Include="VirtualizingRowPanel.cs"/>
     </ItemGroup>
 
     <!--
-        VirtualItemList and RowLengths are internal. The tests check the events that the list raises, and
-        the sums of the lengths.
+        RowSnapPoints and the constructor of the control for a test are internal.
     -->
     <ItemGroup>
         <InternalsVisibleTo Include="MorseCode.Controls.UI.Avalonia.Tests"/>

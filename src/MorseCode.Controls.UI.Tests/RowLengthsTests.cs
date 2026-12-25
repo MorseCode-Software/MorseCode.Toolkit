@@ -6,7 +6,7 @@ using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
-namespace MorseCode.Controls.UI.Avalonia.Tests;
+namespace MorseCode.Controls.UI.Tests;
 
 /// <summary>
 ///     Checks <see cref="RowLengths" /> against a list that keeps each length and adds them one at a time.

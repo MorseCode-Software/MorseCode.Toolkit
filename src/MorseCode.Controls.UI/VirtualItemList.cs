@@ -5,10 +5,10 @@ using System.Collections.Specialized;
 using System.Linq;
 using MorseCode.Controls.ViewModels;
 
-namespace MorseCode.Controls.UI.Avalonia;
+namespace MorseCode.Controls.UI;
 
 /// <summary>
-///     The list that a <see cref="VirtualizingItemsControl" /> gives to Avalonia. It
+///     The list that a virtualizing control gives to its UI framework. It
 ///     has one position for each item of the whole list. A position that the rows
 ///     cover holds one of the rows. Each other position holds a
 ///     <see cref="RowPlaceholder" />.
@@ -20,7 +20,7 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     </para>
 ///     <para>
 ///         An update raises an event only for a change of the length. For an event at
-///         a position, Avalonia builds the container of the position again. The control
+///         a position, the framework builds the container of the position again. The control
 ///         shows a changed item in the container that the position has.
 ///     </para>
 /// </remarks>
@@ -80,7 +80,7 @@ internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCo
     /// <returns>
     ///     Those of the positions that were in the list before and that hold a different item
     ///     now. The list raises no event for them. After a reset there are none, because
-    ///     Avalonia then builds each container again.
+    ///     the framework then builds each container again.
     /// </returns>
     public IEnumerable<ItemChange> Update(VirtualRows newRows, Func<IEnumerable<int>> positions)
     {
@@ -148,7 +148,7 @@ internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCo
     }
 
     /// <summary>
-    ///     Tells the listeners that the item of a position changed. Avalonia then builds the
+    ///     Tells the listeners that the item of a position changed. The framework then builds the
     ///     container of the position again.
     /// </summary>
     /// <param name="change">A change that <see cref="Update" /> gave.</param>

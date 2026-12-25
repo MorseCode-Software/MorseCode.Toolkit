@@ -46,6 +46,11 @@ The documentation site is at <https://morsecode-software.github.io/MorseCode.Too
   [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Controls.ViewModels.svg)](https://www.nuget.org/packages/MorseCode.Controls.ViewModels/)
   [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Controls.ViewModels.svg)](https://www.nuget.org/packages/MorseCode.Controls.ViewModels/)
 
+- **MorseCode.Controls.UI**: the code that the packages for the UI frameworks share. It has no public
+  API, and comes with the package for your framework.<br>
+  [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Controls.UI.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI/)
+  [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Controls.UI.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI/)
+
 - **MorseCode.Controls.UI.Avalonia**: Avalonia controls for views that bind to view models
   on SodaFlow. `ComboBox` is a drop-in replacement for Avalonia's that applies a new list and a new
   selected item together, so a view model that changes both in one update keeps the selection it

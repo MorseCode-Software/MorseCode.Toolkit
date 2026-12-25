@@ -1,3 +1,9 @@
+0.3.2
+
+The list and the row lengths of VirtualizingItemsControl are now in a package of their own,
+MorseCode.Controls.UI, which the package for WPF will use too. This package depends on it, at
+[0.1.0, 0.2.0-0.0). The types were internal, and still are. The controls do not change.
+
 0.3.1
 
 Fixed: SelectedValue of ComboBox keeps the value of the selected item when a new list still has that

@@ -14,6 +14,8 @@
   <Project Path="MorseCode.Controls.ViewModels/MorseCode.Controls.ViewModels.csproj" />
   <Project Path="MorseCode.Controls.ViewModels.NetStandardClient/MorseCode.Controls.ViewModels.NetStandardClient.csproj" />
   <Project Path="MorseCode.Controls.ViewModels.Tests/MorseCode.Controls.ViewModels.Tests.csproj" />
+  <Project Path="MorseCode.Controls.UI/MorseCode.Controls.UI.csproj" />
+  <Project Path="MorseCode.Controls.UI.Tests/MorseCode.Controls.UI.Tests.csproj" />
   <Project Path="MorseCode.Controls.UI.Avalonia/MorseCode.Controls.UI.Avalonia.csproj" />
   <Project Path="MorseCode.Controls.UI.Avalonia.Tests/MorseCode.Controls.UI.Avalonia.Tests.csproj" />
   <Project Path="MorseCode.Controls.UI.Wpf/MorseCode.Controls.UI.Wpf.csproj" />

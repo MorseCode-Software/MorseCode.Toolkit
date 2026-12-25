@@ -1,4 +1,4 @@
-namespace MorseCode.Controls.UI.Avalonia;
+namespace MorseCode.Controls.UI;
 
 /// <summary>
 ///     The item of one position of a <see cref="VirtualItemList" /> before and after

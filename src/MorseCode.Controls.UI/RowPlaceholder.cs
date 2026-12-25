@@ -1,4 +1,4 @@
-namespace MorseCode.Controls.UI.Avalonia;
+namespace MorseCode.Controls.UI;
 
 /// <summary>
 ///     The item at a position that the rows do not cover yet.
