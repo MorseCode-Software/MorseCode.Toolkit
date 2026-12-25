@@ -173,25 +173,29 @@ The samples reference published packages at a pinned version. Moving them to the
 change of its own, made in a pull request with the lock files that the restore rewrites.
 
 The site is built from `main`, so a page can describe a version before nuget.org lists it. Such a
-page says so in a note under its title. Remove each note, in a pull request, once nuget.org lists
-the version of the package that the page needs:
+page says so in a note under its title:
 
-- `MorseCode.StagedConstruction` 0.3.0: `docs/docs/staged-construction.md` and
-  `docs/docs/multi-stage.md`.
-- `MorseCode.Mvvm` 0.3.0: `docs/docs/view-models.md`, and `docs/docs/continuation-rules.md`, whose
+```markdown
+> [!NOTE]
+> This page describes version 1.2.3, which is not yet on nuget.org.
+```
+
+Remove each note, in a pull request, once nuget.org lists the version of the package that the page
+needs:
+
+- `MorseCode.StagedConstruction`: `docs/docs/staged-construction.md` and `docs/docs/multi-stage.md`.
+- `MorseCode.Mvvm`: `docs/docs/view-models.md`, and `docs/docs/continuation-rules.md`, whose
   examples build on `ViewModelBase`.
-- `MorseCode.Controls.UI.Avalonia` 0.3.0: `docs/docs/packages.md`,
-  `docs/docs/virtualizing-items-control.md`, `docs/docs/write-a-control.md`,
-  `docs/docs/combo-box.md`, and `docs/docs/maybe-converter.md`. This package depends on the other
-  libraries at 0.3.0, so they are listed by then. `packages.md` describes all of them, and
-  `MorseCode.Controls.UI.Wpf` too, so wait for that package as well before you remove its note.
-- `MorseCode.Controls.UI.Wpf` 0.3.0: `docs/docs/run-on-dispatcher.md`, once
-  `MorseCode.Controls.UI.Avalonia` 0.3.0 is listed too.
+- `MorseCode.Controls.ViewModels` and `MorseCode.Controls.UI.Avalonia`:
+  `docs/docs/virtualizing-items-control.md` and `docs/docs/write-a-control.md`.
+- `MorseCode.Controls.UI.Avalonia`: `docs/docs/combo-box.md` and `docs/docs/maybe-converter.md`.
+- `MorseCode.Controls.UI.Avalonia` and `MorseCode.Controls.UI.Wpf`:
+  `docs/docs/run-on-dispatcher.md`.
+- Every library that the page describes at the new version: `docs/docs/packages.md`.
 
-The pages of the analyzers do this another way. They install `MorseCode.Analyzers` 0.1.2, the
-newest version on nuget.org, and mark each behavior that only 0.1.3 has with "From version 0.1.3".
-Once nuget.org lists `MorseCode.Analyzers` 0.1.3, in a pull request, change `Version="0.1.2"` to
-`Version="0.1.3"` in `docs/docs/named-argument-order.md`, `docs/docs/explicit-cast.md`, and
-`docs/docs/primary-constructor-parameter.md`. Then take out each mark of 0.1.3 on those pages and
-on `docs/docs/packages.md`, such as "From version 0.1.3" or "from 0.1.3", so that each sentence
-states the behavior as it is.
+The pages of the analyzers do this another way: `docs/docs/named-argument-order.md`,
+`docs/docs/explicit-cast.md`, and `docs/docs/primary-constructor-parameter.md`. They install the
+newest version of `MorseCode.Analyzers` on nuget.org, and mark each behavior that only a later
+version has with a phrase such as "From version 1.2.3". Once nuget.org lists that version, in a pull
+request, change the `Version` of the package reference on the three pages. Then take out each mark
+on them and on `docs/docs/packages.md`, so that each sentence states the behavior as it is.
