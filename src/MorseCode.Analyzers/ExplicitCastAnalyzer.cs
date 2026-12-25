@@ -284,6 +284,13 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
             return "call a method that converts each element, with a name that says what it does";
         }
 
+        // A foreach over an IDictionary uses the enumerator of IDictionary. OfType uses the IEnumerable, which gives
+        // a KeyValuePair for a generic dictionary. There, OfType gives no element, and the loop does nothing.
+        if (IsDictionaryEntry(type: target))
+        {
+            return "use a generic dictionary, or suppress the rule and give the reason";
+        }
+
         if (conversion.IsUnboxing || conversion.IsReference || (!element.IsValueType && !target.IsValueType))
         {
             return "use a sequence of that type, or filter it with OfType";
@@ -298,6 +305,17 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
             ? "keep the elements in a type of the right size, or convert them in one place with a name"
             : "change the code so that the conversion is not necessary";
     }
+
+    private static bool IsDictionaryEntry(ISymbol type) =>
+        type is
+        {
+            Name: "DictionaryEntry",
+            ContainingNamespace:
+            {
+                Name: "Collections",
+                ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+            }
+        };
 
     // The way out that suits the conversion. The order matters. A cast from dynamic runs an explicit conversion
     // when the code runs. The code without the cast runs an implicit one, thus no other advice is correct for it.

@@ -48,6 +48,12 @@ of each argument's operation to the argument of the list that holds it, so any s
 argument. The new code fix reads the order from the rule, so it no longer puts a call that is in order
 out of order, or puts a positional argument after a named one, which does not compile.
 
+Fixed: MC0001 reported a call that the compiler puts out of order. An interpolated string handler can
+take the value of a different parameter, by InterpolatedStringHandlerArgument, and the compiler wants
+that argument first (CS8950). When its parameter comes after the handler, no call in the order of the
+parameters compiles, so only a suppression removed the warning. A method, a constructor, or an indexer
+with such a handler now gets no report. The compiler gives CS8947 on such a definition.
+
 Fixed: MC0002 said that a cast is not needed wherever an implicit conversion exists, but a cast can
 choose something even then. (double)sum / count divides doubles and not integers, (object)a ==
 (object)b compares references and not text, and ((IShape)square).Sides reaches a member that the

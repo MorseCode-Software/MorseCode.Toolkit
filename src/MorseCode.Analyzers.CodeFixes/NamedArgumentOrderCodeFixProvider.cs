@@ -203,7 +203,8 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                || (effects == 1 && evaluations.All(predicate: static evaluation => evaluation != Evaluation.Read));
     }
 
-    // True when the argument declares or writes a variable, and a different argument of the list has its name.
+    // True when the argument declares or writes a variable, and a different argument of the list has its name. A
+    // name before a colon is the name of a parameter or a member, and it reads no variable.
     private static bool SetsANameOfAnother(
         SemanticModel model,
         SyntaxNode argument,
@@ -219,7 +220,9 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                && arguments
                    .Where(predicate: other => other != argument)
                    .SelectMany(selector: static other => other.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                   .Any(predicate: name => set.Contains(item: name.Identifier.ValueText));
+                   .Any(
+                       predicate: name =>
+                           name.Parent is not NameColonSyntax && set.Contains(item: name.Identifier.ValueText));
     }
 
     // The names of the variables that a node declares or writes. A write is an assignment, a compound
@@ -246,10 +249,11 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         };
 
     // The names in the target of a write: a name alone, also in parentheses, and each such name of a tuple. A
-    // field of a struct local or a struct parameter gives the name of that variable.
+    // field of a struct local or a struct parameter gives the name of that variable. A discard is no variable.
     private static IEnumerable<string> NamesIn(SemanticModel model, ExpressionSyntax target) =>
         target switch
         {
+            IdentifierNameSyntax name when model.GetSymbolInfo(expression: name).Symbol is IDiscardSymbol => [],
             IdentifierNameSyntax name => [name.Identifier.ValueText],
             ParenthesizedExpressionSyntax parenthesized => NamesIn(model: model, target: parenthesized.Expression),
             TupleExpressionSyntax tuple =>

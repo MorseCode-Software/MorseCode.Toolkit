@@ -40,6 +40,7 @@ internal static class Sample
         using System.Collections;
         using System.Collections.Generic;
         using System.Linq;
+        using System.Runtime.CompilerServices;
         using System.Xml.Linq;
 
         public record Pair(int First, int Second);
@@ -101,6 +102,16 @@ internal static class Sample
             public int Length { get; }
         }
 
+        [InterpolatedStringHandler]
+        public readonly struct Text
+        {
+            public Text(int literalLength, int formattedCount, int level) { }
+
+            public void AppendLiteral(string value) { }
+
+            public void AppendFormatted<T>(T value) { }
+        }
+
         public static class Extensions
         {
             public static int Minus(this string self, int first, int second) => first - second;
@@ -117,6 +128,12 @@ internal static class Sample
             public static int Rest(int first, params int[] rest) => first + rest.Length;
 
             public static int Optional(int a = 1, int b = 2, int c = 3) => a + b + c;
+
+            public static void Parts(out int first, out int second) => first = second = 0;
+
+            public static int Counted(int count, int value) => count + value;
+
+            public static void Log([InterpolatedStringHandlerArgument("level")] Text message, int level) { }
 
             public static int Next() => 0;
 
@@ -166,6 +183,12 @@ internal static class Sample
                     b: 2, // two
                     a: 1 // one
                 );
+                Log(level: 3, message: $"a{x}");
+                int count = 0;
+                /* expect: MC0001+fix */
+                Parts(second: out _, first: out _);
+                /* expect: MC0001+fix */
+                Counted(value: count++, count: 1);
                 int written;
                 /* expect: MC0001 */
                 Three(c: written = 5, b: 1, a: written);
@@ -190,6 +213,7 @@ internal static class Sample
                 IEnumerable<object> objects,
                 IEnumerable<Fahrenheit> readings,
                 IEnumerable<int?> maybes,
+                IDictionary entries,
                 Sides sides)
             {
                 /* expect: MC0002 */
@@ -216,6 +240,8 @@ internal static class Sample
                 foreach (Celsius reading in readings) { _ = reading; }
                 /* expect: MC0002 */
                 foreach (int number in maybes) { _ = number; }
+                /* expect: MC0002 */
+                foreach (DictionaryEntry entry in entries) { _ = entry; }
                 foreach (var value in objects) { _ = value; }
                 /* expect: MC0002 */
                 _ = from string text in objects select text;

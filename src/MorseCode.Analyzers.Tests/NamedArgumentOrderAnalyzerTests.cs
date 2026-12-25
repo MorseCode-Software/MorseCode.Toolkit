@@ -83,6 +83,55 @@ internal sealed class NamedArgumentOrderAnalyzerTests
             {
         """;
 
+    // Methods, an indexer, and a constructor with an interpolated string handler. After, Two, the indexer, and the
+    // constructor each have the handler before a parameter that it takes.
+    private const string HandlerDeclarations =
+        """
+        using System;
+        using System.Runtime.CompilerServices;
+
+        namespace Mine
+        {
+            public sealed class InterpolatedStringHandlerArgumentAttribute(string argument) : Attribute
+            {
+                public string Argument { get; } = argument;
+            }
+        }
+
+        [InterpolatedStringHandler]
+        public readonly struct Text
+        {
+            public Text(int literalLength, int formattedCount, int first) { }
+
+            public Text(int literalLength, int formattedCount, int first, int second) { }
+
+            public void AppendLiteral(string value) { }
+
+            public void AppendFormatted<T>(T value) { }
+        }
+
+        public sealed class Log
+        {
+            public Log([InterpolatedStringHandlerArgument("level")] Text message, int level) { }
+
+            public int this[[InterpolatedStringHandlerArgument("level")] Text message, int level] => level;
+
+            public static void After([InterpolatedStringHandlerArgument("level")] Text message, int level) { }
+
+            public static void Two(
+                int first,
+                [InterpolatedStringHandlerArgument("first", "second")] Text message,
+                int second) { }
+
+            public static void Before(
+                int level,
+                [InterpolatedStringHandlerArgument("level")] Text message,
+                int other) { }
+
+            public static void Mine([Mine.InterpolatedStringHandlerArgument("level")] string message, int level) { }
+        }
+        """;
+
     // Each one of these calls has its arguments in the order of the parameters, or has no names.
     [Test]
     public async Task ArgumentsInTheOrderOfTheParametersGiveNoReport()
@@ -517,6 +566,73 @@ internal sealed class NamedArgumentOrderAnalyzerTests
         await Assert.That(found[0].GetMessage())
             .IsEqualTo(
                 expected: "The arguments of Grid.this[int, int] are not in the order of its parameters: row, column");
+    }
+
+    // A handler of an interpolated string can take the value of a different parameter. The compiler asks for that
+    // argument first (CS8950). When its parameter comes after the handler, no call in the order of the parameters
+    // compiles, thus the rule gives no report. A handler that takes an earlier parameter does not change the
+    // rule. An attribute with the same name in a different namespace does not either.
+    [Test]
+    public async Task ACallThatAHandlerPutsOutOfOrderGivesNoReport()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    source: HandlerDeclarations
+                            + """
+
+                              public static class Calls
+                              {
+                                  public static void Run(int x, Log log)
+                                  {
+                                      Log.After(level: 3, message: $"a{x}");
+                                      Log.Two(second: 3, first: 2, message: $"a{x}");
+                                      _ = log[level: 3, message: $"a{x}"];
+                                      _ = new Log(level: 3, message: $"a{x}");
+                                      Log.Before(other: 1, level: 3, message: $"a{x}");
+                                      Log.Mine(level: 3, message: "a");
+                                  }
+                              }
+                              """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Covered(found: found))
+            .IsEquivalentTo(
+                expected: ["(other: 1, level: 3, message: $\"a{x}\")", "(level: 3, message: \"a\")"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A library for an older framework declares the attribute itself, and it is internal there. The compiler finds
+    // it by its full name, and so does the rule.
+    [Test]
+    public async Task AHandlerWithTheAttributeOfItsOwnLibraryGivesNoReport()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    source: """
+                            public static class Calls
+                            {
+                                public static void Run(int x) => Log.After(level: 3, message: $"a{x}");
+                            }
+                            """,
+                    library: HandlerDeclarations
+                             + """
+
+                               namespace System.Runtime.CompilerServices
+                               {
+                                   [AttributeUsage(AttributeTargets.Parameter)]
+                                   internal sealed class InterpolatedStringHandlerArgumentAttribute : Attribute
+                                   {
+                                       public InterpolatedStringHandlerArgumentAttribute(string argument) { }
+
+                                       public InterpolatedStringHandlerArgumentAttribute(params string[] arguments) { }
+                                   }
+                               }
+                               """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found).IsEmpty();
     }
 
     // The text that each report covers, in the order of the source.

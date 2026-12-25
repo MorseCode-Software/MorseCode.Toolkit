@@ -60,6 +60,18 @@ argument to its own parameter when the argument has the null-forgiving operator,
 0.1.3 also when it is in parentheses, or in `checked(...)` or `unchecked(...)`. So `Three(a: (x), b:
 checked(y + 1), c: z!)` is in order and gets no report.
 
+From version 0.1.3, a call of a method, a constructor, or an indexer whose interpolated string handler
+takes the value of a later parameter isn't reported either. The compiler needs that value before the
+string (CS8950), so the order of the parameters doesn't compile:
+
+```csharp
+public static void Write(
+    [InterpolatedStringHandlerArgument("level")] LogText message,
+    int level)
+
+Write(level: 3, message: $"{count} rows");   // No report.
+```
+
 The warning marks the argument list, such as `(second: 2, first: 1)`, or from version 0.1.3 the
 brackets of an indexer, and not the whole call. A call on a long receiver doesn't underline the
 receiver.
@@ -114,9 +126,11 @@ writes a variable that another names: with `count = 5`, `count += 5`, `count++`,
 `ref count`, also inside a call in the argument. A new order could read `count` before it's written,
 and that doesn't compile when `count` has no value before the call. Writing a field of a local or a
 parameter whose type is a struct, such as `point.X = 5`, counts as writing `point`, also through a
-field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't. It
-isn't offered either when a directive such as `#if` sits between the arguments, because the
-directive would end up guarding a different argument, or when the move would leave something after a
+field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't.
+Neither does a discard: `out _` isn't a variable. A parameter's name before the colon isn't a use of
+a variable with the same name, so `Skip(value: count++, count: 1)` gets the fix. The fix isn't
+offered either when a directive such as `#if` sits between the arguments, because the directive
+would end up guarding a different argument, or when the move would leave something after a
 `//` comment on the same line. That happens when the list above ends with `a: 1);`, because the
 comment of `c` would land before the parenthesis, when the comment would land before another
 argument on its line, and when it would land before a second `//` comment, after a comma that has a

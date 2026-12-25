@@ -99,7 +99,7 @@ public sealed class PrimaryConstructorParameterAnalyzer : DiagnosticAnalyzer
     private static void Check(
         SyntaxNodeAnalysisContext context,
         BaseTypeDeclarationSyntax type,
-        INamedTypeSymbol? attribute)
+        ISymbol? attribute)
     {
         // Roslyn 4.4, the oldest compiler that runs the package, has no ParameterList on a class or a
         // struct. Their primary constructors came with C# 12. A newer compiler still puts the list in
@@ -114,7 +114,17 @@ public sealed class PrimaryConstructorParameterAnalyzer : DiagnosticAnalyzer
         ParameterSyntax[] notIn = [.. parameters.Parameters.Where(predicate: IsNotIn)];
 
         // The analyzer reads the semantic model only for a type that has a parameter to report.
-        if (notIn.Length == 0 || IsAttribute(context: context, type: type, attribute: attribute))
+        if (notIn.Length == 0)
+        {
+            return;
+        }
+
+        INamedTypeSymbol? symbol =
+            context.SemanticModel.GetDeclaredSymbol(
+                declarationSyntax: type,
+                cancellationToken: context.CancellationToken);
+
+        if (IsAttribute(type: symbol, attribute: attribute))
         {
             return;
         }
@@ -122,8 +132,9 @@ public sealed class PrimaryConstructorParameterAnalyzer : DiagnosticAnalyzer
         // An in parameter of the constructor of a ref struct lets what the constructor makes hold the reference.
         // Then a caller cannot return it when the argument does not live after the call. Such an argument is a
         // parameter of the caller, a constant, or an element of an array. Scoped in keeps the reference in the
-        // constructor. The code fix reads the modifiers from the report, thus it writes what the message says.
-        string modifiers = IsRefStruct(type: type) ? "scoped in" : "in";
+        // constructor. The code fix reads the modifiers from the report, thus it writes what the message says. The
+        // symbol answers for the full type: a different part of a partial struct can have the ref modifier.
+        string modifiers = symbol is { IsRefLikeType: true } ? "scoped in" : "in";
 
         ImmutableDictionary<string, string?> properties =
             ImmutableDictionary.CreateRange(items: [new KeyValuePair<string, string?>(key: InProperty, value: modifiers)]);
@@ -139,28 +150,14 @@ public sealed class PrimaryConstructorParameterAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool IsRefStruct(MemberDeclarationSyntax type) =>
-        type is StructDeclarationSyntax && type.Modifiers.Any(kind: SyntaxKind.RefKeyword);
-
     // C# refuses a use of an attribute whose constructor has an in parameter (CS8358). Thus, a parameter of an
     // attribute cannot be in, and the rule does not report it. The code fix then breaks each use. A use is frequently
     // in a different project, and the build of this project does not show its errors. The check reads the chain of base
     // types, thus it finds an attribute that derives through a different attribute. No code can apply an abstract
     // attribute, but the rule leaves it out too, so that one rule covers each attribute.
-    private static bool IsAttribute(
-        SyntaxNodeAnalysisContext context,
-        BaseTypeDeclarationSyntax type,
-        INamedTypeSymbol? attribute)
+    private static bool IsAttribute(ITypeSymbol? type, ISymbol? attribute)
     {
-        if (attribute is null
-            || context.SemanticModel.GetDeclaredSymbol(
-                declarationSyntax: type,
-                cancellationToken: context.CancellationToken) is not { } symbol)
-        {
-            return false;
-        }
-
-        for (INamedTypeSymbol? current = symbol.BaseType; current is not null; current = current.BaseType)
+        for (INamedTypeSymbol? current = type?.BaseType; current is not null; current = current.BaseType)
         {
             if (SymbolEqualityComparer.Default.Equals(x: current, y: attribute))
             {

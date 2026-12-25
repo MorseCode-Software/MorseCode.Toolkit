@@ -54,8 +54,10 @@ Every cast expression, whatever the conversion is:
   which calls `Cast<string>()`. The message says to use a sequence of that type or filter it with
   `OfType`, or, for a number, to keep the elements in a type of the right size. For nullable values
   that convert to their values, it says to match each element or give it a default, and for a
-  conversion that you wrote, to call a method that converts each element. A loop with `var`,
-  or with a type that the elements convert to implicitly, isn't reported. A query over a type that
+  conversion that you wrote, to call a method that converts each element. For a `DictionaryEntry`,
+  it says to use a generic dictionary or suppress the rule, because `OfType<DictionaryEntry>()`
+  finds no entries in an `IDictionary` that is a `Dictionary<TKey, TValue>`. A loop with `var`, or
+  with a type that the elements convert to implicitly, isn't reported. A query over a type that
   implements more than one `IEnumerable<T>` has no single element type. `Cast` reads it through the
   non-generic `IEnumerable`, so each element converts from `object`: `from byte number in both` is
   reported, and `from object value in both` isn't.

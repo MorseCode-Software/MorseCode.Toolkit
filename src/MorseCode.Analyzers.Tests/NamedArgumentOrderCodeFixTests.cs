@@ -48,6 +48,8 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 return a;
             }
 
+            public static int Both(out int a, out int b) => a = b = 1;
+
             public static int When(int a, bool b) => b ? a : 0;
 
             public static int Bump(ref int a) => a++;
@@ -545,6 +547,7 @@ internal sealed class NamedArgumentOrderCodeFixTests
     [Arguments("int n; int m; result = Calls.Pair(b: ((n, m) = (5, 6)).Item2, a: n);")]
     [Arguments("int n; result = Calls.Three(c: (n) = 5, b: 1, a: n);")]
     [Arguments("result = Calls.Pair(b: Field = 5, a: Field);")]
+    [Arguments("int _ = 1; result = Calls.Pair(b: _ = 5, a: _);")]
     [Arguments("Point s; result = Calls.Pair(b: s.X = 5, a: s.X);")]
     [Arguments("Point s; s.Y = 1; result = Calls.Three(c: (s.X = 5) + s.Y, b: 1, a: s.X);")]
     [Arguments("Point s; result = Calls.Pair(b: s.Inner.Z = 5, a: s.Inner.Z);")]
@@ -596,6 +599,26 @@ internal sealed class NamedArgumentOrderCodeFixTests
                             oldValue: "Pair(b: p.Owner.Rows = 3, a: p.Owner.Rows)",
                             newValue: "Pair(a: p.Owner.Rows, b: p.Owner.Rows = 3)"))
                 ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A discard is not a variable, thus two of them do not name each other. A name before a colon is the name of a
+    // parameter, and it does not read the variable that has the same name.
+    [Test]
+    [Arguments("Both(b: out _, a: out _)", "Both(a: out _, b: out _)", KeepsEvaluationKey)]
+    [Arguments("Pair(b: _ = 5, a: _ = 6)", "Pair(a: _ = 6, b: _ = 5)", ChangesEvaluationKey)]
+    [Arguments("Pair(b: a++, a: 1)", "Pair(a: 1, b: a++)", KeepsEvaluationKey)]
+    [Arguments("Pair(b: a++, a: Calls.Bump(a: ref x))", "Pair(a: Calls.Bump(a: ref x), b: a++)", ChangesEvaluationKey)]
+    public async Task ADiscardAndTheNameOfAParameterDoNotStopTheFix(string call, string expected, string key)
+    {
+        string body = $"        int a = 0; result = Calls.{call} + a;";
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => (offer.Key ?? string.Empty, offer.Result)))
+            .IsEquivalentTo(
+                expected: [(key, Source(body: body.Replace(oldValue: call, newValue: expected)))],
                 ordering: CollectionOrdering.Matching);
     }
 

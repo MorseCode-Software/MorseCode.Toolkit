@@ -150,6 +150,45 @@ internal sealed class PrimaryConstructorParameterCodeFixTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // The part with the parameters does not say ref, and the part in a different document does. The caller returns
+    // what the constructor makes, thus a fix that writes plain in fails here with CS8347.
+    [Test]
+    public async Task TheFixWritesScopedInWhenADifferentPartOfTheTypeHasRef()
+    {
+        const string source =
+            """
+            using System;
+
+            public partial struct Open(ReadOnlySpan<int> values)
+            {
+                public int Length { get; } = values.Length;
+            }
+
+            public static class Callers
+            {
+                public static Open FromParameter(ReadOnlySpan<int> input) => new Open(values: input);
+            }
+            """;
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new PrimaryConstructorParameterAnalyzer(),
+                    provider: new PrimaryConstructorParameterCodeFixProvider(),
+                    source: source,
+                    others: ["public ref partial struct Open;"])
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Result))
+            .IsEquivalentTo(
+                expected:
+                [
+                    source.Replace(
+                        oldValue: "Open(ReadOnlySpan<int> values)",
+                        newValue: "Open(scoped in ReadOnlySpan<int> values)")
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // The compiler refuses in where a member captures the parameter, where a lambda uses it, and where code
     // writes it. It also refuses in where a part of a partial type in a different document captures it. MC0003
     // reports each one, and the provider offers the fix for none.
