@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using TUnit.Core;
 
 namespace MorseCode.Controls.UI.Wpf.Tests;
 
@@ -38,6 +39,14 @@ internal sealed class BindingTrace : IDisposable
     ///     Gets the messages.
     /// </summary>
     public IReadOnlyCollection<string> Messages => this.collector.Messages;
+
+    /// <summary>
+    ///     Makes the trace before the first test.
+    /// </summary>
+    // WPF makes the trace at the first read, with no lock. When two tests read it first at the same time, each can
+    // get a trace of its own, and WPF keeps only one of them. A listener on the other one gets no message.
+    [Before(hookType: HookType.TestSession)]
+    public static void Start() => _ = PresentationTraceSources.DataBindingSource;
 
     /// <inheritdoc />
     public void Dispose()
