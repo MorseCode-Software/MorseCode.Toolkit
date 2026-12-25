@@ -19,9 +19,9 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task TheRequestIsNoneUntilARequestComes()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -29,10 +29,10 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task ARequestMakesTheValueThatPosition()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
 
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 0));
     }
@@ -40,11 +40,11 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task TheLastRequestWins()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
 
-        requests.Send(value: 300);
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 300);
+        requestsStreamSink.Send(value: 700);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 1));
     }
@@ -53,10 +53,10 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task AReportOfTheRequestThatIsThereClearsIt()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
 
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
@@ -66,11 +66,11 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task AReportOfAnOlderRequestLeavesTheNewerRequest()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
 
-        requests.Send(value: 700);
-        requests.Send(value: 800);
+        requestsStreamSink.Send(value: 700);
+        requestsStreamSink.Send(value: 800);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 800, number: 1));
@@ -81,13 +81,13 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task ASecondRequestForAPositionIsADifferentValue()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
         List<Maybe<ScrollRequest>> seen = [];
         scroll.Request.PropertyChanged += (_, _) => seen.Add(item: scroll.Request.Value);
 
-        requests.Send(value: 700);
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -100,11 +100,11 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task AReportOfAnOlderRequestForTheSamePositionLeavesTheNewerRequest()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
 
-        requests.Send(value: 700);
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 1));
@@ -115,14 +115,15 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task ARequestAfterAClearGetsANewNumber()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        StreamSink<Unit> clears = Stream.CreateSink<Unit>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Unit> clearsStreamSink = Stream.CreateSink<Unit>();
 
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests, clears: clears);
+        ScrollRequestBindables scroll =
+            Factory.CreateScrollRequest(requestsStream: requestsStreamSink, clearsStream: clearsStreamSink);
 
-        requests.Send(value: 700);
-        clears.Send(value: Unit.Value);
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
+        clearsStreamSink.Send(value: Unit.Value);
+        requestsStreamSink.Send(value: 700);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 1));
     }
@@ -130,14 +131,14 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task ARequestAfterTheReportMakesTheValueThatPositionAgain()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requestsStream: requestsStreamSink);
         List<Maybe<ScrollRequest>> seen = [];
         scroll.Request.PropertyChanged += (_, _) => seen.Add(item: scroll.Request.Value);
 
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
         scroll.Handled.Execute(parameter: new ScrollRequest(Position: 700, Number: 0, Attempt: 0));
-        requests.Send(value: 700);
+        requestsStreamSink.Send(value: 700);
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -151,13 +152,14 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task AClearOfTheViewModelWithdrawsTheRequest()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        StreamSink<Unit> clears = Stream.CreateSink<Unit>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Unit> clearsStreamSink = Stream.CreateSink<Unit>();
 
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests, clears: clears);
+        ScrollRequestBindables scroll =
+            Factory.CreateScrollRequest(requestsStream: requestsStreamSink, clearsStream: clearsStreamSink);
 
-        requests.Send(value: 700);
-        clears.Send(value: Unit.Value);
+        requestsStreamSink.Send(value: 700);
+        clearsStreamSink.Send(value: Unit.Value);
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -165,16 +167,17 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task ARequestAndAClearInOneTransactionLeaveTheRequest()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        StreamSink<Unit> clears = Stream.CreateSink<Unit>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Unit> clearsStreamSink = Stream.CreateSink<Unit>();
 
-        ScrollRequestBindables scroll = Factory.CreateScrollRequest(requests: requests, clears: clears);
+        ScrollRequestBindables scroll =
+            Factory.CreateScrollRequest(requestsStream: requestsStreamSink, clearsStream: clearsStreamSink);
 
         Transaction.RunVoid(
             action: () =>
             {
-                clears.Send(value: Unit.Value);
-                requests.Send(value: 700);
+                clearsStreamSink.Send(value: Unit.Value);
+                requestsStreamSink.Send(value: 700);
             });
 
         await Assert.That(scroll.Request.Value).IsEqualTo(expected: Asked(position: 700, number: 0));
@@ -184,7 +187,7 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task TheValueStopsItsNotificationsWhenTheViewModelIsDisposed()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
         List<ScrollRequestBindables> made = [];
 
         ViewModelBase viewModel =
@@ -192,7 +195,7 @@ public sealed class ScrollRequestExtensionsTests
                 bindingScheduler: BindingScheduler.Immediate,
                 continuation: (output, construct) =>
                 {
-                    made.Add(item: output.BindableFactory.CreateScrollRequest(requests: requests));
+                    made.Add(item: output.BindableFactory.CreateScrollRequest(requestsStream: requestsStreamSink));
 
                     return construct.Construct(constructor: static viewModelBase => viewModelBase);
                 });
@@ -200,11 +203,11 @@ public sealed class ScrollRequestExtensionsTests
         int notifications = 0;
         made[0].Request.PropertyChanged += (_, _) => notifications++;
 
-        requests.Send(value: 1);
+        requestsStreamSink.Send(value: 1);
         int notificationsBeforeDispose = notifications;
 
         viewModel.Dispose();
-        requests.Send(value: 2);
+        requestsStreamSink.Send(value: 2);
 
         await Assert.That(notificationsBeforeDispose).IsEqualTo(expected: 1);
         await Assert.That(notifications).IsEqualTo(expected: 1);
@@ -213,7 +216,7 @@ public sealed class ScrollRequestExtensionsTests
     [Test]
     public async Task ANullArgumentIsRefusedAndNamed()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         // The null of each call is the input under test: the method must refuse it at run time.
         Exception noFactory =
@@ -222,19 +225,19 @@ public sealed class ScrollRequestExtensionsTests
                     // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the input under test.
                     ScrollRequestExtensions.CreateScrollRequest(
                         bindableFactory: null!,
-                        requests: requests));
+                        requestsStream: requestsStreamSink));
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the input under test.
-        Exception noRequests = Catch(action: static () => Factory.CreateScrollRequest(requests: null!));
+        Exception noRequests = Catch(action: static () => Factory.CreateScrollRequest(requestsStream: null!));
 
         Exception noClears =
             Catch(
                 // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the input under test.
-                action: () => Factory.CreateScrollRequest(requests: requests, clears: null!));
+                action: () => Factory.CreateScrollRequest(requestsStream: requestsStreamSink, clearsStream: null!));
 
         await Assert.That((noFactory as ArgumentNullException)?.ParamName).IsEqualTo(expected: "bindableFactory");
-        await Assert.That((noRequests as ArgumentNullException)?.ParamName).IsEqualTo(expected: "requests");
-        await Assert.That((noClears as ArgumentNullException)?.ParamName).IsEqualTo(expected: "clears");
+        await Assert.That((noRequests as ArgumentNullException)?.ParamName).IsEqualTo(expected: "requestsStream");
+        await Assert.That((noClears as ArgumentNullException)?.ParamName).IsEqualTo(expected: "clearsStream");
     }
 
     private static Maybe<ScrollRequest> Asked(int position, long number) =>

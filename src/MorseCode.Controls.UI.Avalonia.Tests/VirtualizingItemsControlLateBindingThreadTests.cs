@@ -33,9 +33,9 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
             test: static async () =>
             {
                 HeldScheduler scheduler = new();
-                StreamSink<int> requests = Stream.CreateSink<int>();
+                StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
-                Cell<IReadOnlyList<VirtualRow>> rows =
+                Cell<IReadOnlyList<VirtualRow>> rowsCell =
                     Cell.Constant<IReadOnlyList<VirtualRow>>(
                     [
                         .. Enumerable.Range(start: 0, count: 1000)
@@ -48,7 +48,9 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                         continuation: (output, construct) =>
                         {
                             IVirtualItemsSource<VirtualRow> made =
-                                output.CreateVirtualItemsSource(rows: rows, scrollRequests: requests);
+                                output.CreateVirtualItemsSource(
+                                    rowsCell: rowsCell,
+                                    scrollRequestsStream: requestsStreamSink);
 
                             return construct.Construct(constructor: viewModelBase => (viewModelBase, made));
                         });
@@ -58,7 +60,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
                 Drain(scheduler: scheduler, shown: shown);
 
-                requests.Send(value: 700);
+                requestsStreamSink.Send(value: 700);
                 scheduler.Run();
                 shown.Settle();
 
@@ -71,7 +73,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
                 await Assert.That(shown.Shown()[0].Text).IsEqualTo(expected: "Row 0");
 
-                requests.Send(value: 700);
+                requestsStreamSink.Send(value: 700);
                 Drain(scheduler: scheduler, shown: shown);
 
                 await Assert.That(shown.Shown().Any(predicate: static pair => pair.Text == "Row 700")).IsTrue();
@@ -90,7 +92,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 using ShownVirtual shown = new(model: list.Source, buffer: 0);
                 Drain(scheduler: list.Scheduler, shown: shown);
 
-                list.Requests.Send(value: 299);
+                list.RequestsStreamSink.Send(value: 299);
                 list.Scheduler.Run();
                 shown.Settle();
 
@@ -128,7 +130,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                             value: new ScrollRequest(Position: 703, Number: 0, Attempt: 0)));
 
                 // A new request for the same key has a new number, and the control scrolls for it.
-                list.Requests.Send(value: 299);
+                list.RequestsStreamSink.Send(value: 299);
                 Drain(scheduler: list.Scheduler, shown: shown);
 
                 await Assert.That(PositionOf(shown: shown, text: "Row 299")).IsEqualTo(expected: 703);
@@ -150,7 +152,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 using ShownVirtual shown = new(model: list.Source, buffer: 0);
                 Drain(scheduler: list.Scheduler, shown: shown);
 
-                list.Requests.Send(value: 299);
+                list.RequestsStreamSink.Send(value: 299);
                 list.Scheduler.Run();
                 shown.Settle();
 
@@ -222,7 +224,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 }
 
                 // A new request scrolls in each case.
-                list.Requests.Send(value: 99);
+                list.RequestsStreamSink.Send(value: 99);
                 Drain(scheduler: list.Scheduler, shown: shown);
 
                 await Assert.That(PositionOf(shown: shown, text: "Row 99")).IsEqualTo(expected: 950);
@@ -270,7 +272,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
     {
         Drain(scheduler: list.Scheduler, shown: shown);
 
-        list.Requests.Send(value: 299);
+        list.RequestsStreamSink.Send(value: 299);
         list.Scheduler.Run();
         shown.Settle();
         list.Scheduler.Run();
@@ -297,7 +299,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                         rowHeight: 60,
                         panel: static () => new VirtualizingStackPanel());
 
-                list.Requests.Send(value: 299);
+                list.RequestsStreamSink.Send(value: 299);
                 list.Scheduler.Run();
                 shown.Settle();
 
@@ -336,7 +338,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 shown.List.Source = second.Source;
                 Drain(scheduler: second.Scheduler, shown: shown);
 
-                second.Requests.Send(value: 99);
+                second.RequestsStreamSink.Send(value: 99);
                 Drain(scheduler: second.Scheduler, shown: shown);
 
                 await Assert.That(PositionOf(shown: shown, text: "Row 99")).IsEqualTo(expected: 900);
@@ -363,7 +365,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 shown.Scroller.Offset = new Vector(x: 0, y: 3000);
                 shown.Settle();
 
-                second.Requests.Send(value: 99);
+                second.RequestsStreamSink.Send(value: 99);
                 Drain(scheduler: second.Scheduler, shown: shown);
 
                 await Assert.That(PositionOf(shown: shown, text: "Row 99")).IsEqualTo(expected: 900);
@@ -384,7 +386,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                 using ShownVirtual shown = new(model: first.Source, buffer: 0);
                 AskAndLeave(list: first, shown: shown);
 
-                second.Requests.Send(value: 299);
+                second.RequestsStreamSink.Send(value: 299);
                 second.Scheduler.Run();
                 shown.List.Source = second.Source;
                 shown.Settle();
@@ -403,7 +405,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
     {
         Drain(scheduler: list.Scheduler, shown: shown);
 
-        list.Requests.Send(value: 299);
+        list.RequestsStreamSink.Send(value: 299);
         list.Scheduler.Run();
         shown.Settle();
 
@@ -461,7 +463,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
     /// </summary>
     private sealed class KeyedList
     {
-        private readonly StreamSink<CollectionEdit<int, int, int>> edits =
+        private readonly StreamSink<CollectionEdit<int, int, int>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, int, int>>();
 
         public KeyedList()
@@ -474,7 +476,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                             .. Enumerable.Range(start: 0, count: 1000)
                                 .Select(selector: static key => new Item<int, int>(identity: key, state: 0))
                         ],
-                        this.edits)
+                        this.editsStreamSink)
                     .SortByKeyDescending();
 
             (this.ViewModel, this.Source) =
@@ -486,7 +488,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
                             output.CreateVirtualItemsSourceByKey(
                                 collection: collection,
                                 project: static key => new VirtualRow(Position: key),
-                                scrollRequests: this.Requests);
+                                scrollRequestsStream: this.RequestsStreamSink);
 
                         return construct.Construct(constructor: viewModelBase => (viewModelBase, made));
                     });
@@ -494,7 +496,7 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
 
         public HeldScheduler Scheduler { get; } = new();
 
-        public StreamSink<int> Requests { get; } = Stream.CreateSink<int>();
+        public StreamSink<int> RequestsStreamSink { get; } = Stream.CreateSink<int>();
 
         public ViewModelBase ViewModel { get; }
 
@@ -506,8 +508,9 @@ public sealed class VirtualizingItemsControlLateBindingThreadTests
         public Maybe<ScrollRequest> Request => this.Source.ScrollRequest.Cell.Sample();
 
         public void AddOnTop(int key) =>
-            this.edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: key, state: 0)));
+            this.editsStreamSink.Send(
+                value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: key, state: 0)));
 
-        public void Remove(int key) => this.edits.Send(value: CollectionEdit<int, int, int>.Remove(key));
+        public void Remove(int key) => this.editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(key));
     }
 }

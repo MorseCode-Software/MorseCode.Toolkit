@@ -23,49 +23,52 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task TheCellsAndSinksOfTheViewModelAreTheValuesOfTheSource()
     {
-        CellSink<VirtualRows> rows =
+        CellSink<VirtualRows> rowsCellSink =
             Cell.CreateSink(
                 initialValue: new VirtualRows(TotalCount: 10, Offset: 2, Items: [new VirtualRow(Position: 2)]));
 
-        StreamSink<ReportedRange> reports = Stream.CreateSink<ReportedRange>();
-        Cell<ReportedRange> range = reports.Hold(initialValue: ReportedRange.Empty);
-        StreamSink<int> requests = Stream.CreateSink<int>();
-
-        (IVirtualItemsSource source, ViewModelBase viewModel) =
-            Make(
-                make: output =>
-                    output.CreateVirtualItemsSource(rows: rows, reportedRanges: reports, scrollRequests: requests));
-
-        using ViewModelBase owner = viewModel;
-
-        await Assert.That(source.Rows.Value).IsSameReferenceAs(expected: rows.Sample());
-        await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 10);
-
-        rows.Send(value: rows.Sample() with { TotalCount = 12 });
-        source.RangeReported.Execute(parameter: Reported(first: 3, count: 4));
-
-        await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 12);
-        await Assert.That(range.Sample()).IsEqualTo(expected: Reported(first: 3, count: 4));
-    }
-
-    [Test]
-    public async Task ARequestReachesTheSourceAndTheReportOfTheControlClearsIt()
-    {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<ReportedRange> reportsStreamSink = Stream.CreateSink<ReportedRange>();
+        Cell<ReportedRange> rangeCell = reportsStreamSink.Hold(initialValue: ReportedRange.Empty);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSource(
-                        rows: Cell.Constant(VirtualRows.Empty),
-                        reportedRanges: Stream.CreateSink<ReportedRange>(),
-                        scrollRequests: requests));
+                        rowsCell: rowsCellSink,
+                        reportedRangesStreamSink: reportsStreamSink,
+                        scrollRequestsStream: requestsStreamSink));
+
+        using ViewModelBase owner = viewModel;
+
+        await Assert.That(source.Rows.Value).IsSameReferenceAs(expected: rowsCellSink.Sample());
+        await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 10);
+
+        rowsCellSink.Send(value: rowsCellSink.Sample() with { TotalCount = 12 });
+        source.RangeReported.Execute(parameter: Reported(first: 3, count: 4));
+
+        await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 12);
+        await Assert.That(rangeCell.Sample()).IsEqualTo(expected: Reported(first: 3, count: 4));
+    }
+
+    [Test]
+    public async Task ARequestReachesTheSourceAndTheReportOfTheControlClearsIt()
+    {
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+
+        (IVirtualItemsSource source, ViewModelBase viewModel) =
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSource(
+                        rowsCell: Cell.Constant(VirtualRows.Empty),
+                        reportedRangesStreamSink: Stream.CreateSink<ReportedRange>(),
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
 
-        requests.Send(value: 5);
+        requestsStreamSink.Send(value: 5);
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 5, number: 0));
 
@@ -77,22 +80,22 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AClearOfTheViewModelWithdrawsARequest()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        StreamSink<Unit> clears = Stream.CreateSink<Unit>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Unit> clearsStreamSink = Stream.CreateSink<Unit>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSource(
-                        rows: Cell.Constant(VirtualRows.Empty),
-                        reportedRanges: Stream.CreateSink<ReportedRange>(),
-                        scrollRequests: requests,
-                        clears: clears));
+                        rowsCell: Cell.Constant(VirtualRows.Empty),
+                        reportedRangesStreamSink: Stream.CreateSink<ReportedRange>(),
+                        scrollRequestsStream: requestsStreamSink,
+                        clearsStream: clearsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 5);
-        clears.Send(value: Unit.Value);
+        requestsStreamSink.Send(value: 5);
+        clearsStreamSink.Send(value: Unit.Value);
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -107,8 +110,8 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Arguments("a whole list")]
     public async Task AClearOfTheViewModelWithdrawsARequestOfEachOtherOverload(string overload)
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        StreamSink<Unit> clears = Stream.CreateSink<Unit>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Unit> clearsStreamSink = Stream.CreateSink<Unit>();
         ReactiveCollection<int, int, int> collection = Collection(total: 10);
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
@@ -120,33 +123,33 @@ public sealed class VirtualItemsSourceExtensionsTests
                             output.CreateVirtualItemsSource(
                                 collection: collection,
                                 project: static key => new VirtualRow(Position: key),
-                                scrollRequests: requests,
-                                clears: clears),
+                                scrollRequestsStream: requestsStreamSink,
+                                clearsStream: clearsStreamSink),
                         "a collection, with onEvicted" =>
                             output.CreateVirtualItemsSource(
                                 collection: collection,
                                 project: static key => new VirtualRow(Position: key),
                                 onEvicted: static _ => { },
-                                scrollRequests: requests,
-                                clears: clears),
+                                scrollRequestsStream: requestsStreamSink,
+                                clearsStream: clearsStreamSink),
                         "a collection by key" =>
                             output.CreateVirtualItemsSourceByKey(
                                 collection: collection,
                                 project: static key => new VirtualRow(Position: key),
-                                scrollRequests: requests,
-                                clears: clears),
+                                scrollRequestsStream: requestsStreamSink,
+                                clearsStream: clearsStreamSink),
                         "a collection by key, with onEvicted" =>
                             output.CreateVirtualItemsSourceByKey(
                                 collection: collection,
                                 project: static key => new VirtualRow(Position: key),
                                 onEvicted: static _ => { },
-                                scrollRequests: requests,
-                                clears: clears),
+                                scrollRequestsStream: requestsStreamSink,
+                                clearsStream: clearsStreamSink),
                         "a whole list" =>
                             output.CreateVirtualItemsSource(
-                                rows: Cell.Constant(Rows(count: 10)),
-                                scrollRequests: requests,
-                                clears: clears),
+                                rowsCell: Cell.Constant(Rows(count: 10)),
+                                scrollRequestsStream: requestsStreamSink,
+                                clearsStream: clearsStreamSink),
                         _ => throw new ArgumentOutOfRangeException(
                             paramName: nameof(overload),
                             actualValue: overload,
@@ -155,10 +158,10 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 5);
+        requestsStreamSink.Send(value: 5);
         Maybe<ScrollRequest> beforeTheClear = source.ScrollRequest.Value;
 
-        clears.Send(value: Unit.Value);
+        clearsStreamSink.Send(value: Unit.Value);
 
         await Assert.That(beforeTheClear).IsEqualTo(expected: Asked(position: 5, number: 0));
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
@@ -172,10 +175,10 @@ public sealed class VirtualItemsSourceExtensionsTests
         IReadOnlyList<VirtualRow> first =
             [new(Position: 0), new(Position: 1), new(Position: 2)];
 
-        CellSink<IReadOnlyList<VirtualRow>> rows = Cell.CreateSink(initialValue: first);
+        CellSink<IReadOnlyList<VirtualRow>> rowsCellSink = Cell.CreateSink(initialValue: first);
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: rows));
+            Make(make: output => output.CreateVirtualItemsSource(rowsCell: rowsCellSink));
 
         using ViewModelBase owner = viewModel;
 
@@ -189,7 +192,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                 .Select(selector: static position => new VirtualRow(Position: position))
         ];
 
-        rows.Send(value: second);
+        rowsCellSink.Send(value: second);
         source.RangeReported.Execute(parameter: Reported(first: 1, count: 2));
 
         await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 5);
@@ -202,19 +205,23 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AWholeListAsksForAScrollOnlyWithAStreamOfPositions()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
-        Cell<IReadOnlyList<VirtualRow>> rows = Cell.Constant<IReadOnlyList<VirtualRow>>([new VirtualRow(Position: 0)]);
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
+
+        Cell<IReadOnlyList<VirtualRow>> rowsCell =
+            Cell.Constant<IReadOnlyList<VirtualRow>>([new VirtualRow(Position: 0)]);
 
         (IVirtualItemsSource withRequests, ViewModelBase first) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: rows, scrollRequests: requests));
+            Make(
+                make: output =>
+                    output.CreateVirtualItemsSource(rowsCell: rowsCell, scrollRequestsStream: requestsStreamSink));
 
         (IVirtualItemsSource withoutRequests, ViewModelBase second) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: rows));
+            Make(make: output => output.CreateVirtualItemsSource(rowsCell: rowsCell));
 
         using ViewModelBase firstOwner = first;
         using ViewModelBase secondOwner = second;
 
-        requests.Send(value: 0);
+        requestsStreamSink.Send(value: 0);
 
         await Assert.That(withRequests.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 0, number: 0));
         await Assert.That(withoutRequests.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
@@ -228,12 +235,12 @@ public sealed class VirtualItemsSourceExtensionsTests
         IReadOnlyList<VirtualRow> rows = Rows(count: 100);
 
         (IVirtualItemsSource<VirtualRow> source, ViewModelBase viewModel) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: Cell.Constant(rows)));
+            Make(make: output => output.CreateVirtualItemsSource(rowsCell: Cell.Constant(rows)));
 
         using ViewModelBase owner = viewModel;
 
-        await Assert.That(source.ConstructedRows.Sample()).IsEmpty();
-        await Assert.That(source.VisibleRows.Sample()).IsEmpty();
+        await Assert.That(source.ConstructedRowsCell.Sample()).IsEmpty();
+        await Assert.That(source.VisibleRowsCell.Sample()).IsEmpty();
 
         ReportedRange reported =
             new(
@@ -244,22 +251,22 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         source.RangeReported.Execute(parameter: reported);
 
-        await Assert.That(source.Reported.Sample()).IsEqualTo(expected: reported);
-        await Assert.That(source.FirstVisibilityAmount.Sample()).IsEqualTo(expected: 0.25);
-        await Assert.That(source.LastVisibilityAmount.Sample()).IsEqualTo(expected: 0.75);
+        await Assert.That(source.ReportedCell.Sample()).IsEqualTo(expected: reported);
+        await Assert.That(source.FirstVisibilityAmountCell.Sample()).IsEqualTo(expected: 0.25);
+        await Assert.That(source.LastVisibilityAmountCell.Sample()).IsEqualTo(expected: 0.75);
 
         // The control has each row. The constructed rows are only the rows at the positions of the report.
         await Assert.That(source.Rows.Value.Items).IsSameReferenceAs(expected: rows);
 
-        await Assert.That(source.ConstructedRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.ConstructedRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: Enumerable.Range(start: 5, count: 15), ordering: CollectionOrdering.Matching);
 
-        await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [10, 11, 12, 13, 14], ordering: CollectionOrdering.Matching);
 
         // The rows are the objects of the list, and not copies.
-        await Assert.That(source.ConstructedRows.Sample()[index: 0]).IsSameReferenceAs(expected: rows[index: 5]);
-        await Assert.That(source.VisibleRows.Sample()[index: 0]).IsSameReferenceAs(expected: rows[index: 10]);
+        await Assert.That(source.ConstructedRowsCell.Sample()[index: 0]).IsSameReferenceAs(expected: rows[index: 5]);
+        await Assert.That(source.VisibleRowsCell.Sample()[index: 0]).IsSameReferenceAs(expected: rows[index: 10]);
     }
 
     // The control reports at each step of a scroll, and the list can change at a position that the report
@@ -268,10 +275,10 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task TheRowsOfAWholeListChangeOnlyWhenADifferentRowIsAtAPositionOfTheReport()
     {
-        CellSink<IReadOnlyList<VirtualRow>> rows = Cell.CreateSink(initialValue: Rows(count: 100));
+        CellSink<IReadOnlyList<VirtualRow>> rowsCellSink = Cell.CreateSink(initialValue: Rows(count: 100));
 
         (IVirtualItemsSource<VirtualRow> source, ViewModelBase viewModel) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: rows));
+            Make(make: output => output.CreateVirtualItemsSource(rowsCell: rowsCellSink));
 
         using ViewModelBase owner = viewModel;
 
@@ -283,17 +290,17 @@ public sealed class VirtualItemsSourceExtensionsTests
         List<IReadOnlyList<VirtualRow>> visibleValues = [];
         List<double> amounts = [];
         List<double> lastAmounts = [];
-        IListener constructedListener = source.ConstructedRows.Updates().Listen(handler: constructedValues.Add);
-        IListener visibleListener = source.VisibleRows.Updates().Listen(handler: visibleValues.Add);
-        IListener amountListener = source.FirstVisibilityAmount.Updates().Listen(handler: amounts.Add);
-        IListener lastAmountListener = source.LastVisibilityAmount.Updates().Listen(handler: lastAmounts.Add);
+        IListener constructedListener = source.ConstructedRowsCell.Updates().Listen(handler: constructedValues.Add);
+        IListener visibleListener = source.VisibleRowsCell.Updates().Listen(handler: visibleValues.Add);
+        IListener amountListener = source.FirstVisibilityAmountCell.Updates().Listen(handler: amounts.Add);
+        IListener lastAmountListener = source.LastVisibilityAmountCell.Updates().Listen(handler: lastAmounts.Add);
 
         // A different amount of the first row shows. The cell of the amount changes, and the rows do not.
         source.RangeReported.Execute(
             parameter: Reported(visible: visible, constructed: constructed) with { FirstVisibilityAmount = 0.5 });
 
         // A new list, with a different row at a position that the report does not have.
-        rows.Send(value: WithANewRowAt(rows: rows.Sample(), position: 50));
+        rowsCellSink.Send(value: WithANewRowAt(rows: rowsCellSink.Sample(), position: 50));
 
         await Assert.That(constructedValues).IsEmpty();
         await Assert.That(visibleValues).IsEmpty();
@@ -313,7 +320,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         // A new list, with a different row at a position that shows. A row is a record, and the new row
         // is equal to the row that it replaces. Thus, this fails if the cells compare the rows as values.
-        rows.Send(value: WithANewRowAt(rows: rows.Sample(), position: 12));
+        rowsCellSink.Send(value: WithANewRowAt(rows: rowsCellSink.Sample(), position: 12));
 
         constructedListener.Dispose();
         visibleListener.Dispose();
@@ -322,8 +329,8 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         await Assert.That(constructedValues.Count).IsEqualTo(expected: 2);
         await Assert.That(visibleValues.Count).IsEqualTo(expected: 1);
-        await Assert.That(visibleValues[0][index: 2]).IsSameReferenceAs(expected: rows.Sample()[index: 12]);
-        await Assert.That(constructedValues[1][index: 8]).IsSameReferenceAs(expected: rows.Sample()[index: 12]);
+        await Assert.That(visibleValues[0][index: 2]).IsSameReferenceAs(expected: rowsCellSink.Sample()[index: 12]);
+        await Assert.That(constructedValues[1][index: 8]).IsSameReferenceAs(expected: rowsCellSink.Sample()[index: 12]);
     }
 
     // The report of the control and the list can be from different instants. A report of positions that
@@ -331,10 +338,10 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task TheRowsOfAWholeListStopAtTheEndOfTheList()
     {
-        CellSink<IReadOnlyList<VirtualRow>> rows = Cell.CreateSink(initialValue: Rows(count: 12));
+        CellSink<IReadOnlyList<VirtualRow>> rowsCellSink = Cell.CreateSink(initialValue: Rows(count: 12));
 
         (IVirtualItemsSource<VirtualRow> source, ViewModelBase viewModel) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: rows));
+            Make(make: output => output.CreateVirtualItemsSource(rowsCell: rowsCellSink));
 
         using ViewModelBase owner = viewModel;
 
@@ -343,21 +350,21 @@ public sealed class VirtualItemsSourceExtensionsTests
                 visible: new ItemRange(First: 10, Count: 5),
                 constructed: new ItemRange(First: 5, Count: 15)));
 
-        await Assert.That(source.ConstructedRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.ConstructedRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [5, 6, 7, 8, 9, 10, 11], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [10, 11], ordering: CollectionOrdering.Matching);
 
         // The list loses rows at its end before the control reports again. The rows that stay are the
         // same objects. Thus, the new rows of the report are the first rows of the old ones, and only
         // the count is different.
-        rows.Send(value: [.. rows.Sample().Take(count: 7)]);
+        rowsCellSink.Send(value: [.. rowsCellSink.Sample().Take(count: 7)]);
 
-        await Assert.That(source.ConstructedRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.ConstructedRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [5, 6], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(source.VisibleRows.Sample()).IsEmpty();
+        await Assert.That(source.VisibleRowsCell.Sample()).IsEmpty();
     }
 
     // A place can start before the list, stop at an end, or start after the list. The rows are the
@@ -377,7 +384,7 @@ public sealed class VirtualItemsSourceExtensionsTests
     public async Task TheRowsOfAWholeListAreThePositionsOfThePlaceThatTheListHas(int total, int first, int count)
     {
         (IVirtualItemsSource<VirtualRow> source, ViewModelBase viewModel) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: Cell.Constant(value: Rows(count: total))));
+            Make(make: output => output.CreateVirtualItemsSource(rowsCell: Cell.Constant(value: Rows(count: total))));
 
         using ViewModelBase owner = viewModel;
 
@@ -389,10 +396,10 @@ public sealed class VirtualItemsSourceExtensionsTests
                 .Where(predicate: position => position >= first && position < first + count)
         ];
 
-        await Assert.That(source.ConstructedRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.ConstructedRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
 
-        await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
     }
 
@@ -403,24 +410,26 @@ public sealed class VirtualItemsSourceExtensionsTests
     public async Task TheRowsOfAWholeListKeepTheRowsOfTheirInstant()
     {
         List<VirtualRow> list = [.. Rows(count: 12)];
-        CellSink<IReadOnlyList<VirtualRow>> rows = Cell.CreateSink<IReadOnlyList<VirtualRow>>(initialValue: list);
+
+        CellSink<IReadOnlyList<VirtualRow>> rowsCellSink =
+            Cell.CreateSink<IReadOnlyList<VirtualRow>>(initialValue: list);
 
         (IVirtualItemsSource<VirtualRow> source, ViewModelBase viewModel) =
-            Make(make: output => output.CreateVirtualItemsSource(rows: rows));
+            Make(make: output => output.CreateVirtualItemsSource(rowsCell: rowsCellSink));
 
         using ViewModelBase owner = viewModel;
 
         source.RangeReported.Execute(parameter: Reported(first: 2, count: 5));
 
-        IReadOnlyList<VirtualRow> before = source.VisibleRows.Sample();
+        IReadOnlyList<VirtualRow> before = source.VisibleRowsCell.Sample();
         VirtualRow first = before[index: 0];
         list[index: 2] = new VirtualRow(Position: 2);
 
-        await Assert.That(source.VisibleRows.Sample()[index: 0]).IsSameReferenceAs(expected: first);
+        await Assert.That(source.VisibleRowsCell.Sample()[index: 0]).IsSameReferenceAs(expected: first);
 
-        rows.Send(value: list);
+        rowsCellSink.Send(value: list);
 
-        await Assert.That(source.VisibleRows.Sample()[index: 0]).IsSameReferenceAs(expected: list[index: 2]);
+        await Assert.That(source.VisibleRowsCell.Sample()[index: 0]).IsSameReferenceAs(expected: list[index: 2]);
 
         // An array is also an IList<T>, and it accepts the write. Its IsReadOnly is true, thus this test
         // writes and does not read IsReadOnly.
@@ -445,7 +454,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
                             return new VirtualRow(Position: key);
                         },
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         using ViewModelBase owner = viewModel;
 
@@ -480,7 +489,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
                             return new VirtualRow(Position: key);
                         },
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         using ViewModelBase owner = viewModel;
 
@@ -496,7 +505,7 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ARequestByKeyBecomesARequestForThePositionOfTheKey()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
@@ -504,16 +513,16 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSourceByKey(
                         collection: Collection(keys: [10, 20, 30, 40]),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 30);
+        requestsStreamSink.Send(value: 30);
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 0));
 
         source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
-        requests.Send(value: 10);
+        requestsStreamSink.Send(value: 10);
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 0, number: 1));
     }
@@ -521,7 +530,7 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ARequestByAKeyThatTheCollectionDoesNotHaveMakesNoRequest()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
@@ -529,11 +538,11 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSourceByKey(
                         collection: Collection(keys: [10, 20, 30]),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 25);
+        requestsStreamSink.Send(value: 25);
 
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Maybe<ScrollRequest>.None);
     }
@@ -543,12 +552,12 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ARequestByKeyCanNameAKeyThatTheSameTransactionAdds()
     {
-        StreamSink<int> added = Stream.CreateSink<int>();
+        StreamSink<int> addedStreamSink = Stream.CreateSink<int>();
 
         ReactiveCollection<int, int, int> collection =
             Collection(
                 keys: [10, 20, 30],
-                edits: added.Map(
+                editsStream: addedStreamSink.Map(
                     f: static key => CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: key, state: 0))));
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
@@ -557,11 +566,11 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSourceByKey(
                         collection: collection,
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: added));
+                        scrollRequestsStream: addedStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        added.Send(value: 40);
+        addedStreamSink.Send(value: 40);
 
         await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 4);
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 3, number: 0));
@@ -572,24 +581,24 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ARequestByKeyReadsTheKeysAfterAnEditInTheSameTransaction()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30], edits: edits),
+                        collection: Collection(keys: [10, 20, 30], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
         Transaction.RunVoid(
             action: () =>
             {
-                edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
-                requests.Send(value: 30);
+                editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(10));
+                requestsStreamSink.Send(value: 30);
             });
 
         await Assert.That(source.Rows.Value.TotalCount).IsEqualTo(expected: 2);
@@ -604,11 +613,11 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Arguments(true)]
     public async Task ARequestByKeyThatWaitsFollowsItsKey(bool withOnEvicted)
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         ReactiveCollection<int, int, int> collection =
-            Collection(keys: Enumerable.Range(start: 0, count: 100), edits: edits);
+            Collection(keys: Enumerable.Range(start: 0, count: 100), editsStream: editsStreamSink);
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
@@ -618,25 +627,25 @@ public sealed class VirtualItemsSourceExtensionsTests
                             collection: collection,
                             project: static key => new VirtualRow(Position: key),
                             onEvicted: static _ => { },
-                            scrollRequests: requests)
+                            scrollRequestsStream: requestsStreamSink)
                         : output.CreateVirtualItemsSourceByKey(
                             collection: collection,
                             project: static key => new VirtualRow(Position: key),
-                            scrollRequests: requests));
+                            scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 50);
+        requestsStreamSink.Send(value: 50);
         Maybe<ScrollRequest> atTheRequest = source.ScrollRequest.Value;
 
         foreach (int key in Enumerable.Range(start: 0, count: 10))
         {
-            edits.Send(value: CollectionEdit<int, int, int>.Remove(key));
+            editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(key));
         }
 
         Maybe<ScrollRequest> afterTheRemovalsBeforeTheKey = source.ScrollRequest.Value;
 
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(50));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(50));
 
         await Assert.That(atTheRequest).IsEqualTo(expected: Asked(position: 50, number: 0));
         await Assert.That(afterTheRemovalsBeforeTheKey).IsEqualTo(expected: Asked(position: 40, number: 0));
@@ -648,24 +657,24 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ARequestByKeyIsNoneOnlyWhileTheCollectionDoesNotHaveItsKey()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        collection: Collection(keys: [10, 20, 30, 40], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 20);
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(20));
+        requestsStreamSink.Send(value: 20);
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(20));
         Maybe<ScrollRequest> withoutTheKey = source.ScrollRequest.Value;
 
-        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 20, state: 0)));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 20, state: 0)));
 
         await Assert.That(withoutTheKey).IsEqualTo(expected: Maybe<ScrollRequest>.None);
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 3, number: 0));
@@ -676,16 +685,16 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AnEditOfTheCollectionThatDoesNotChangeARequestByKeySendsNoValue()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30, 40, 50], edits: edits),
+                        collection: Collection(keys: [10, 20, 30, 40, 50], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
@@ -693,13 +702,13 @@ public sealed class VirtualItemsSourceExtensionsTests
         using IListener listener = source.ScrollRequest.Cell.Updates().Listen(handler: values.Add);
 
         // No request waits.
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(50));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(50));
         int withNoRequest = values.Count;
 
         // The key of the request is before the key that leaves, and then after it.
-        requests.Send(value: 30);
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(40));
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+        requestsStreamSink.Send(value: 30);
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(40));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(10));
 
         await Assert.That(withNoRequest).IsEqualTo(expected: 0);
 
@@ -718,10 +727,10 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Arguments(true)]
     public async Task AReportWithAPositionThatTheKeyLeftGivesTheRequestByKeyTheNextAttempt(bool withOnEvicted)
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
-        ReactiveCollection<int, int, int> collection = Collection(keys: [10, 20, 30, 40], edits: edits);
+        ReactiveCollection<int, int, int> collection = Collection(keys: [10, 20, 30, 40], editsStream: editsStreamSink);
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
@@ -731,16 +740,16 @@ public sealed class VirtualItemsSourceExtensionsTests
                             collection: collection,
                             project: static key => new VirtualRow(Position: key),
                             onEvicted: static _ => { },
-                            scrollRequests: requests)
+                            scrollRequestsStream: requestsStreamSink)
                         : output.CreateVirtualItemsSourceByKey(
                             collection: collection,
                             project: static key => new VirtualRow(Position: key),
-                            scrollRequests: requests));
+                            scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 30);
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+        requestsStreamSink.Send(value: 30);
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(10));
         Maybe<ScrollRequest> afterTheEdit = source.ScrollRequest.Value;
 
         source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
@@ -750,7 +759,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         Maybe<ScrollRequest> afterTheReportOfTheNewValue = source.ScrollRequest.Value;
 
         // A refusal uses no number of the sequence of the requests, and a new request has no attempt.
-        requests.Send(value: 40);
+        requestsStreamSink.Send(value: 40);
 
         await Assert.That(afterTheEdit).IsEqualTo(expected: Asked(position: 1, number: 0));
 
@@ -766,21 +775,21 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AReportWithThePositionOfTheKeyClearsARequestByKeyThatMoved()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        collection: Collection(keys: [10, 20, 30, 40], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 30);
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+        requestsStreamSink.Send(value: 30);
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(10));
 
         source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 1, Number: 0, Attempt: 0));
 
@@ -792,21 +801,21 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AReportWithTheAttemptFromBeforeARefusalChangesNothing()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        collection: Collection(keys: [10, 20, 30, 40], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 30);
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+        requestsStreamSink.Send(value: 30);
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(10));
         source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
         List<Maybe<ScrollRequest>> values = [];
@@ -828,29 +837,31 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AKeyThatReturnsToThePositionOfARefusedReportHasARequestWithTheNextAttempt()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: Enumerable.Range(start: 0, count: 12), edits: edits),
+                        collection: Collection(
+                            keys: Enumerable.Range(start: 0, count: 12),
+                            editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 11);
+        requestsStreamSink.Send(value: 11);
         Maybe<ScrollRequest> handledByTheControl = source.ScrollRequest.Value;
 
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(0));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(0));
         source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0, Attempt: 0));
         Maybe<ScrollRequest> afterTheReport = source.ScrollRequest.Value;
 
-        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 100, state: 0)));
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(11));
-        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 11, state: 0)));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 100, state: 0)));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(11));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 11, state: 0)));
         Maybe<ScrollRequest> afterTheReturn = source.ScrollRequest.Value;
 
         source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 11, Number: 0, Attempt: 1));
@@ -868,23 +879,23 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AReportWhileTheCollectionDoesNotHaveTheKeyGivesTheRequestByKeyTheNextAttempt()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        collection: Collection(keys: [10, 20, 30, 40], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 40);
+        requestsStreamSink.Send(value: 40);
         Maybe<ScrollRequest> handledByTheControl = source.ScrollRequest.Value;
 
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(40));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(40));
 
         List<Maybe<ScrollRequest>> valuesOfTheReport = [];
 
@@ -895,7 +906,7 @@ public sealed class VirtualItemsSourceExtensionsTests
 
         Maybe<ScrollRequest> afterTheReport = source.ScrollRequest.Value;
 
-        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 40, state: 0)));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 40, state: 0)));
 
         await Assert.That(handledByTheControl).IsEqualTo(expected: Asked(position: 3, number: 0));
         await Assert.That(afterTheReport).IsEqualTo(expected: Maybe<ScrollRequest>.None);
@@ -909,25 +920,25 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AReportFromInsideTheTransactionOfAnEditIsComparedWithTheKeysAfterTheEdit()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30], edits: edits),
+                        collection: Collection(keys: [10, 20, 30], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 30);
+        requestsStreamSink.Send(value: 30);
 
         Transaction.RunVoid(
             action: () =>
             {
-                edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+                editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(10));
                 source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
             });
 
@@ -940,22 +951,22 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task AReportOfAnOlderRequestByKeyLeavesTheNewerRequest()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30, 40], edits: edits),
+                        collection: Collection(keys: [10, 20, 30, 40], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 30);
-        requests.Send(value: 40);
-        edits.Send(value: CollectionEdit<int, int, int>.Remove(10));
+        requestsStreamSink.Send(value: 30);
+        requestsStreamSink.Send(value: 40);
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Remove(10));
 
         source.ScrollHandled.Execute(parameter: new ScrollRequest(Position: 2, Number: 0, Attempt: 0));
 
@@ -968,25 +979,25 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ARequestByAKeyThatTheCollectionDoesNotHaveIsDropped()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
                 make: output =>
                     output.CreateVirtualItemsSourceByKey(
-                        collection: Collection(keys: [10, 20, 30], edits: edits),
+                        collection: Collection(keys: [10, 20, 30], editsStream: editsStreamSink),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: requests));
+                        scrollRequestsStream: requestsStreamSink));
 
         using ViewModelBase owner = viewModel;
 
-        requests.Send(value: 25);
-        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 25, state: 0)));
+        requestsStreamSink.Send(value: 25);
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 25, state: 0)));
         Maybe<ScrollRequest> afterTheKeyArrived = source.ScrollRequest.Value;
 
-        requests.Send(value: 30);
-        requests.Send(value: 35);
+        requestsStreamSink.Send(value: 30);
+        requestsStreamSink.Send(value: 35);
 
         await Assert.That(afterTheKeyArrived).IsEqualTo(expected: Maybe<ScrollRequest>.None);
         await Assert.That(source.ScrollRequest.Value).IsEqualTo(expected: Asked(position: 2, number: 0));
@@ -995,13 +1006,13 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ANullArgumentOfTheMethodByKeyIsRefusedAndNamed()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
         ReactiveCollection<int, int, int> collection = Collection(total: 1);
 
         // ReSharper disable NullableWarningSuppressionIsUsed - The null is the input under test.
         Func<int, VirtualRow> noProject = null!;
         ReactiveCollection<int, int, int> noCollection = null!;
-        Stream<int> noRequests = null!;
+        Stream<int> noRequestsStream = null!;
         ViewModelBase.IOutput noOutput = null!;
 
         // ReSharper restore NullableWarningSuppressionIsUsed
@@ -1012,24 +1023,24 @@ public sealed class VirtualItemsSourceExtensionsTests
                 action: () => noOutput.CreateVirtualItemsSourceByKey(
                     collection: collection,
                     project: static key => new VirtualRow(Position: key),
-                    scrollRequests: requests)),
+                    scrollRequestsStream: requestsStreamSink)),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
                 collection: noCollection,
                 project: static key => new VirtualRow(Position: key),
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
                 collection: collection,
                 project: noProject,
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
                 collection: collection,
                 project: static key => new VirtualRow(Position: key),
-                scrollRequests: noRequests)))
+                scrollRequestsStream: noRequestsStream)))
         ];
 
         await Assert.That(refused.Select(selector: static exception => (exception as ArgumentNullException)?.ParamName ?? string.Empty))
             .IsEquivalentTo(
-                expected: ["output", "collection", "project", "scrollRequests"],
+                expected: ["output", "collection", "project", "scrollRequestsStream"],
                 ordering: CollectionOrdering.Matching);
     }
 
@@ -1046,7 +1057,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                         collection: Collection(total: 100),
                         project: static key => new VirtualRow(Position: key),
                         onEvicted: row => evicted.Add(item: row.Position),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         source.RangeReported.Execute(parameter: Reported(first: 10, count: 3));
 
@@ -1070,7 +1081,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                         collection: Collection(total: 100),
                         project: static key => new VirtualRow(Position: key),
                         onEvicted: row => evicted.Add(item: row.Position),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         source.RangeReported.Execute(parameter: Reported(first: 10, count: 3));
 
@@ -1104,12 +1115,12 @@ public sealed class VirtualItemsSourceExtensionsTests
                         ? output.CreateVirtualItemsSourceByKey(
                             collection: Collection(total: 100),
                             project: Project,
-                            scrollRequests: Stream.CreateSink<int>(),
+                            scrollRequestsStream: Stream.CreateSink<int>(),
                             retainedBeyondTheView: retainedBeyondTheView)
                         : output.CreateVirtualItemsSource(
                             collection: Collection(total: 100),
                             project: Project,
-                            scrollRequests: Stream.CreateSink<int>(),
+                            scrollRequestsStream: Stream.CreateSink<int>(),
                             retainedBeyondTheView: retainedBeyondTheView));
 
         source.RangeReported.Execute(parameter: Reported(first: 0, count: 3));
@@ -1153,13 +1164,13 @@ public sealed class VirtualItemsSourceExtensionsTests
                             collection: Collection(total: 100),
                             project: static key => new VirtualRow(Position: key),
                             onEvicted: row => evicted.Add(item: row.Position),
-                            scrollRequests: Stream.CreateSink<int>(),
+                            scrollRequestsStream: Stream.CreateSink<int>(),
                             retainedBeyondTheView: retainedBeyondTheView)
                         : output.CreateVirtualItemsSource(
                             collection: Collection(total: 100),
                             project: static key => new VirtualRow(Position: key),
                             onEvicted: row => evicted.Add(item: row.Position),
-                            scrollRequests: Stream.CreateSink<int>(),
+                            scrollRequestsStream: Stream.CreateSink<int>(),
                             retainedBeyondTheView: retainedBeyondTheView));
 
         source.RangeReported.Execute(parameter: Reported(first: 0, count: 3));
@@ -1181,7 +1192,7 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ARowAtAPositionThatTheControlWantsAfterTheEndComesWithTheCount()
     {
-        StreamSink<CollectionEdit<int, int, int>> edits = Stream.CreateSink<CollectionEdit<int, int, int>>();
+        StreamSink<CollectionEdit<int, int, int>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, int>>();
 
         ReactiveCollection<int, int, int> collection =
             ReactiveCollection<int, int, int>.Create(
@@ -1191,7 +1202,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                     .. Enumerable.Range(start: 0, count: 5)
                         .Select(selector: static key => new Item<int, int>(identity: key, state: 0))
                 ],
-                edits);
+                editsStreamSink);
 
         (IVirtualItemsSource source, ViewModelBase viewModel) =
             Make(
@@ -1199,7 +1210,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSource(
                         collection: collection,
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         using ViewModelBase owner = viewModel;
 
@@ -1208,7 +1219,7 @@ public sealed class VirtualItemsSourceExtensionsTests
         List<VirtualRows> values = [];
         IListener listener = source.Rows.Cell.Updates().Listen(handler: values.Add);
 
-        edits.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 5, state: 0)));
+        editsStreamSink.Send(value: CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: 5, state: 0)));
         listener.Dispose();
 
         await Assert.That(values.Count).IsEqualTo(expected: 1);
@@ -1228,7 +1239,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSource(
                         collection: Collection(total: 100),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         using ViewModelBase owner = viewModel;
 
@@ -1260,7 +1271,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSource(
                         collection: Collection(total: 100),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         (IVirtualItemsSource<VirtualRow> keySource, ViewModelBase keyViewModel) =
             Make(
@@ -1268,7 +1279,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSourceByKey(
                         collection: Collection(total: 100),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         using ViewModelBase owner = viewModel;
         using ViewModelBase keyOwner = keyViewModel;
@@ -1283,23 +1294,23 @@ public sealed class VirtualItemsSourceExtensionsTests
         source.RangeReported.Execute(parameter: reported);
         keySource.RangeReported.Execute(parameter: reported);
 
-        await Assert.That(source.Reported.Sample()).IsEqualTo(expected: reported);
-        await Assert.That(keySource.Reported.Sample()).IsEqualTo(expected: reported);
-        await Assert.That(source.FirstVisibilityAmount.Sample()).IsEqualTo(expected: 0.25);
-        await Assert.That(source.LastVisibilityAmount.Sample()).IsEqualTo(expected: 0.75);
-        await Assert.That(keySource.FirstVisibilityAmount.Sample()).IsEqualTo(expected: 0.25);
-        await Assert.That(keySource.LastVisibilityAmount.Sample()).IsEqualTo(expected: 0.75);
+        await Assert.That(source.ReportedCell.Sample()).IsEqualTo(expected: reported);
+        await Assert.That(keySource.ReportedCell.Sample()).IsEqualTo(expected: reported);
+        await Assert.That(source.FirstVisibilityAmountCell.Sample()).IsEqualTo(expected: 0.25);
+        await Assert.That(source.LastVisibilityAmountCell.Sample()).IsEqualTo(expected: 0.75);
+        await Assert.That(keySource.FirstVisibilityAmountCell.Sample()).IsEqualTo(expected: 0.25);
+        await Assert.That(keySource.LastVisibilityAmountCell.Sample()).IsEqualTo(expected: 0.75);
 
         // The constructed rows are the list that the control gets, and not a copy.
-        await Assert.That(source.ConstructedRows.Sample()).IsSameReferenceAs(expected: source.Rows.Value.Items);
+        await Assert.That(source.ConstructedRowsCell.Sample()).IsSameReferenceAs(expected: source.Rows.Value.Items);
 
-        await Assert.That(source.ConstructedRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.ConstructedRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: Enumerable.Range(start: 5, count: 15), ordering: CollectionOrdering.Matching);
 
-        await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [10, 11, 12, 13, 14], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(keySource.VisibleRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(keySource.VisibleRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [10, 11, 12, 13, 14], ordering: CollectionOrdering.Matching);
     }
 
@@ -1314,7 +1325,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSource(
                         collection: Collection(total: 100),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         using ViewModelBase owner = viewModel;
 
@@ -1326,9 +1337,9 @@ public sealed class VirtualItemsSourceExtensionsTests
         List<IReadOnlyList<VirtualRow>> values = [];
         List<double> amounts = [];
         List<double> lastAmounts = [];
-        IListener listener = source.VisibleRows.Updates().Listen(handler: values.Add);
-        IListener amountListener = source.FirstVisibilityAmount.Updates().Listen(handler: amounts.Add);
-        IListener lastAmountListener = source.LastVisibilityAmount.Updates().Listen(handler: lastAmounts.Add);
+        IListener listener = source.VisibleRowsCell.Updates().Listen(handler: values.Add);
+        IListener amountListener = source.FirstVisibilityAmountCell.Updates().Listen(handler: amounts.Add);
+        IListener lastAmountListener = source.LastVisibilityAmountCell.Updates().Listen(handler: lastAmounts.Add);
 
         // A different amount of the first row shows. The cell of the amount changes, and the rows do not.
         source.RangeReported.Execute(
@@ -1375,7 +1386,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                     output.CreateVirtualItemsSource(
                         collection: Collection(total: 12),
                         project: static key => new VirtualRow(Position: key),
-                        scrollRequests: Stream.CreateSink<int>()));
+                        scrollRequestsStream: Stream.CreateSink<int>()));
 
         using ViewModelBase owner = viewModel;
 
@@ -1384,7 +1395,7 @@ public sealed class VirtualItemsSourceExtensionsTests
                 visible: new ItemRange(First: 10, Count: 5),
                 constructed: new ItemRange(First: 5, Count: 15)));
 
-        await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [10, 11], ordering: CollectionOrdering.Matching);
 
         // A view model can make a report in a test, and the positions that show can start before the
@@ -1394,28 +1405,28 @@ public sealed class VirtualItemsSourceExtensionsTests
                 visible: new ItemRange(First: 3, Count: 5),
                 constructed: new ItemRange(First: 5, Count: 7)));
 
-        await Assert.That(source.VisibleRows.Sample().Select(selector: static row => row.Position))
+        await Assert.That(source.VisibleRowsCell.Sample().Select(selector: static row => row.Position))
             .IsEquivalentTo(expected: [5, 6, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task ANullArgumentIsRefusedAndNamed()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
         ReactiveCollection<int, int, int> collection = Collection(total: 1);
-        StreamSink<ReportedRange> reports = Stream.CreateSink<ReportedRange>();
-        Cell<IReadOnlyList<VirtualRow>> wholeList = Cell.Constant<IReadOnlyList<VirtualRow>>([]);
+        StreamSink<ReportedRange> reportsStreamSink = Stream.CreateSink<ReportedRange>();
+        Cell<IReadOnlyList<VirtualRow>> wholeListCell = Cell.Constant<IReadOnlyList<VirtualRow>>([]);
 
         // The nulls are typed variables and not arguments with a null-forgiving operator, which the
         // named argument order check of MorseCode.Analyzers cannot place in the middle of a call.
         // ReSharper disable NullableWarningSuppressionIsUsed - The null is the input under test.
         Func<int, VirtualRow> noProject = null!;
         ReactiveCollection<int, int, int> noCollection = null!;
-        Cell<VirtualRows> noRows = null!;
-        StreamSink<ReportedRange> noReports = null!;
-        Stream<int> noRequests = null!;
+        Cell<VirtualRows> noRowsCell = null!;
+        StreamSink<ReportedRange> noReportsStreamSink = null!;
+        Stream<int> noRequestsStream = null!;
         ViewModelBase.IOutput noOutput = null!;
-        Cell<IReadOnlyList<VirtualRow>> noWholeList = null!;
+        Cell<IReadOnlyList<VirtualRow>> noWholeListCell = null!;
 
         // ReSharper restore NullableWarningSuppressionIsUsed
 
@@ -1427,36 +1438,39 @@ public sealed class VirtualItemsSourceExtensionsTests
                 action: () => noOutput.CreateVirtualItemsSource(
                     collection: collection,
                     project: static key => new VirtualRow(Position: key),
-                    scrollRequests: requests)),
+                    scrollRequestsStream: requestsStreamSink)),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
                 collection: noCollection,
                 project: static key => new VirtualRow(Position: key),
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
                 collection: collection,
                 project: noProject,
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
                 collection: collection,
                 project: static key => new VirtualRow(Position: key),
-                scrollRequests: noRequests))),
+                scrollRequestsStream: noRequestsStream))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
-                rows: noRows,
-                reportedRanges: reports,
-                scrollRequests: requests))),
+                rowsCell: noRowsCell,
+                reportedRangesStreamSink: reportsStreamSink,
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
-                rows: Cell.Constant(VirtualRows.Empty),
-                reportedRanges: noReports,
-                scrollRequests: requests))),
-            Catch(action: () => noOutput.CreateVirtualItemsSource(rows: wholeList)),
-            Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(rows: noWholeList)))
+                rowsCell: Cell.Constant(VirtualRows.Empty),
+                reportedRangesStreamSink: noReportsStreamSink,
+                scrollRequestsStream: requestsStreamSink))),
+            Catch(action: () => noOutput.CreateVirtualItemsSource(rowsCell: wholeListCell)),
+            Catch(
+                action: () =>
+                    MakeAndRefuse(make: output => output.CreateVirtualItemsSource(rowsCell: noWholeListCell)))
         ];
 
         await Assert.That(refused.Select(selector: static exception => (exception as ArgumentNullException)?.ParamName ?? string.Empty))
             .IsEquivalentTo(
                 expected:
                 [
-                    "output", "collection", "project", "scrollRequests", "rows", "reportedRanges", "output", "rows"
+                    "output", "collection", "project", "scrollRequestsStream", "rowsCell", "reportedRangesStreamSink",
+                    "output", "rowsCell"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
@@ -1464,14 +1478,14 @@ public sealed class VirtualItemsSourceExtensionsTests
     [Test]
     public async Task ANullArgumentOfAnOverloadWithOnEvictedIsRefusedAndNamed()
     {
-        StreamSink<int> requests = Stream.CreateSink<int>();
+        StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
         ReactiveCollection<int, int, int> collection = Collection(total: 1);
 
         // ReSharper disable NullableWarningSuppressionIsUsed - The null is the input under test.
         Func<int, VirtualRow> noProject = null!;
         Action<VirtualRow> noOnEvicted = null!;
         ReactiveCollection<int, int, int> noCollection = null!;
-        Stream<int> noRequests = null!;
+        Stream<int> noRequestsStream = null!;
         ViewModelBase.IOutput noOutput = null!;
 
         // ReSharper restore NullableWarningSuppressionIsUsed
@@ -1483,61 +1497,61 @@ public sealed class VirtualItemsSourceExtensionsTests
                     collection: collection,
                     project: static key => new VirtualRow(Position: key),
                     onEvicted: static _ => { },
-                    scrollRequests: requests)),
+                    scrollRequestsStream: requestsStreamSink)),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
                 collection: noCollection,
                 project: static key => new VirtualRow(Position: key),
                 onEvicted: static _ => { },
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
                 collection: collection,
                 project: noProject,
                 onEvicted: static _ => { },
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
                 collection: collection,
                 project: static key => new VirtualRow(Position: key),
                 onEvicted: noOnEvicted,
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSource(
                 collection: collection,
                 project: static key => new VirtualRow(Position: key),
                 onEvicted: static _ => { },
-                scrollRequests: noRequests))),
+                scrollRequestsStream: noRequestsStream))),
             Catch(
                 action: () => noOutput.CreateVirtualItemsSourceByKey(
                     collection: collection,
                     project: static key => new VirtualRow(Position: key),
                     onEvicted: static _ => { },
-                    scrollRequests: requests)),
+                    scrollRequestsStream: requestsStreamSink)),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
                 collection: noCollection,
                 project: static key => new VirtualRow(Position: key),
                 onEvicted: static _ => { },
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
                 collection: collection,
                 project: noProject,
                 onEvicted: static _ => { },
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
                 collection: collection,
                 project: static key => new VirtualRow(Position: key),
                 onEvicted: noOnEvicted,
-                scrollRequests: requests))),
+                scrollRequestsStream: requestsStreamSink))),
             Catch(action: () => MakeAndRefuse(make: output => output.CreateVirtualItemsSourceByKey(
                 collection: collection,
                 project: static key => new VirtualRow(Position: key),
                 onEvicted: static _ => { },
-                scrollRequests: noRequests)))
+                scrollRequestsStream: noRequestsStream)))
         ];
 
         await Assert.That(refused.Select(selector: static exception => (exception as ArgumentNullException)?.ParamName ?? string.Empty))
             .IsEquivalentTo(
                 expected:
                 [
-                    "output", "collection", "project", "onEvicted", "scrollRequests",
-                    "output", "collection", "project", "onEvicted", "scrollRequests"
+                    "output", "collection", "project", "onEvicted", "scrollRequestsStream",
+                    "output", "collection", "project", "onEvicted", "scrollRequestsStream"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
@@ -1582,15 +1596,15 @@ public sealed class VirtualItemsSourceExtensionsTests
         Collection(keys: Enumerable.Range(start: 0, count: total));
 
     private static ReactiveCollection<int, int, int> Collection(IEnumerable<int> keys) =>
-        Collection(keys: keys, edits: Stream.CreateSink<CollectionEdit<int, int, int>>());
+        Collection(keys: keys, editsStream: Stream.CreateSink<CollectionEdit<int, int, int>>());
 
     private static ReactiveCollection<int, int, int> Collection(
         IEnumerable<int> keys,
-        Stream<CollectionEdit<int, int, int>> edits) =>
+        Stream<CollectionEdit<int, int, int>> editsStream) =>
         ReactiveCollection<int, int, int>.Create(
             keySelector: static identity => identity,
             initialItems: [.. keys.Select(selector: static key => new Item<int, int>(identity: key, state: 0))],
-            edits);
+            editsStream);
 
     private static Exception Catch(Action action)
     {

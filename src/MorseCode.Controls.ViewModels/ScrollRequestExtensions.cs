@@ -17,27 +17,27 @@ internal static class ScrollRequestExtensions
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The request is none at first. Each position on <paramref name="requests" /> makes it
+    ///         The request is none at first. Each position on <paramref name="requestsStream" /> makes it
     ///         a request for that position, with the next number. The control reports the request
     ///         that it handled, and that clears the request only if the request is still that one.
     ///         Thus, a request that the view model makes before the view binds is still there when
     ///         the view binds. A newer request that comes while a report is on its way is not
     ///         cleared, also when it asks for the same position. Use a bindable action to fire
-    ///         <paramref name="requests" />.
+    ///         <paramref name="requestsStream" />.
     ///     </para>
     /// </remarks>
     /// <param name="bindableFactory">
     ///     The factory that makes the values. A view model gets it from <c>IOutput</c>.
     /// </param>
-    /// <param name="requests">The positions to scroll to.</param>
+    /// <param name="requestsStream">The positions to scroll to.</param>
     /// <returns>The bindables.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="bindableFactory" /> or <paramref name="requests" /> is null.
+    ///     <paramref name="bindableFactory" /> or <paramref name="requestsStream" /> is null.
     /// </exception>
     internal static ScrollRequestBindables CreateScrollRequest(
         this IBindableFactory bindableFactory,
-        Stream<int> requests) =>
-        bindableFactory.CreateScrollRequest(requests: requests, clears: Stream.Never<Unit>());
+        Stream<int> requestsStream) =>
+        bindableFactory.CreateScrollRequest(requestsStream: requestsStream, clearsStream: Stream.Never<Unit>());
 
     /// <summary>
     ///     Makes the bindables that ask a list control to scroll to a position, and that receive
@@ -45,8 +45,8 @@ internal static class ScrollRequestExtensions
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         This is the overload without <paramref name="clears" />, with one addition. Each
-    ///         value on <paramref name="clears" /> sets the request to none. Use it to withdraw a
+    ///         This is the overload without <paramref name="clearsStream" />, with one addition. Each
+    ///         value on <paramref name="clearsStream" /> sets the request to none. Use it to withdraw a
     ///         request that the control did not use yet.
     ///     </para>
     ///     <para>
@@ -56,44 +56,44 @@ internal static class ScrollRequestExtensions
     /// <param name="bindableFactory">
     ///     The factory that makes the values. A view model gets it from <c>IOutput</c>.
     /// </param>
-    /// <param name="requests">The positions to scroll to.</param>
-    /// <param name="clears">The events that withdraw the request.</param>
+    /// <param name="requestsStream">The positions to scroll to.</param>
+    /// <param name="clearsStream">The events that withdraw the request.</param>
     /// <returns>The bindables.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="bindableFactory" />, <paramref name="requests" />, or
-    ///     <paramref name="clears" /> is null.
+    ///     <paramref name="bindableFactory" />, <paramref name="requestsStream" />, or
+    ///     <paramref name="clearsStream" /> is null.
     /// </exception>
     internal static ScrollRequestBindables CreateScrollRequest(
         this IBindableFactory bindableFactory,
-        Stream<int> requests,
-        Stream<Unit> clears)
+        Stream<int> requestsStream,
+        Stream<Unit> clearsStream)
     {
         Argument.ThrowIfNull(argument: bindableFactory, paramName: nameof(bindableFactory));
-        Argument.ThrowIfNull(argument: requests, paramName: nameof(requests));
-        Argument.ThrowIfNull(argument: clears, paramName: nameof(clears));
+        Argument.ThrowIfNull(argument: requestsStream, paramName: nameof(requestsStream));
+        Argument.ThrowIfNull(argument: clearsStream, paramName: nameof(clearsStream));
 
         // One transaction, so that the bindables start from one instant as the rest of the view model does.
         return Transaction.Run(
             f: () =>
             {
                 // The reports of the view. The control reports one time for each request that it handles.
-                StreamSink<ScrollRequest> handled = Stream.CreateSink<ScrollRequest>();
+                StreamSink<ScrollRequest> handledStreamSink = Stream.CreateSink<ScrollRequest>();
 
                 // Each source is a change of the state. A request wins over a clear, and a clear over a
                 // report. A report clears the request only if it is the request that is there now.
-                Cell<Maybe<ScrollRequest>> request =
-                    requests.Map(f: static position => Change(f: state => state.Ask(position: position)))
-                        .OrElse(stream2: clears.Map(f: static _ => Change(f: static state => state.Clear())))
+                Cell<Maybe<ScrollRequest>> requestCell =
+                    requestsStream.Map(f: static position => Change(f: state => state.Ask(position: position)))
+                        .OrElse(stream2: clearsStream.Map(f: static _ => Change(f: static state => state.Clear())))
                         .OrElse(
-                            stream2: handled.Map(
+                            stream2: handledStreamSink.Map(
                                 f: static reported =>
                                     Change(f: state => state.IsFor(request: reported) ? state.Clear() : state)))
                         .Accum(initialState: State.Empty, f: static (change, state) => change(arg: state))
                         .Map(f: static state => state.Request);
 
                 return new ScrollRequestBindables(
-                    request: bindableFactory.CreateOneWay(cell: request),
-                    handled: bindableFactory.CreateBindableAction(firingsStreamSink: handled));
+                    request: bindableFactory.CreateOneWay(cell: requestCell),
+                    handled: bindableFactory.CreateBindableAction(firingsStreamSink: handledStreamSink));
             });
     }
 
@@ -103,9 +103,9 @@ internal static class ScrollRequestExtensions
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         A key on <paramref name="requests" /> makes a request only if <paramref name="keys" />
+    ///         A key on <paramref name="requestsStream" /> makes a request only if <paramref name="keysCell" />
     ///         has the key after the edits of that transaction. The request keeps the key and not a
-    ///         position. Its position is the position of the key in <paramref name="keys" />. Thus, the
+    ///         position. Its position is the position of the key in <paramref name="keysCell" />. Thus, the
     ///         position of a request that waits follows the key when the collection changes, and an
     ///         edit does not change its number. While the collection does not have the key, the
     ///         request is none.
@@ -116,12 +116,12 @@ internal static class ScrollRequestExtensions
     ///         is from before an edit: the control scrolled to a position that the key left. The
     ///         request then stays. It keeps its number and gets the next attempt, which makes it a
     ///         value that the control did not handle. The same occurs while
-    ///         <paramref name="keys" /> does not have the key. Thus, the request is never equal to
+    ///         <paramref name="keysCell" /> does not have the key. Thus, the request is never equal to
     ///         a value that the control reported. A report with a different number or attempt
     ///         changes nothing.
     ///     </para>
     ///     <para>
-    ///         Each value on <paramref name="clears" /> sets the request to none. When a request and
+    ///         Each value on <paramref name="clearsStream" /> sets the request to none. When a request and
     ///         a clear or a report come in one transaction, the request wins.
     ///     </para>
     /// </remarks>
@@ -131,30 +131,30 @@ internal static class ScrollRequestExtensions
     /// <param name="bindableFactory">
     ///     The factory that makes the values. A view model gets it from <c>IOutput</c>.
     /// </param>
-    /// <param name="requests">The keys to scroll to.</param>
-    /// <param name="clears">The events that withdraw the request.</param>
-    /// <param name="keys">The keys of the collection, in their sequence.</param>
+    /// <param name="requestsStream">The keys to scroll to.</param>
+    /// <param name="clearsStream">The events that withdraw the request.</param>
+    /// <param name="keysCell">The keys of the collection, in their sequence.</param>
     /// <returns>The bindables.</returns>
     internal static ScrollRequestBindables CreateScrollRequestByKey<TKey, TIdentity, TState>(
         this IBindableFactory bindableFactory,
-        Stream<TKey> requests,
-        Stream<Unit> clears,
-        Cell<OrderedKeys<TKey, TIdentity, TState>> keys)
+        Stream<TKey> requestsStream,
+        Stream<Unit> clearsStream,
+        Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell)
         where TKey : notnull
         where TIdentity : notnull =>
         // One transaction, as in the method by position.
         Transaction.Run(
             f: () =>
             {
-                StreamSink<ScrollRequest> handled = Stream.CreateSink<ScrollRequest>();
+                StreamSink<ScrollRequest> handledStreamSink = Stream.CreateSink<ScrollRequest>();
 
                 // SnapshotLatest gives the keys after the edits of the transaction of the request. Snapshot
                 // gives the keys from before the edits, and with those a key that the transaction adds
                 // makes no request. The requests do not change the keys, thus SnapshotLatest closes no
                 // loop. The filter drops a key that the collection does not have.
-                Stream<TKey> asked =
-                    requests.SnapshotLatest(
-                            cell: keys,
+                Stream<TKey> askedStream =
+                    requestsStream.SnapshotLatest(
+                            cell: keysCell,
                             f: static (key, all) => Maybe.SomeIf(condition: all.Contains(key: key), value: key))
                         .FilterSome();
 
@@ -163,12 +163,13 @@ internal static class ScrollRequestExtensions
                 // action sends each report in a transaction of its own, thus Snapshot gives the same keys.
                 // SnapshotLatest keeps the rule of the requests above if a report and an edit come in one
                 // transaction.
-                Cell<KeyState<TKey>> state =
-                    asked.Map(f: static key => KeyChange<TKey>(f: state => state.Ask(key: key)))
-                        .OrElse(stream2: clears.Map(f: static _ => KeyChange<TKey>(f: static state => state.Clear())))
+                Cell<KeyState<TKey>> stateCell =
+                    askedStream.Map(f: static key => KeyChange<TKey>(f: state => state.Ask(key: key)))
                         .OrElse(
-                            stream2: handled.SnapshotLatest(
-                                cell: keys,
+                            stream2: clearsStream.Map(f: static _ => KeyChange<TKey>(f: static state => state.Clear())))
+                        .OrElse(
+                            stream2: handledStreamSink.SnapshotLatest(
+                                cell: keysCell,
                                 f: static (reported, all) =>
                                     KeyChange<TKey>(f: state => state.Report(reported: reported, keys: all))))
                         .Accum(initialState: KeyState<TKey>.Empty, f: static (change, state) => change(arg: state));
@@ -178,12 +179,12 @@ internal static class ScrollRequestExtensions
                 // a request that waits, and the removal of its key makes it none. Most edits do not change
                 // the request, and the calm stops those. Without it, each edit of the collection posts a
                 // refresh of the request to the binding thread.
-                Cell<Maybe<ScrollRequest>> request =
-                    state.Lift(cell2: keys, f: static (state, all) => state.RequestIn(keys: all)).Calm();
+                Cell<Maybe<ScrollRequest>> requestCell =
+                    stateCell.Lift(cell2: keysCell, f: static (state, all) => state.RequestIn(keys: all)).Calm();
 
                 return new ScrollRequestBindables(
-                    request: bindableFactory.CreateOneWay(cell: request),
-                    handled: bindableFactory.CreateBindableAction(firingsStreamSink: handled));
+                    request: bindableFactory.CreateOneWay(cell: requestCell),
+                    handled: bindableFactory.CreateBindableAction(firingsStreamSink: handledStreamSink));
             });
 
     // Names the type once, so that a lambda that changes the state reads as a value.

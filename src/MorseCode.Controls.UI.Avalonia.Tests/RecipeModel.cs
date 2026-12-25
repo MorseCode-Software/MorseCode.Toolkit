@@ -21,7 +21,7 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
     // A control that asks for rows without end is a defect. More values than this stop the test.
     private const int RowsValuesLimit = 200;
 
-    private readonly StreamSink<CollectionEdit<int, RecipeId, RecipeState>> edits =
+    private readonly StreamSink<CollectionEdit<int, RecipeId, RecipeState>> editsStreamSink =
         Stream.CreateSink<CollectionEdit<int, RecipeId, RecipeState>>();
 
     private readonly IVirtualItemsSource<VirtualRow> source;
@@ -51,7 +51,7 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
                                     identity: new RecipeId(Value: key),
                                     state: new RecipeState(Revision: 0)))
                 ],
-                this.edits);
+                this.editsStreamSink);
 
         // The view model asks for a scroll with the action. The request is a value, thus a request that
         // comes before the view binds is still there when it binds. The view reports the position that
@@ -62,7 +62,7 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
                 bindingScheduler: BindingScheduler.Immediate,
                 continuation: (output, construct) =>
                 {
-                    StreamSink<int> requests = Stream.CreateSink<int>();
+                    StreamSink<int> requestsStreamSink = Stream.CreateSink<int>();
 
                     IVirtualItemsSource<VirtualRow> made =
                         output.CreateVirtualItemsSource(
@@ -74,11 +74,11 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
                                 return new VirtualRow(Position: key);
                             },
                             onEvicted: row => this.Evicted.Add(item: row.Position),
-                            scrollRequests: requests,
+                            scrollRequestsStream: requestsStreamSink,
                             retainedBeyondTheView: retainedBeyondTheView);
 
                     IBindableAction<int> scrollTo =
-                        output.BindableFactory.CreateBindableAction(firingsStreamSink: requests);
+                        output.BindableFactory.CreateBindableAction(firingsStreamSink: requestsStreamSink);
 
                     return construct.Construct(constructor: viewModelBase => (viewModelBase, made, scrollTo));
                 });
@@ -101,14 +101,14 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
     /// <summary>
     ///     Gets the rows at the positions that show, as the view model reads them from its source.
     /// </summary>
-    public Cell<IReadOnlyList<VirtualRow>> VisibleRows => this.source.VisibleRows;
+    public Cell<IReadOnlyList<VirtualRow>> VisibleRowsCell => this.source.VisibleRowsCell;
 
     /// <summary>
-    ///     Gets how much of the first and of the last of the <see cref="VisibleRows" /> shows, as the
+    ///     Gets how much of the first and of the last of the <see cref="VisibleRowsCell" /> shows, as the
     ///     view model reads the two numbers from its source.
     /// </summary>
     public (double First, double Last) VisibilityAmounts =>
-        (this.source.FirstVisibilityAmount.Sample(), this.source.LastVisibilityAmount.Sample());
+        (this.source.FirstVisibilityAmountCell.Sample(), this.source.LastVisibilityAmountCell.Sample());
 
     /// <summary>
     ///     Gets the action that asks the view to scroll to a position.
@@ -137,7 +137,7 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
     /// </summary>
     /// <param name="key">The key of the item.</param>
     public void Add(int key) =>
-        this.edits.Send(
+        this.editsStreamSink.Send(
             value: CollectionEdit<int, RecipeId, RecipeState>.Add(
                 new Item<RecipeId, RecipeState>(
                     identity: new RecipeId(Value: key),
@@ -147,14 +147,15 @@ internal sealed class RecipeModel : IVirtualItemsSource, IDisposable
     ///     Removes an item from the collection.
     /// </summary>
     /// <param name="key">The key of the item.</param>
-    public void Remove(int key) => this.edits.Send(value: CollectionEdit<int, RecipeId, RecipeState>.Remove(key));
+    public void Remove(int key) =>
+        this.editsStreamSink.Send(value: CollectionEdit<int, RecipeId, RecipeState>.Remove(key));
 
     /// <summary>
     ///     Changes the state of an item. The key and the position of the item stay.
     /// </summary>
     /// <param name="key">The key of the item.</param>
     public void Update(int key) =>
-        this.edits.Send(
+        this.editsStreamSink.Send(
             value: CollectionEdit<int, RecipeId, RecipeState>.Update(
                 key: key,
                 transform: static state => new RecipeState(Revision: state.Revision + 1)));
