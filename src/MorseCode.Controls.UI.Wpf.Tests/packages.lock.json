@@ -170,6 +170,43 @@
           "Microsoft.Testing.Platform": "[2.4.0, 3.0.0)"
         }
       },
+      "SodaFlow.Bindable.ObjectModel": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "xuUjjnLZnh6In8ZsrlMA0cUX7+CCjLV33EtwwNsL28Cnot4c998R2AsfUqK71NuElC1BHZLSBP941JFziXm+vQ==",
+        "dependencies": {
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel.Core": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Bindable.ObjectModel.Core": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "4TzxUSGh9UooxjseptHi1H6sKYVjD3oMYFg6//M5XmeuzyVg/wnK/KYNEVXkr9VccFtyi8CRxqrnPw53ok+Reg==",
+        "dependencies": {
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Collections": {
+        "type": "Transitive",
+        "resolved": "3.1.1",
+        "contentHash": "OA/ohFOu8fFuCj++s6DdpKb1WI1fV0TQTpRmJ4jIsQ81ovPHuNkG5Qv2vzzEWVEKGa6SMn4h07Eja37TxUVrgQ==",
+        "dependencies": {
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Collections.Core": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Transitive",
+        "resolved": "3.1.1",
+        "contentHash": "e5oFMevNNW9Yi8d002iS3+gXBULfOXa5O5H+/PS7vsUL6uQ7177S4ft0xN7zyRp7c93uVQt5oOgoV757y8wkYA==",
+        "dependencies": {
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)",
+          "System.Collections.Immutable": "8.0.0"
+        }
+      },
       "SodaFlow.Core": {
         "type": "Transitive",
         "resolved": "6.1.1",
@@ -303,12 +340,39 @@
           "TUnit.Core": "1.66.27"
         }
       },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.controls.ui.wpf": {
         "type": "Project",
         "dependencies": {
+          "MorseCode.Controls.UI": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
+      },
+      "morsecode.controls.viewmodels": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Mvvm": "[1.0.0, )",
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Collections": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "morsecode.mvvm": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.StagedConstruction": "[1.0.0, )",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)"
+        }
+      },
+      "morsecode.stagedconstruction": {
+        "type": "Project"
       }
     },
     ".NETFramework,Version=v4.7.2/win-x64": {
@@ -438,6 +502,42 @@
           "Microsoft.Testing.Platform": "[2.4.0, 3.0.0)"
         }
       },
+      "SodaFlow.Bindable.ObjectModel": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "xuUjjnLZnh6In8ZsrlMA0cUX7+CCjLV33EtwwNsL28Cnot4c998R2AsfUqK71NuElC1BHZLSBP941JFziXm+vQ==",
+        "dependencies": {
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel.Core": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Bindable.ObjectModel.Core": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "4TzxUSGh9UooxjseptHi1H6sKYVjD3oMYFg6//M5XmeuzyVg/wnK/KYNEVXkr9VccFtyi8CRxqrnPw53ok+Reg==",
+        "dependencies": {
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Collections": {
+        "type": "Transitive",
+        "resolved": "3.1.1",
+        "contentHash": "OA/ohFOu8fFuCj++s6DdpKb1WI1fV0TQTpRmJ4jIsQ81ovPHuNkG5Qv2vzzEWVEKGa6SMn4h07Eja37TxUVrgQ==",
+        "dependencies": {
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Collections.Core": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Transitive",
+        "resolved": "3.1.1",
+        "contentHash": "e5oFMevNNW9Yi8d002iS3+gXBULfOXa5O5H+/PS7vsUL6uQ7177S4ft0xN7zyRp7c93uVQt5oOgoV757y8wkYA==",
+        "dependencies": {
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
+        }
+      },
       "SodaFlow.Core": {
         "type": "Transitive",
         "resolved": "6.1.1",
@@ -464,12 +564,39 @@
           "TUnit.Core": "1.66.27"
         }
       },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.controls.ui.wpf": {
         "type": "Project",
         "dependencies": {
+          "MorseCode.Controls.UI": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
+      },
+      "morsecode.controls.viewmodels": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Mvvm": "[1.0.0, )",
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Collections": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "morsecode.mvvm": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.StagedConstruction": "[1.0.0, )",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)"
+        }
+      },
+      "morsecode.stagedconstruction": {
+        "type": "Project"
       }
     },
     "net10.0-windows7.0/win-x64": {
@@ -607,6 +734,42 @@
           "Microsoft.Testing.Platform": "[2.4.0, 3.0.0)"
         }
       },
+      "SodaFlow.Bindable.ObjectModel": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "xuUjjnLZnh6In8ZsrlMA0cUX7+CCjLV33EtwwNsL28Cnot4c998R2AsfUqK71NuElC1BHZLSBP941JFziXm+vQ==",
+        "dependencies": {
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel.Core": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Bindable.ObjectModel.Core": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "4TzxUSGh9UooxjseptHi1H6sKYVjD3oMYFg6//M5XmeuzyVg/wnK/KYNEVXkr9VccFtyi8CRxqrnPw53ok+Reg==",
+        "dependencies": {
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Collections": {
+        "type": "Transitive",
+        "resolved": "3.1.1",
+        "contentHash": "OA/ohFOu8fFuCj++s6DdpKb1WI1fV0TQTpRmJ4jIsQ81ovPHuNkG5Qv2vzzEWVEKGa6SMn4h07Eja37TxUVrgQ==",
+        "dependencies": {
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Collections.Core": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Transitive",
+        "resolved": "3.1.1",
+        "contentHash": "e5oFMevNNW9Yi8d002iS3+gXBULfOXa5O5H+/PS7vsUL6uQ7177S4ft0xN7zyRp7c93uVQt5oOgoV757y8wkYA==",
+        "dependencies": {
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
+        }
+      },
       "SodaFlow.Core": {
         "type": "Transitive",
         "resolved": "6.1.1",
@@ -649,12 +812,39 @@
           "TUnit.Core": "1.66.27"
         }
       },
+      "morsecode.controls.ui": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[1.0.0, )"
+        }
+      },
       "morsecode.controls.ui.wpf": {
         "type": "Project",
         "dependencies": {
+          "MorseCode.Controls.UI": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
+      },
+      "morsecode.controls.viewmodels": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.Mvvm": "[1.0.0, )",
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Collections": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "morsecode.mvvm": {
+        "type": "Project",
+        "dependencies": {
+          "MorseCode.StagedConstruction": "[1.0.0, )",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)"
+        }
+      },
+      "morsecode.stagedconstruction": {
+        "type": "Project"
       }
     },
     "net8.0-windows7.0/win-x64": {

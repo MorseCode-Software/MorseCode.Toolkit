@@ -14,6 +14,8 @@ Reference it from the project that holds your views. It holds:
   `Maybe<T>`, one-way and two-way.
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread.
+- `VirtualizingRowPanel`, a virtualizing panel for a `ListBox` whose rows have different heights. The
+  rows on screen stay where they are when a row above them changes its height.
 
 ## ComboBox
 
@@ -35,6 +37,21 @@ transaction then keeps the selection it chose.
 
 A value gives the value, and `None` gives `null`. A two-way binding needs a subclass of
 `MaybeConverter<T, TSelf>` for the type of the value, which the page below shows.
+
+## VirtualizingRowPanel
+
+```xml
+<ListBox xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+         ItemsSource="{Binding Messages.Value}">
+    <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+            <mc:VirtualizingRowPanel />
+        </ItemsPanelTemplate>
+    </ListBox.ItemsPanel>
+</ListBox>
+```
+
+It scrolls by pixels, and it doesn't support groups.
 
 ## RunOnDispatcher
 

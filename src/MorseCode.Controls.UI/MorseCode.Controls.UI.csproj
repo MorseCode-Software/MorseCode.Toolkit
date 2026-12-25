@@ -49,6 +49,8 @@
         <InternalsVisibleTo Include="MorseCode.Controls.UI.Avalonia"/>
         <InternalsVisibleTo Include="MorseCode.Controls.UI.Avalonia.Tests"/>
         <InternalsVisibleTo Include="MorseCode.Controls.UI.Tests"/>
+        <InternalsVisibleTo Include="MorseCode.Controls.UI.Wpf"/>
+        <InternalsVisibleTo Include="MorseCode.Controls.UI.Wpf.Tests"/>
     </ItemGroup>
 
     <ItemGroup>
