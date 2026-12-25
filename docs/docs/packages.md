@@ -4,9 +4,6 @@ title: Which package do I install?
 
 # Which package do I install?
 
-> [!NOTE]
-> This page describes version 0.3.0 of the libraries, which is not yet on nuget.org.
-
 The packages version independently, and all of them are pre-1.0.
 
 | Package | Install it when | Depends on |
@@ -91,8 +88,8 @@ namespace `MorseCode.Avalonia.Controls`. It holds:
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
-From 0.3.0, it targets `net472`, `net6.0`, `net8.0`, `net10.0`, and `netstandard2.0`. NuGet picks the
-build by the target framework of your project, so the framework also decides the version of Avalonia:
+It targets `net472`, `net6.0`, `net8.0`, `net10.0`, and `netstandard2.0`. NuGet picks the build by
+the target framework of your project, so the framework also decides the version of Avalonia:
 
 | Your project targets | Avalonia |
 | --- | --- |
@@ -150,8 +147,8 @@ rules:
 - MC0003, which reports a primary constructor parameter of a class or a struct that isn't `in`.
   See [Primary constructor parameter](primary-constructor-parameter.md).
 
-From 0.1.3, it also holds code fixes for MC0001 and MC0003, which an editor offers next to the
-warning. Each rule's page says what its fix does.
+It also holds code fixes for MC0001 and MC0003, which an editor offers next to the warning. Each
+rule's page says what its fix does.
 
 It's a development dependency: NuGet adds it with `PrivateAssets="all"`, and it doesn't flow to
 the packages of a project that uses it. It needs the .NET 7 SDK or later, or Visual Studio 2022
@@ -159,7 +156,7 @@ the packages of a project that uses it. It needs the .NET 7 SDK or later, or Vis
 
 ## Trimming and native AOT
 
-From 0.3.0, the .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm`,
+The .NET 8 builds of `MorseCode.StagedConstruction`, `MorseCode.Mvvm`,
 `MorseCode.Controls.ViewModels`, and `MorseCode.Controls.UI.Avalonia`, and the .NET 10 build of
 `MorseCode.Controls.UI.Avalonia`, are marked as compatible with trimming and native AOT. The other
 builds aren't marked. `MorseCode.Controls.UI.Wpf` isn't marked either, because WPF doesn't support
@@ -170,11 +167,10 @@ same mark on its .NET 8 build.
 
 ## Version ranges
 
-A package of this repository states its dependency on another package of this repository, and from
-0.3.0 on its dependency on a SodaFlow package, as a range that ends before the next breaking
-version. `MorseCode.Mvvm` depends on `MorseCode.StagedConstruction` this way,
-`MorseCode.Controls.ViewModels` on `MorseCode.Mvvm`, and `MorseCode.Controls.UI.Avalonia` on
-`MorseCode.Controls.ViewModels`.
+A package of this repository states its dependency on another package of this repository, and its
+dependency on a SodaFlow package, as a range that ends before the next breaking version.
+`MorseCode.Mvvm` depends on `MorseCode.StagedConstruction` this way, `MorseCode.Controls.ViewModels`
+on `MorseCode.Mvvm`, and `MorseCode.Controls.UI.Avalonia` on `MorseCode.Controls.ViewModels`.
 
 On its own, NuGet never picks a version past the end of a range. If your project asks for one
 directly, NuGet uses it and warns with NU1608. Don't ignore that warning: the pairing can fail at
