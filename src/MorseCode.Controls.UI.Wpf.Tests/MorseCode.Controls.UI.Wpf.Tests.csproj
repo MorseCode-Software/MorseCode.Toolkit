@@ -27,6 +27,7 @@
 
     <ItemGroup>
         <PackageReference Include="SodaFlow" Version="6.1.1"/>
+        <PackageReference Include="SodaFlow.Functional" Version="4.1.1"/>
         <PackageReference Include="TUnit" Version="1.66.27"/>
     </ItemGroup>
 
@@ -35,8 +36,21 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="BindingTrace.cs"/>
         <Compile Include="DispatcherThread.cs"/>
+        <Compile Include="MaybeConverterGenericTests.cs"/>
+        <Compile Include="MaybeConverterTests.cs"/>
+        <Compile Include="MaybeSelectionModel.cs"/>
+        <Compile Include="MaybeSelectionView.xaml.cs">
+            <DependentUpon>MaybeSelectionView.xaml</DependentUpon>
+        </Compile>
         <Compile Include="RunOnDispatcherExtensionsTests.cs"/>
+        <Compile Include="ShownMaybe.cs"/>
+        <Compile Include="StringMaybeConverter.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Page Include="MaybeSelectionView.xaml"/>
     </ItemGroup>
 
     <ItemGroup>

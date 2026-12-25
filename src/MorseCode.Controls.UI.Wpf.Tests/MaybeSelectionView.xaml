@@ -1,0 +1,26 @@
+<!-- Names both converters with x:Static, as an application does. -->
+<UserControl x:Class="MorseCode.Controls.UI.Wpf.Tests.MaybeSelectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:compatibility="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+             xmlns:tests="clr-namespace:MorseCode.Controls.UI.Wpf.Tests"
+             x:ClassModifier="internal"
+             compatibility:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=tests:MaybeSelectionModel}">
+
+    <StackPanel>
+        <ComboBox x:Name="Box"
+                  ItemsSource="{Binding Items}"
+                  SelectedItem="{Binding Selected, Mode=TwoWay, Converter={x:Static tests:StringMaybeConverter.Instance}}" />
+        <TextBlock x:Name="Shown"
+                   Text="{Binding Selected, Mode=OneWay, Converter={x:Static mc:MaybeConverter.Instance}, TargetNullValue=nothing}" />
+        <!-- The list is not a Maybe. Thus, the converter refuses it. -->
+        <TextBlock x:Name="Refused"
+                   Text="{Binding Items, Mode=OneWay, Converter={x:Static mc:MaybeConverter.Instance}, FallbackValue=fallback}" />
+        <TextBox x:Name="OneWayConverter"
+                 Text="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Converter={x:Static mc:MaybeConverter.Instance}}" />
+    </StackPanel>
+
+</UserControl>
