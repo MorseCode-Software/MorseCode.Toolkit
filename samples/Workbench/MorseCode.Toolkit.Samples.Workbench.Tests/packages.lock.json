@@ -24,9 +24,9 @@
       },
       "MorseCode.Analyzers": {
         "type": "Direct",
-        "requested": "[0.1.1, )",
-        "resolved": "0.1.1",
-        "contentHash": "2cmesLp3f+W/88atN+5HBOTzeXvmiv8L/D05gSkPwhFnS4AFJx3TgrBBcDHeHV7BDDvmxrAkCNh6TUizPcsMlg=="
+        "requested": "[0.1.3, )",
+        "resolved": "0.1.3",
+        "contentHash": "SgzAeDuZ5lnxmjnvJ7oIJiVpVlTo5wiHPlIw4QRYYQ4Q0cJiU+lywKlhjAjuDmVHCq/U/x9luVYLhZjV64MlQw=="
       },
       "TUnit": {
         "type": "Direct",
@@ -255,28 +255,43 @@
           "Microsoft.Testing.Platform": "[2.4.0, 3.0.0)"
         }
       },
-      "MorseCode.Avalonia.Controls": {
+      "MorseCode.Controls.UI.Avalonia": {
         "type": "Transitive",
-        "resolved": "0.2.1",
-        "contentHash": "vk3T2Uj0Q0oaWF57QK+XEQM38HWdSag1Nc+Q6cPenktAo4Hg1sqKPUSvJKKllhQSh7IHKugnO2ulfsuH8AkQ8g==",
+        "resolved": "0.3.0",
+        "contentHash": "TE0vGfKxcjRncwALHB2JaRUFmByIh7E0h7vFCW84u2j+dpoeHxwOCDMNWVN5ZRGC2+m4CVLykSGU1gheCLtd8w==",
         "dependencies": {
           "Avalonia": "12.1.3",
-          "SodaFlow.Functional": "3.0.2"
+          "MorseCode.Controls.ViewModels": "[0.3.0, 0.4.0-0.0)",
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
+        }
+      },
+      "MorseCode.Controls.ViewModels": {
+        "type": "Transitive",
+        "resolved": "0.3.0",
+        "contentHash": "lK4qYocVC7UBenRgoP4522B/nlBxdtaGg43BxpNZJM5GYFzCnglyT6i0DgzTJiOJxQMnCwJMbe2BTIAzvfrAMQ==",
+        "dependencies": {
+          "MorseCode.Mvvm": "[0.3.0, 0.4.0-0.0)",
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Collections": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
       },
       "MorseCode.Mvvm": {
         "type": "Transitive",
-        "resolved": "0.2.4",
-        "contentHash": "KqixEWmksI+1c0zhkYhj93IaKQpdF0H+/ALolm0MLNPy89nqLq6I+AgroOmUz6HdPRzMS8R05GsAKF1HD8daWQ==",
+        "resolved": "0.3.0",
+        "contentHash": "aBSO2K/6Msqp5KMtBOG5gT3wRCo2AhVUx0xXpXu/lCq3FHXucCCtSniUzlOE7+I1wTU4vmYeAMylj0dzX44J+Q==",
         "dependencies": {
-          "MorseCode.StagedConstruction": "[0.2.1, 0.3.0)",
-          "SodaFlow.Bindable.ObjectModel": "4.0.0"
+          "MorseCode.StagedConstruction": "[0.3.0, 0.4.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)"
         }
       },
       "MorseCode.StagedConstruction": {
         "type": "Transitive",
-        "resolved": "0.2.1",
-        "contentHash": "bB9QwtWDtUinn/3vxOlRNasTYr++c5WayctaPCEM3dN1EwnPiEuwy03h+y54HKTFHb9SJ1L94aSCAeAJt0e0hg=="
+        "resolved": "0.3.0",
+        "contentHash": "Xi03RSL2TMW9rA5WuwbUTzEjQgMiYHzxDEInr75RD4e/kyjiLOJidnDHN/SamNZQt5BNxzQLT3jwSE++vhheog=="
       },
       "SkiaSharp": {
         "type": "Transitive",
@@ -309,71 +324,58 @@
       },
       "SodaFlow": {
         "type": "Transitive",
-        "resolved": "5.0.1",
-        "contentHash": "CeQyU53++j6pKk3K/hN4mhpyRSX7vDBtPKl5vPrKK+NwIFsvHkNpcVjxmPNqggHTV6XfAa+s/emmaRTEd9yrzA==",
+        "resolved": "6.1.1",
+        "contentHash": "btIVkftdJkc4TL0fniEUlgDOHOdz7ipnGCwX5YINeWvkO7L4YsnuBOEi3LC8c0dq4ciWSFsNrwPqXQd/S7PSRA==",
         "dependencies": {
-          "SodaFlow.Core": "[5.0.0, 6.0.0)",
-          "SodaFlow.Functional": "[3.0.2, 4.0.0)",
-          "System.ValueTuple": "4.6.2"
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Transitive",
-        "resolved": "4.0.0",
-        "contentHash": "rtFTmjT49XJfPLPr1S9eUFkXnfgxobeQxKImtRdzw+k1I9rmZ28xPrHOxODCeAIjoQHFnyHOJPRcCuDQgDQjrQ==",
+        "resolved": "5.1.1",
+        "contentHash": "xuUjjnLZnh6In8ZsrlMA0cUX7+CCjLV33EtwwNsL28Cnot4c998R2AsfUqK71NuElC1BHZLSBP941JFziXm+vQ==",
         "dependencies": {
-          "SodaFlow": "[5.0.0, 6.0.0)",
-          "SodaFlow.Bindable.ObjectModel.Core": "[4.0.0, 5.0.0)",
-          "SodaFlow.Functional": "[3.0.1, 4.0.0)",
-          "System.ValueTuple": "4.6.2"
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel.Core": "[5.1.1, 6.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
       },
       "SodaFlow.Bindable.ObjectModel.Core": {
         "type": "Transitive",
-        "resolved": "4.0.0",
-        "contentHash": "nMHa+5uFX2ZYjOCb+hvitsmMeO2VknrOe7nSxfhSlRq5h7h8FUj78k8a4pW4AoI2aMJwxUcaZ0CLmrSsx1tvRQ==",
+        "resolved": "5.1.1",
+        "contentHash": "4TzxUSGh9UooxjseptHi1H6sKYVjD3oMYFg6//M5XmeuzyVg/wnK/KYNEVXkr9VccFtyi8CRxqrnPw53ok+Reg==",
         "dependencies": {
-          "SodaFlow.Core": "[5.0.0, 6.0.0)",
-          "System.ValueTuple": "4.6.2"
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
         }
       },
       "SodaFlow.Collections": {
         "type": "Transitive",
-        "resolved": "2.0.0",
-        "contentHash": "ruQQXiSv524/XsPjA4SWA0yZWlEPmOiOLsE1cJu6Yb3IF/2PRDj+TqFEntk52vqNZT7Ixd55zj94ONgd2UFH0A==",
+        "resolved": "3.1.1",
+        "contentHash": "OA/ohFOu8fFuCj++s6DdpKb1WI1fV0TQTpRmJ4jIsQ81ovPHuNkG5Qv2vzzEWVEKGa6SMn4h07Eja37TxUVrgQ==",
         "dependencies": {
-          "SodaFlow": "[5.0.0, 6.0.0)",
-          "SodaFlow.Collections.Core": "[2.0.0, 3.0.0)",
-          "SodaFlow.Functional": "[3.0.1, 4.0.0)",
-          "System.ValueTuple": "4.6.2"
+          "SodaFlow": "[6.1.1, 7.0.0-0.0)",
+          "SodaFlow.Collections.Core": "[3.1.1, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
       },
       "SodaFlow.Collections.Core": {
         "type": "Transitive",
-        "resolved": "2.0.0",
-        "contentHash": "JM4UR2x8Bhmla0eacvkk80agQiKyibTPstNDhtfWxwXWhumxgmqj1afUhI5xc6zP/51pLS1mX9MEPCYqYkOJyg==",
+        "resolved": "3.1.1",
+        "contentHash": "e5oFMevNNW9Yi8d002iS3+gXBULfOXa5O5H+/PS7vsUL6uQ7177S4ft0xN7zyRp7c93uVQt5oOgoV757y8wkYA==",
         "dependencies": {
-          "SodaFlow.Core": "[5.0.0, 6.0.0)",
-          "System.ValueTuple": "4.6.2"
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
         }
       },
       "SodaFlow.Core": {
         "type": "Transitive",
-        "resolved": "5.0.0",
-        "contentHash": "LSJtWDGie+NbVqOzY/s9PxiNO3d5hAFgiFqne2I6dYOHH/9zcKd0oVZtlobkQBU1lh7eFB5Qz1pzJHiG7ERlug==",
-        "dependencies": {
-          "System.ValueTuple": "4.6.2"
-        }
+        "resolved": "6.1.1",
+        "contentHash": "GnD0aCv4Zv3H91zLT0f1UV6Cn6eggVX/BQHpibI2cjsp4CVqJe4hb7PvE5hWxeK56YN348vWQg0o24aRh5UXKg=="
       },
       "SodaFlow.Functional": {
         "type": "Transitive",
-        "resolved": "3.0.2",
-        "contentHash": "KPwRRnnxRodPjPoFXqQ395cym2Je9WT4A907inTAWUIoJaefZaSDNPjadc+74XOi8kLBvBrxOFt5rxbEsgsa7w=="
-      },
-      "System.ValueTuple": {
-        "type": "Transitive",
-        "resolved": "4.6.2",
-        "contentHash": "yQgmjfFximrNm9LIV3mL6T5MzjeC+epeE5rl4hXxAlYmxby7RM1dPSkIKXk9HNkl6G54h2JHOmLD46+Pey+IRg=="
+        "resolved": "4.1.1",
+        "contentHash": "KkVcXDN0Yzo01+PkQDrmrhWcCVqaQBkdyu2aLjA6WVvV6htT96wKxzNE7yc88/Oja5B66oVw4UBeSuVBTQtUCg=="
       },
       "Tmds.DBus.Protocol": {
         "type": "Transitive",
@@ -407,11 +409,12 @@
           "Avalonia": "[12.1.3, )",
           "Avalonia.Desktop": "[12.1.3, )",
           "Avalonia.Themes.Fluent": "[12.1.3, )",
-          "MorseCode.Avalonia.Controls": "[0.2.1, )",
-          "MorseCode.Mvvm": "[0.2.4, )",
-          "MorseCode.StagedConstruction": "[0.2.1, )",
-          "SodaFlow": "[5.0.1, )",
-          "SodaFlow.Collections": "[2.0.0, )"
+          "MorseCode.Controls.UI.Avalonia": "[0.3.0, )",
+          "MorseCode.Controls.ViewModels": "[0.3.0, )",
+          "MorseCode.Mvvm": "[0.3.0, )",
+          "MorseCode.StagedConstruction": "[0.3.0, )",
+          "SodaFlow": "[6.1.1, )",
+          "SodaFlow.Collections": "[3.1.1, )"
         }
       }
     }

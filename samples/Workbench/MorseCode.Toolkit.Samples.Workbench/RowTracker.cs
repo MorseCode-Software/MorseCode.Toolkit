@@ -48,5 +48,5 @@ internal sealed class RowTracker : IRowTracker
 
     // A map builds a row inside a transaction, and a send is not legal there. Thus, the change goes
     // out when that transaction closes.
-    private void Post(int change) => Transaction.Post(action: () => this.changesStreamSink.Send(a: change));
+    private void Post(int change) => Transaction.Post(action: () => this.changesStreamSink.Send(value: change));
 }

@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:mc="clr-namespace:MorseCode.Avalonia.Controls;assembly=MorseCode.Avalonia.Controls"
+        xmlns:mc="clr-namespace:MorseCode.Controls.UI.Avalonia;assembly=MorseCode.Controls.UI.Avalonia"
         xmlns:local="clr-namespace:MorseCode.Toolkit.Samples.Workbench"
         x:Class="MorseCode.Toolkit.Samples.Workbench.MainWindow"
         x:DataType="local:IWorkbenchViewModel"
@@ -27,12 +27,7 @@
             <Button Name="JumpButton" Command="{Binding Jump}" Content="Scroll far down the list"/>
         </StackPanel>
 
-        <mc:VirtualizingItemsControl Name="RowList"
-                                     TotalCount="{Binding TotalCount}"
-                                     Rows="{Binding Rows.Value}"
-                                     VisibleRange="{Binding VisibleRange.Value, Mode=OneWayToSource}"
-                                     ScrollRequest="{Binding ScrollRequest.Value}"
-                                     Buffer="5">
+        <mc:VirtualizingItemsControl Name="RowList" Source="{Binding Source}">
             <mc:VirtualizingItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:IRowViewModel">
                     <Border Height="48" Padding="8,4" BorderThickness="0,0,0,1" BorderBrush="Gray">

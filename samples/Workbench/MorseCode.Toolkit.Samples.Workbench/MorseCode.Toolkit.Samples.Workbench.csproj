@@ -22,22 +22,23 @@
         <PackageReference Include="Avalonia" Version="12.1.3"/>
         <PackageReference Include="Avalonia.Desktop" Version="12.1.3"/>
         <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3"/>
-        <PackageReference Include="SodaFlow" Version="5.0.1"/>
-        <PackageReference Include="SodaFlow.Collections" Version="2.0.0"/>
+        <PackageReference Include="SodaFlow" Version="6.1.1"/>
+        <PackageReference Include="SodaFlow.Collections" Version="3.1.1"/>
     </ItemGroup>
 
     <!--
         The packages of this repository, at the versions that are published, and not the projects
         under src/. The sample tests what a user installs. A change under src/ cannot break it, and
-        a new release that breaks it shows only when someone changes these versions. MorseCode.Mvvm
-        asks for MorseCode.StagedConstruction too, but the sample uses staged construction itself, so
-        it names that package. Changing a version means restoring and committing the lock file that
+        a new release that breaks it shows only when someone changes these versions.
+        MorseCode.Controls.UI.Avalonia asks for the other three too, but the sample uses each one
+        itself, so it names them. Changing a version means restoring and committing the lock file that
         the restore writes.
     -->
     <ItemGroup>
-        <PackageReference Include="MorseCode.Avalonia.Controls" Version="0.2.1"/>
-        <PackageReference Include="MorseCode.Mvvm" Version="0.2.4"/>
-        <PackageReference Include="MorseCode.StagedConstruction" Version="0.2.1"/>
+        <PackageReference Include="MorseCode.Controls.UI.Avalonia" Version="0.3.0"/>
+        <PackageReference Include="MorseCode.Controls.ViewModels" Version="0.3.0"/>
+        <PackageReference Include="MorseCode.Mvvm" Version="0.3.0"/>
+        <PackageReference Include="MorseCode.StagedConstruction" Version="0.3.0"/>
     </ItemGroup>
 
     <ItemGroup>
