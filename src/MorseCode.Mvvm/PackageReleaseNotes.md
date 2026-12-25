@@ -1,6 +1,6 @@
 0.3.0
 
-Breaking: this version needs the SodaFlow 6.1 release, through SodaFlow.Bindable.ObjectModel 5.1.0,
+Breaking: this version needs the SodaFlow 6.1 release, through SodaFlow.Bindable.ObjectModel 5.1.1,
 and IOutput follows it. AddListener takes an IListener, where it took an IWeakListener, which
 SodaFlow 6.0 removes. Dispose of the view model disposes the listener, where it called Unlisten.
 The view model holds each listener that it registers, so the listener runs until that Dispose.
@@ -71,7 +71,7 @@ IL2091.
 
 Changed: the dependencies on SodaFlow packages now have a ceiling at their next major version, as
 the dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel
-[5.1.0, 6.0.0-0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
+[5.1.1, 6.0.0-0.0). Before, each was a floor only. A project that asks for a SodaFlow major past the
 ceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could fail at run
 time. A SodaFlow major therefore needs a release of this package, even when nothing here changes.
 

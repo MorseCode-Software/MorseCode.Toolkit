@@ -55,9 +55,9 @@
         the cells of SodaFlow.
     -->
     <ItemGroup>
-        <PackageReference Include="SodaFlow" Version="6.1.0"/>
-        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.0"/>
-        <PackageReference Include="SodaFlow.Functional" Version="4.1.0"/>
+        <PackageReference Include="SodaFlow" Version="6.1.1"/>
+        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.1"/>
+        <PackageReference Include="SodaFlow.Functional" Version="4.1.1"/>
     </ItemGroup>
 
     <!--

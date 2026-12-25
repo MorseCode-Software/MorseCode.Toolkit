@@ -10,4 +10,4 @@ after the transaction, in the sequence of the transactions, so it can use a cont
 to a sink. An exception in the handler raises Dispatcher.UnhandledException.
 
 The package targets net472, net8.0-windows, and net10.0-windows, and depends on SodaFlow
-[6.1.0, 7.0.0-0.0).
+[6.1.1, 7.0.0-0.0).
