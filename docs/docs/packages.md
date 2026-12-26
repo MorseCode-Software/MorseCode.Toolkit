@@ -4,10 +4,6 @@ title: Which package do I install?
 
 # Which package do I install?
 
-> [!NOTE]
-> This page describes version 0.3.2 of `MorseCode.Controls.UI.Avalonia` and version 0.5.0 of
-> `MorseCode.Controls.UI.Wpf`, which are not yet on nuget.org.
-
 The packages version independently, and all of them are pre-1.0.
 
 | Package | Install it when | Depends on |
