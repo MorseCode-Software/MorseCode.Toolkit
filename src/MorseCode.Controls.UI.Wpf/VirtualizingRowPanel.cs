@@ -118,6 +118,13 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     private bool isWithoutLimit;
 
     /// <summary>
+    ///     Initializes a new instance of the <see cref="VirtualizingRowPanel" /> class.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The constructor of VirtualizingPanel does not say what this one makes.
+    public VirtualizingRowPanel() =>
+        PresentationSource.AddSourceChangedHandler(element: this, handler: this.OnSourceChanged);
+
+    /// <summary>
     ///     Gets or sets the direction of the list. The default is vertical.
     /// </summary>
     public Orientation Orientation
@@ -619,6 +626,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         if (this.anchorIndex >= count)
         {
             this.anchorIndex = -1;
+        }
+    }
+
+    // A parent that gives no limit does not measure the panel again in a different window. The limit of the panel is
+    // then that of the window from before.
+    private void OnSourceChanged(object sender, SourceChangedEventArgs e)
+    {
+        if (this.isWithoutLimit && e.NewSource is not null)
+        {
+            this.InvalidateMeasure();
         }
     }
 
