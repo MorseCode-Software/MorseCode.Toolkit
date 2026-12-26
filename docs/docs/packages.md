@@ -16,7 +16,7 @@ The packages version independently, and all of them are pre-1.0.
 | `MorseCode.StagedConstruction` | You want to build immutable objects in ordered stages. | Nothing |
 | `MorseCode.Controls.ViewModels` | Your view models give their data to a control of this toolkit. | `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Collections`, `SodaFlow.Functional`, `MorseCode.Mvvm` |
 | `MorseCode.Controls.UI.Avalonia` | Your views are Avalonia, and bind to view models on SodaFlow. | `Avalonia`, `SodaFlow`, `SodaFlow.Bindable.ObjectModel`, `SodaFlow.Functional`, `MorseCode.Controls.UI`, `MorseCode.Controls.ViewModels` |
-| `MorseCode.Controls.UI.Wpf` | Your views are WPF, and bind to view models on SodaFlow. | `SodaFlow`, `SodaFlow.Functional`, `MorseCode.Controls.UI` |
+| `MorseCode.Controls.UI.Wpf` | Your views are WPF, and bind to view models on SodaFlow. | `SodaFlow`, `SodaFlow.Functional`, `MorseCode.Controls.UI`, `MorseCode.Controls.ViewModels` |
 | `MorseCode.Controls.UI` | Never by itself. The package for your UI framework brings it in. | `MorseCode.Controls.ViewModels` |
 | `MorseCode.Analyzers` | You want the build to report code that breaks the conventions MorseCode writes C# with. | Nothing |
 
@@ -47,7 +47,7 @@ was written for objects whose properties are SodaFlow graphs. See
 
 The package carries its own analyzer, which reports a continuation that doesn't return the result of
 its handle. It runs in every project that has the package anywhere in its dependencies, so a project
-that references `MorseCode.Mvvm` or `MorseCode.Controls.UI.Avalonia` gets it too, with nothing to
+that references `MorseCode.Mvvm` or a package of controls gets it too, with nothing to
 install. The analyzer needs the .NET 7 SDK or later, or Visual Studio 2022 17.4 or later, and an
 older compiler doesn't run it. See [Continuation rules](continuation-rules.md).
 
@@ -69,7 +69,8 @@ Reference it from the project that holds your view models. It holds:
 See [VirtualizingItemsControl](virtualizing-items-control.md).
 
 It has the same targets as `MorseCode.Mvvm`, so a project of view models keeps the targets it has.
-`MorseCode.Controls.UI.Avalonia` depends on it, so a project of views gets it without asking.
+`MorseCode.Controls.UI.Avalonia` and `MorseCode.Controls.UI.Wpf` depend on it, so a project of views
+gets it without asking.
 
 ## MorseCode.Controls.UI.Avalonia
 
@@ -140,9 +141,12 @@ project that holds your views. It holds:
   [MaybeConverter](maybe-converter.md).
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread. See [RunOnDispatcher](run-on-dispatcher.md).
-- `VirtualizingRowPanel`, a virtualizing panel for a `ListBox` whose rows have different heights. The
-  rows on screen stay where they are when a row above them changes its height. It scrolls by pixels,
-  and it doesn't support groups. Set it as the `ItemsPanel`:
+- `VirtualizingItemsControl`, which shows a long list over a SodaFlow `ReactiveCollection` and
+  builds the heavy view model of a row only when the row is on screen. See
+  [VirtualizingItemsControl](virtualizing-items-control.md).
+- `VirtualizingRowPanel`, the panel of that control. It also works in a `ListBox` whose rows have
+  different heights. The rows on screen stay where they are when a row above them changes its
+  height. It scrolls by pixels, and it doesn't support groups. Set it as the `ItemsPanel`:
 
   ```xml
   <ListBox xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"

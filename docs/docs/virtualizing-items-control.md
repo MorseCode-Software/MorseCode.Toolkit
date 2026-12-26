@@ -4,21 +4,33 @@ title: VirtualizingItemsControl
 
 # VirtualizingItemsControl
 
-`MorseCode.Controls.UI.Avalonia.VirtualizingItemsControl` shows a long list whose rows are heavy to
-build. Avalonia works out which rows are on screen. The control tells your view model, and the view
-model builds a row only for those positions. A row that nobody has scrolled to is never built.
+> [!NOTE]
+> The control for WPF comes with version 0.5.0 of `MorseCode.Controls.UI.Wpf`, which is not yet on
+> nuget.org.
 
-It is not a replacement for an Avalonia control. Use it where you would use an `ItemsControl` or a
-`ListBox` over a SodaFlow `ReactiveCollection`, and the rows are view models that cost something to
-make: they hold bindables, subscriptions, or a query of their own.
+`VirtualizingItemsControl` shows a long list whose rows are heavy to build. The control works out
+which rows are on screen and tells your view model, and the view model builds a row only for those
+positions. A row that nobody has scrolled to is never built.
+
+It is not a replacement for a control of your UI framework. Use it where you would use an
+`ItemsControl` or a `ListBox` over a SodaFlow `ReactiveCollection`, and the rows are view models
+that cost something to make: they hold bindables, subscriptions, or a query of their own.
 
 The control is made for SodaFlow. It has one property to bind, `Source`, and helper methods that
 make the object to bind it to: `CreateVirtualItemsSource`, and `CreateVirtualItemsSourceByKey` for
 scroll requests by key. The sections below show them.
 
-They come in two packages. The control is in `MorseCode.Controls.UI.Avalonia`. The helpers, and
-every type your view model touches, are in `MorseCode.Controls.ViewModels`, which has no
-dependency on Avalonia. So the project that holds your view models does not need one either.
+There is a control for each UI framework, in the package for that framework:
+
+| Framework | Package and namespace |
+| --- | --- |
+| Avalonia | `MorseCode.Controls.UI.Avalonia` |
+| WPF | `MorseCode.Controls.UI.Wpf` |
+
+The helpers, and every type your view model touches, are in `MorseCode.Controls.ViewModels`, which
+has no dependency on a UI framework. So the project that holds your view models does not need one
+either, and one view model works with both controls. Where the two controls differ, this page says
+so.
 
 ## How it works
 
@@ -149,7 +161,7 @@ has scrolled out. If you need every row that exists, collect them in `project` a
 
 `Visible` holds only rows that are really on screen. If a parent clips part of the list, the rows
 it hides are left out. A panel other than `VirtualizingRowPanel` or `VirtualizingStackPanel` is read
-as a list from top to bottom.
+as a list from top to bottom. In WPF, a `StackPanel` is read in its own direction too.
 
 The rows sit in one line along the scroll direction, so every visible row is fully on screen
 except possibly the first and the last. The report carries those two as `FirstVisibilityAmount` and
@@ -230,6 +242,8 @@ Each overload takes an optional `Stream<Unit>` of clears. See
 
 ## The view
 
+In Avalonia:
+
 ```xml
 <UserControl xmlns:mc="clr-namespace:MorseCode.Controls.UI.Avalonia;assembly=MorseCode.Controls.UI.Avalonia">
 
@@ -250,13 +264,21 @@ Each overload takes an optional `Stream<Unit>` of clears. See
 </UserControl>
 ```
 
+In WPF, the namespace is different, and a `DataTemplate` has no `x:DataType`:
+
+```xml
+xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+```
+
 | Property | What it does |
 | --- | --- |
 | `Source` | The one object that the control reads from and reports to. |
 | `PlaceholderTemplate` | What a position shows until its row arrives. |
 | `ItemTemplate` | What a row shows, as on any items control. |
-| `DisplayMemberBinding` | With no `ItemTemplate`, the member of each row to show as text, as on any items control. Its rows reuse their views as rows of a XAML `DataTemplate` do. |
-| `RecyclesRowViews` | Whether the control keeps the view of a row that leaves the screen and gives it to the next row, for a row template that reuses its view. `True` by default. See [Row views are reused](#row-views-are-reused). |
+| `DisplayMemberBinding` in Avalonia, `DisplayMemberPath` in WPF | With no `ItemTemplate`, the member of each row to show as text, as on any items control. Its rows reuse their views as rows of a XAML `DataTemplate` do. |
+| `RecyclesRowViews` | Whether the control keeps the view of a row that leaves the screen and gives it to the next row. `True` by default. See [Row views are reused](#row-views-are-reused). |
+
+In WPF, `ItemTemplateSelector` and `ItemStringFormat` work too, as on any items control.
 
 ### Scroll from the view model
 
@@ -303,7 +325,7 @@ These rules hold for every request:
   `clearsStream` argument. A negative position can never apply, so the control reports it at once and
   does not scroll.
 - A request made while the list or one of its parents is hidden, such as in a collapsed `Expander`
-  or under a panel bound to `IsVisible`, waits until the list shows, then scrolls. As with a
+  or under a panel that a binding hides, waits until the list shows, then scrolls. As with a
   request beyond the count, withdraw it with `clearsStream` if it should not apply by then.
 - A new request replaces one that is waiting. The last request wins.
 - A request that the view model makes while a report is on its way is kept, also when it is for the
@@ -314,12 +336,12 @@ These rules hold for every request:
 Code in the view can call `ScrollIntoView(int)` of the control instead. It scrolls at once, and
 scrolls again when the row arrives, as the control does for a request. If the list is hidden, or has
 not been laid out yet, the control scrolls when the list shows. Call it on the UI thread, because a
-call on another thread throws an `InvalidOperationException`. Call it on a variable of the type
-`VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls once, and
-does nothing while the list can't scroll. Rows that are higher than their placeholders can then
-leave the position off the screen. A call while a request is waiting ends the wait of the request,
-as a scroll by the user does: the list stays at the position of `ScrollIntoView` and scrolls again
-for its row, and the control does not report the request.
+call on another thread throws an `InvalidOperationException`. In Avalonia, call it on a variable of
+the type `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls
+once, and does nothing while the list can't scroll. Rows that are higher than their placeholders can
+then leave the position off the screen. A call while a request is waiting ends the wait of the
+request, as a scroll by the user does: the list stays at the position of `ScrollIntoView` and
+scrolls again for its row, and the control does not report the request.
 
 ### Scroll to a key
 
@@ -359,39 +381,40 @@ positions: the request waits for the control, the control reports it, and `clear
 ### Bind the row view to its row
 
 When the rows change, the control keeps the container at each position and hands it the new row.
-It does not ask Avalonia for a new container. A XAML `DataTemplate` keeps the view it already
+It does not ask the framework for a new container. A XAML `DataTemplate` keeps the view it already
 built and gives it the new row as its `DataContext`, so everything the view shows has to come from
 a binding. That is how a XAML view normally works, so most views need no change.
 
 It has these consequences:
 
-- A `FuncDataTemplate` created with `supportsRecycling: true` reuses its view in the same way, so
-  it must also read from the data context. One that sets values while it builds the view goes on
-  showing the old row. With the default, `supportsRecycling: false`, the template builds a new view
-  for every row, and values set while building are correct.
+- In Avalonia, a `FuncDataTemplate` created with `supportsRecycling: true` reuses its view in the
+  same way, so it must also read from the data context. One that sets values while it builds the
+  view goes on showing the old row. With the default, `supportsRecycling: false`, the template
+  builds a new view for every row, and values set while building are correct.
 - State that lives in the view and is not bound stays with the position, not with the row. Focus is
   the common case: after a row is removed above it, the focused container shows the next row.
 - The same holds for a scroll, because a row that scrolls in gets a view that another row used. See
   [Row views are reused](#row-views-are-reused).
-- `ContainerPrepared` fires when Avalonia makes a container for a position. It does not fire when
-  the row at a position changes.
+- In Avalonia, `ContainerPrepared` fires when Avalonia makes a container for a position. It does not
+  fire when the row at a position changes.
 
-An item that is itself a `Control` is its own container, so the control cannot hand it a different
-item. Avalonia replaces the container of such a position, as it does in any `ItemsControl`. The
-control leaves such an item as it is: a `Button` or a `UserControl` shows its own content with its
-own template, and `ItemTemplate` does not apply to it.
+An item that is itself a control, such as a `Button` or a `UserControl`, shows as it is, with its
+own content and its own template. `ItemTemplate` does not apply to it. In Avalonia it is its own
+container, as in any `ItemsControl`, and Avalonia replaces the container of such a position. In WPF
+it shows inside the container of its position.
 
 ### Row views are reused
 
 When a row leaves the screen, the control keeps its view and gives it to the next row that scrolls
-in. It does this for a row template that reuses its view: every XAML `DataTemplate`, and a
-`FuncDataTemplate` created with `supportsRecycling: true`. If the row template doesn't match an
-item, for example a typed template and an item of another type, Avalonia shows that item with a
+in. In Avalonia, it does this for a row template that reuses its view: every XAML `DataTemplate`,
+and a `FuncDataTemplate` created with `supportsRecycling: true`. If the row template doesn't match
+an item, for example a typed template and an item of another type, Avalonia shows that item with a
 template it finds itself, and the control doesn't give that view to another row.
 
 A view that another row used keeps any state that isn't bound: a selection in a text box, the scroll
 position of an inner list, or a running animation. If a row view has state like that and you can't
-bind it, set `RecyclesRowViews` to `False`. Every row that scrolls in then gets a new view.
+bind it, set `RecyclesRowViews` to `False`. Every row that scrolls in then gets a new view. In WPF,
+this property sets the `VirtualizingPanel.VirtualizationMode` of the control, so don't set that one.
 
 For performance, keep the row view small: put few controls in it.
 
@@ -408,7 +431,7 @@ screen, the list stays at those positions, however much the heights of the rows 
 other and from the placeholder.
 
 With another panel in `ItemsPanel`, the placeholder's own height counts. A placeholder with no
-height then looks like many short rows, so Avalonia asks for far more positions than fit on the
+height then looks like many short rows, so the panel asks for far more positions than fit on the
 screen, and the view model builds rows nobody can see. See [Choose the panel](#choose-the-panel).
 
 A placeholder that is lower or higher than a row does not make a scroll miss. A scroll request
@@ -418,7 +441,7 @@ second scroll.
 When the user scrolls the list to its end, the list stays at its end as the placeholders there
 become rows. This holds only for an end that the user scrolled to, in the list's own scroll viewer.
 When the user stops short of the end, the list stays there. A list that a `ScrollViewer` around the
-control scrolls is not kept at its end. Neither is a list that Avalonia moves away from the end
+control scrolls is not kept at its end. Neither is a list that the framework moves away from the end
 before the rows arrive.
 
 With no `PlaceholderTemplate`, a placeholder is an empty line of text: it shows nothing, it is as
@@ -467,9 +490,10 @@ For a list that runs from left to right, set the panel's `Orientation`:
 </mc:VirtualizingItemsControl.ItemsPanel>
 ```
 
-The panel gives the scroll viewer a snap point for every row, in the direction of the list, so a
-scroll can stop at the edge of a row as it does with Avalonia's `VirtualizingStackPanel`. Set the
-snap points type on the control, which passes it to its scroll viewer:
+In Avalonia, the panel gives the scroll viewer a snap point for every row, in the direction of the
+list, so a scroll can stop at the edge of a row as it does with Avalonia's `VirtualizingStackPanel`.
+WPF has no snap points. Set the snap points type on the control, which passes it to its scroll
+viewer:
 
 ```xml
 <mc:VirtualizingItemsControl ScrollViewer.VerticalSnapPointsType="Mandatory" />
@@ -488,14 +512,20 @@ viewer in the template:
 A scroll that snaps to a row the panel has not shown yet can stop a little short of its edge or past
 it, and it stays there when that row then shows.
 
-Another virtualizing panel works too. With Avalonia's `VirtualizingStackPanel`, the rows on screen
-can move when new rows of different heights arrive, and the placeholder must be about as high as a
-row.
+Another virtualizing panel works too. With the `VirtualizingStackPanel` of the framework, the rows
+on screen can move when new rows of different heights arrive, and the placeholder must be about as
+high as a row.
 
-### The control uses the style of `ListBox`
+### Style the control
 
-A style in your application with the selector `ListBox` also applies to the control. Give the
-control a class or a name if you need to style it apart from your list boxes.
+In Avalonia, the control uses the style of `ListBox`. A style in your application with the selector
+`ListBox` also applies to the control. Give the control a class or a name if you need to style it
+apart from your list boxes.
+
+In WPF, the control has a default style of its own, with no border and no background. A style for it
+has the control as its `TargetType`, and an implicit style for `ListBox` does not apply to it. In a
+template of your own, set `CanContentScroll="True"` on the `ScrollViewer`. Without it, the panel has
+no limit to its height, and makes a container for every row that fits in the window.
 
 ### Do not set `ItemsSource`
 
@@ -513,9 +543,9 @@ Setting `ItemsSource` throws an `InvalidOperationException`. Set `Source` instea
   need selection, keep it in the view model, by key, and show it from the row.
 - **An insert above the visible rows moves rows.** The control shows each row at its new position,
   in the container that is already there. The scroll position stays, and the rows on screen shift
-  by one. Avalonia does not keep the scroll position on the row that was on screen.
-- **A large change of the count resets the list.** Avalonia then clears its containers and makes
-  them again.
+  by one. The control does not keep the scroll position on the row that was on screen.
+- **A large change of the count resets the list.** The framework then clears its containers and
+  makes them again.
 
 ## Write a control for the source
 
@@ -525,14 +555,15 @@ keep.
 
 ## Targets and dependencies
 
-The control is in `MorseCode.Controls.UI.Avalonia`, which uses Avalonia 12 on `net10.0` and
-later, and Avalonia 11 on earlier targets, as [Packages](packages.md) describes. Reference it from
-the project that holds your views.
+The control for Avalonia is in `MorseCode.Controls.UI.Avalonia`, which uses Avalonia 12 on `net10.0`
+and later, and Avalonia 11 on earlier targets, as [Packages](packages.md) describes. The control for
+WPF is in `MorseCode.Controls.UI.Wpf`, for `net472`, `net8.0-windows`, and `net10.0-windows`.
+Reference the one for your framework from the project that holds your views.
 
 `CreateVirtualItemsSource`, `CreateVirtualItemsSourceByKey`, `IVirtualItemsSource`,
 `IVirtualItemsSource<TRow>`, `VirtualRows`, `ReportedRange`, `ItemRange`, and `ScrollRequest` are
 in `MorseCode.Controls.ViewModels`. Reference it from the project that holds your view models. It
 has the same targets as `MorseCode.Mvvm`.
 
-The control package depends on the view model package. An app that keeps its views and its view
+Each control package depends on the view model package. An app that keeps its views and its view
 models in one project needs only the first.
