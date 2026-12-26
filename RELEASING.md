@@ -185,10 +185,20 @@ dotnet cake --target=Pack
 dotnet cake --target=Publish --tag=morsecode-mvvm-x.y.z --nuget-source=C:/feed
 ```
 
+Before the first Publish, copy into the folder the `.nupkg` of each package of this repository that
+the new ones depend on and that nuget.org already has. For a release of only
+`MorseCode.Controls.UI`, that is `MorseCode.Controls.ViewModels` at the version of its last tag. The
+check reads only the folder, so without them it refuses every package that depends on them.
+
 `--tag` stands in for the tag that GitHub Actions would build. Publish runs the dependency check
 against the folder first, so a package whose dependency isn't in the folder yet is refused there,
 just as it would be on nuget.org. With `--tag`, Publish pushes only to a folder: it refuses a URL,
 so a rehearsal can't publish by mistake.
+
+To try the packages, make a small app outside the repository, with a `nuget.config` that lists the
+folder and nuget.org. Set `globalPackagesFolder` in it to a folder for the rehearsal only. NuGet
+never downloads a version that its cache already has. In your normal cache, the rehearsed packages
+would stand in for the released ones on your machine, because both have the same version.
 
 Run the release-order check of step 1 in your own clone, not in the scratch clone. There,
 `origin/main` is the `main` of the clone it was made from, which can be behind.
