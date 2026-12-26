@@ -35,7 +35,7 @@
         the restore writes.
     -->
     <ItemGroup>
-        <PackageReference Include="MorseCode.Controls.UI.Avalonia" Version="0.3.0"/>
+        <PackageReference Include="MorseCode.Controls.UI.Avalonia" Version="0.3.2"/>
         <PackageReference Include="MorseCode.Controls.ViewModels" Version="0.3.0"/>
         <PackageReference Include="MorseCode.Mvvm" Version="0.3.0"/>
         <PackageReference Include="MorseCode.StagedConstruction" Version="0.3.0"/>

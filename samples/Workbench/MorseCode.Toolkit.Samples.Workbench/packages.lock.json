@@ -44,11 +44,12 @@
       },
       "MorseCode.Controls.UI.Avalonia": {
         "type": "Direct",
-        "requested": "[0.3.0, )",
-        "resolved": "0.3.0",
-        "contentHash": "TE0vGfKxcjRncwALHB2JaRUFmByIh7E0h7vFCW84u2j+dpoeHxwOCDMNWVN5ZRGC2+m4CVLykSGU1gheCLtd8w==",
+        "requested": "[0.3.2, )",
+        "resolved": "0.3.2",
+        "contentHash": "zsYdnoTaNoZjocoK71Myspgv0IwxYZzYPuezk3k2utHs6rYOME6/4Ziir8r/zVh5cqqGgAKgigONEV5DWlV6jQ==",
         "dependencies": {
           "Avalonia": "12.1.3",
+          "MorseCode.Controls.UI": "[0.1.0, 0.2.0-0.0)",
           "MorseCode.Controls.ViewModels": "[0.3.0, 0.4.0-0.0)",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
           "SodaFlow.Bindable.ObjectModel": "[5.1.1, 6.0.0-0.0)",
@@ -223,6 +224,14 @@
         "type": "Transitive",
         "resolved": "0.11.6",
         "contentHash": "NdNWGDiZ6eS/Mf/9+QHR91cj1K7Hy+PX9yrHI/zM7xFYuj9IWT2uxtB6sCHjrnxAeLV9fut1R6zHDUGKX6f9lQ=="
+      },
+      "MorseCode.Controls.UI": {
+        "type": "Transitive",
+        "resolved": "0.1.0",
+        "contentHash": "COAx0vixQQHCsQBE2AErefx2g8CeRZEO+sr39Nk/Nlu45dy+f0NDN59AqkxnS8ygUcdfstxFODlmmCqUq/vLtg==",
+        "dependencies": {
+          "MorseCode.Controls.ViewModels": "[0.3.0, 0.4.0-0.0)"
+        }
       },
       "SkiaSharp": {
         "type": "Transitive",
