@@ -197,12 +197,21 @@ The [VirtualizingItemsControl](docs/docs/virtualizing-items-control.md) page is 
 a view. [Write a control for the source](docs/docs/write-a-control.md) is the contract that the
 control and every other control of a source keeps.
 
-The parts with no UI framework in them are in `MorseCode.Controls.UI`, so that a control for another
-framework can use them: `VirtualItemList`, the list that the control gives to its framework, with its
-`RowPlaceholder` and `ItemChange`, and `RowLengths`, which knows where each row starts. The types are
-internal, and the package names the UI packages as its friend assemblies. So a change to one of their
-members can break a published UI package, and
-[the rule for that](#a-change-that-breaks-a-published-package) holds for them.
+The parts with no UI framework in them are in `MorseCode.Controls.UI`, and the controls for Avalonia
+and WPF both use them:
+
+- `VirtualListController` follows the source, decides when to scroll, and measures and reports the
+  ranges. The control implements `IVirtualListView`, which tells it about the containers and the
+  scroll viewer. So the rules about requests, waits, and reports are in one place, and a fix there
+  is a fix in both controls.
+- `VirtualItemList` is the list that the control gives to its framework, with its `RowPlaceholder`
+  and `ItemChange`. WPF refuses an event for more than one position, so for WPF the list raises one
+  event for each position, and its count goes with each event.
+- `RowLengths` knows where each row starts.
+
+The types are internal, and the package names the UI packages as its friend assemblies. So a change
+to one of their members can break a published UI package, and [the rule for
+that](#a-change-that-breaks-a-published-package) holds for them.
 
 ### The source
 
@@ -375,6 +384,30 @@ These things are different in WPF:
   panel sets the property. A test compares the keys with WPF's own panel.
 - **There are no snap points**, because WPF's scroll viewer has none.
 
+### The control for WPF
+
+`VirtualizingItemsControl` in `MorseCode.Controls.UI.Wpf` follows the same source with the same
+controller. These things are different in WPF:
+
+- **A change of a row is a `Replace` event.** WPF's generator gives the new item to the container
+  that the position has, so the control doesn't change the container itself, as the one for Avalonia
+  does.
+- **Each container holds a `RowPresenter`**, which has one presenter for the row and one for the
+  placeholder, and hides one of them. With a single presenter, each change between a row and a
+  placeholder is a change of the template, WPF drops the row view, and each jump in a long list
+  builds every row view again. WPF's own recycling then keeps the views, so there is no stack of
+  views.
+- **A row is never its own container**, also when it is an element. Such a row would replace the
+  container of its position.
+- **`VirtualizingRowPanel` tells the control about a scroll of the user**, because a `ScrollViewer`
+  reports a scroll only after the layout, and that layout can change the scroll area. For another
+  panel the control reads the report of the `ScrollViewer`, and leaves out a scroll that comes with
+  a change of the containers.
+- **The control follows its source while it has a `PresentationSource`.** `Loaded` and `Unloaded`
+  come later than the change.
+- **A panel of WPF keeps the container with the keyboard focus**, wherever it is. The range from
+  such a panel is the containers on its screen, and not all of them.
+
 ### How far ahead the control asks
 
 The control asks for one screen of positions on each side, and never fewer than 10, so that a step
@@ -388,8 +421,12 @@ panel the second report can wait for a layout, and that layout shows a placehold
 
 ### The style
 
-The control takes the style key of `ListBox`, which gives it a template with a scroll viewer. That
-template passes the type of the snap points to the scroll viewer, and not the alignment.
+The control for Avalonia takes the style key of `ListBox`, which gives it a template with a scroll
+viewer. That template passes the type of the snap points to the scroll viewer, and not the
+alignment.
+
+The control for WPF has its default style in `Themes/Generic.xaml`. It can't take the style of
+`ListBox`: WPF refuses a template on a control of a different type than its `TargetType`.
 
 ## The other view helpers inside the library
 

@@ -6,10 +6,10 @@ using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
 
-namespace MorseCode.Controls.UI.Avalonia.Tests;
+namespace MorseCode.Controls.UI.Tests;
 
 /// <summary>
-///     A source for a <see cref="VirtualizingItemsControl" />. It does what a <c>Slice</c> followed by
+///     A source for the <c>VirtualizingItemsControl</c> of a UI framework. It does what a <c>Slice</c> followed by
 ///     a <c>Map</c> does. It builds a row for each position that the view wants a row for, and for
 ///     no other position. It keeps its own record of each report, so a test can check the protocol of
 ///     the control without the graph of a view model.

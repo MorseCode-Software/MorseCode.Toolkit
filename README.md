@@ -66,7 +66,8 @@ The documentation site is at <https://morsecode-software.github.io/MorseCode.Too
   drop-in replacement for WPF's that applies a new list and a new selected item together.
   `MaybeConverter` and `MaybeConverter<T, TSelf>` bind a control to a view model's `Maybe<T>`,
   one-way and two-way.
-  `VirtualizingRowPanel` is a virtualizing panel for a list whose rows have different heights.
+  `VirtualizingItemsControl` shows a long list and builds the view model of a row only when the row
+  is on screen, and its panel, `VirtualizingRowPanel`, also works in a `ListBox`.
   `RunOnDispatcher` listens to a SodaFlow stream or cell and runs the handler on the UI thread.<br>
   [![Latest Stable Version](https://img.shields.io/nuget/v/MorseCode.Controls.UI.Wpf.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Wpf/)
   [![Total Downloads](https://img.shields.io/nuget/dt/MorseCode.Controls.UI.Wpf.svg)](https://www.nuget.org/packages/MorseCode.Controls.UI.Wpf/)

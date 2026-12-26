@@ -321,6 +321,64 @@ public sealed class VirtualItemListTests
     }
 
     [Test]
+    [Arguments(2, 5)]
+    [Arguments(5, 2)]
+    [Arguments(100, 612)]
+    public async Task AFrameworkWithOneEventForEachPositionSeesTheLengthThatGoesWithEachEvent(int before, int after)
+    {
+        VirtualItemList items = new(hasEventForEachPosition: true);
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = before }, positions: EachPosition);
+
+        List<(NotifyCollectionChangedAction Action, int Index, int Items, int Count)> events = [];
+
+        items.CollectionChanged +=
+            (_, args) =>
+                events.Add(
+                    item: args.Action == NotifyCollectionChangedAction.Add
+                        ? (args.Action, args.NewStartingIndex, args.NewItems?.Count ?? 0, items.Count)
+                        : (args.Action, args.OldStartingIndex, args.OldItems?.Count ?? 0, items.Count));
+
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = after }, positions: EachPosition);
+
+        // An added position is the last one of the list, and a removed one was the last.
+        await Assert.That(events)
+            .IsEquivalentTo(
+                expected: before < after
+                    ? Enumerable.Range(start: before, count: after - before)
+                        .Select(selector: static index => (NotifyCollectionChangedAction.Add, index, 1, index + 1))
+                    : Enumerable.Range(start: after, count: before - after)
+                        .Reverse()
+                        .Select(selector: static index => (NotifyCollectionChangedAction.Remove, index, 1, index)),
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task AChangeOfManyPositionsIsOneResetAlsoWithOneEventForEachPosition()
+    {
+        VirtualItemList items = new(hasEventForEachPosition: true);
+        List<NotifyCollectionChangedEventArgs> events = Record(items: items);
+
+        items.Update(newRows: VirtualRows.Empty with { TotalCount = 513 }, positions: EachPosition);
+
+        await Assert.That(events.Select(selector: static args => args.Action).ToList())
+            .IsEquivalentTo(expected: [NotifyCollectionChangedAction.Reset], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(items.Count).IsEqualTo(expected: 513);
+    }
+
+    [Test]
+    public async Task ACopyHasEachPosition()
+    {
+        VirtualItemList items = Items(count: 4, rows: Rows(offset: 1, 1, 2));
+        object?[] copy = new object?[6];
+
+        items.CopyTo(array: copy, index: 1);
+
+        await Assert.That(copy)
+            .IsEquivalentTo(expected: [null, .. items, null], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task IndexOfFindsARowAndNeverAPlaceholder()
     {
         VirtualItemList items = Items(count: 10, rows: Rows(offset: 4, 4, 5));
@@ -357,7 +415,7 @@ public sealed class VirtualItemListTests
 
     private static VirtualItemList Items(int count, VirtualRows rows)
     {
-        VirtualItemList items = new();
+        VirtualItemList items = new(hasEventForEachPosition: false);
         items.Update(newRows: rows with { TotalCount = count }, positions: EachPosition);
 
         return items;
@@ -387,7 +445,7 @@ public sealed class VirtualItemListTests
     // compares the items as references.
     private static bool GivesThePositionsThatDiffer(VirtualRows oldRows, VirtualRows newRows)
     {
-        VirtualItemList items = new();
+        VirtualItemList items = new(hasEventForEachPosition: false);
         items.Update(newRows: oldRows, positions: EachPosition);
 
         object?[] before = [.. items];

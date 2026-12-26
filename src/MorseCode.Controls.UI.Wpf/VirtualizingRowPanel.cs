@@ -118,6 +118,13 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     private bool isWithoutLimit;
 
     /// <summary>
+    ///     Initializes a new instance of the <see cref="VirtualizingRowPanel" /> class.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The constructor of VirtualizingPanel does not say what this one makes.
+    public VirtualizingRowPanel() =>
+        PresentationSource.AddSourceChangedHandler(element: this, handler: this.OnSourceChanged);
+
+    /// <summary>
     ///     Gets or sets the direction of the list. The default is vertical.
     /// </summary>
     public Orientation Orientation
@@ -178,6 +185,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
 
     /// <inheritdoc />
     ScrollViewer? IScrollInfo.ScrollOwner { get; set; }
+
+    /// <summary>
+    ///     Gets the first and the last position that the last measure put on the screen. The last is
+    ///     before the first when no row shows.
+    /// </summary>
+    internal (int First, int Last) ShownRange => (this.firstShown, this.lastShown);
 
     /// <inheritdoc />
     protected override bool HasLogicalOrientation => true;
@@ -280,6 +293,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     {
         base.OnItemsChanged(sender: sender, args: args);
         this.InvalidateMeasure();
+
+        if (args.Action == NotifyCollectionChangedAction.Reset)
+        {
+            this.firstShown = 0;
+            this.lastShown = -1;
+        }
 
         // The generator dropped these containers already. For a reset, the base removed all the children.
         GeneratorPosition position =
@@ -548,10 +567,15 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
 
                 break;
             case NotifyCollectionChangedAction.Replace when e.NewStartingIndex >= 0:
-                // A new item has a length that the panel did not measure.
+                // A new item has a length that the panel did not measure. The next measure gets the length of a row
+                // that shows. Until then, the length from before is the better estimate: with no measured row, the
+                // panel drops containers that it needs again.
                 for (int index = 0; index < (e.NewItems?.Count ?? 0); index++)
                 {
-                    this.lengths.Forget(index: e.NewStartingIndex + index);
+                    if (!this.IsShown(index: e.NewStartingIndex + index))
+                    {
+                        this.lengths.Forget(index: e.NewStartingIndex + index);
+                    }
                 }
 
                 break;
@@ -602,6 +626,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         if (this.anchorIndex >= count)
         {
             this.anchorIndex = -1;
+        }
+    }
+
+    // A parent that gives no limit does not measure the panel again in a different window. The limit of the panel is
+    // then that of the window from before.
+    private void OnSourceChanged(object sender, SourceChangedEventArgs e)
+    {
+        if (this.isWithoutLimit && e.NewSource is not null)
+        {
+            this.InvalidateMeasure();
         }
     }
 
@@ -933,6 +967,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         {
             this.isOffsetFromOutside = true;
             this.InvalidateMeasure();
+
+            if (this.owner is VirtualizingItemsControl list)
+            {
+                list.FollowScroll();
+            }
         }
         else
         {

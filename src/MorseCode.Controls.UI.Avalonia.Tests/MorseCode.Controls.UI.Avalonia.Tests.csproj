@@ -57,12 +57,14 @@
 
     <ItemGroup>
         <Compile Include="..\MorseCode.Controls.UI.Tests\ReadCountingList.cs" Link="ReadCountingList.cs"/>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\GivenRowsModel.cs" Link="GivenRowsModel.cs"/>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\VirtualModel.cs" Link="VirtualModel.cs"/>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\VirtualRow.cs" Link="VirtualRow.cs"/>
         <Compile Include="..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
     </ItemGroup>
 
     <ItemGroup>
         <Compile Include="Change.cs"/>
-        <Compile Include="GivenRowsModel.cs"/>
         <AvaloniaXaml Include="ComboBoxView.axaml">
             <SubType>Designer</SubType>
         </AvaloniaXaml>
@@ -104,8 +106,6 @@
         <Compile Include="VirtualizingItemsControlVisibilityTests.cs"/>
         <Compile Include="VirtualizingRowPanelSnapPointsTests.cs"/>
         <Compile Include="VirtualizingRowPanelTests.cs"/>
-        <Compile Include="VirtualModel.cs"/>
-        <Compile Include="VirtualRow.cs"/>
     </ItemGroup>
 
     <ItemGroup>

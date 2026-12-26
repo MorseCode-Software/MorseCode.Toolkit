@@ -1,13 +1,23 @@
 0.5.0
 
-New: VirtualizingRowPanel, a virtualizing panel for a ListBox whose rows have different heights. Set it
-as the ItemsPanel. It keeps the height of each row that showed, so the rows on screen stay where they
-are when a row above them changes its height, when rows are added or removed above them, and when a
-scroll up brings rows that did not show yet. It scrolls by pixels in the two orientations, keeps the
-container that has the keyboard focus, and uses its containers again when the VirtualizationMode of the
-list is Recycling. It sets the ScrollUnit of the list to Pixel, and it does not support groups.
+New: VirtualizingItemsControl, the control that MorseCode.Controls.UI.Avalonia has for Avalonia. It
+shows a long list whose rows are heavy to build. Bind its Source to the IVirtualItemsSource that the
+view model makes with CreateVirtualItemsSource. The control reports the positions on the screen, and
+the view model builds rows for only those positions. Each other position shows the
+PlaceholderTemplate. The view model scrolls the list through the source, and code of the view calls
+ScrollIntoView(int). The control has a default style of its own, and the style of ListBox does not
+apply to it.
 
-The package now also depends on MorseCode.Controls.UI [0.1.0, 0.2.0-0.0), which holds the code that the
+New: VirtualizingRowPanel, the panel of that control, which also works in a ListBox whose rows have
+different heights. Set it as the ItemsPanel. It keeps the height of each row that showed, so the
+rows on screen stay where they are when a row above them changes its height, when rows are added or
+removed above them, and when a scroll up brings rows that did not show yet. It scrolls by pixels in
+the two orientations, keeps the container that has the keyboard focus, and uses its containers again
+when the VirtualizationMode of the list is Recycling. It sets the ScrollUnit of the list to Pixel,
+and it does not support groups.
+
+The package now also depends on MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0), which has the
+types of the source, and on MorseCode.Controls.UI [0.1.0, 0.2.0-0.0), which holds the code that the
 UI packages share and has no public API.
 
 0.4.0

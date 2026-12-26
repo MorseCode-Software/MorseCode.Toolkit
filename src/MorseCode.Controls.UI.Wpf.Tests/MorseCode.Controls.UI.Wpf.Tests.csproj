@@ -32,6 +32,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\GivenRowsModel.cs" Link="GivenRowsModel.cs"/>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\ReadCountingList.cs" Link="ReadCountingList.cs"/>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\VirtualModel.cs" Link="VirtualModel.cs"/>
+        <Compile Include="..\MorseCode.Controls.UI.Tests\VirtualRow.cs" Link="VirtualRow.cs"/>
         <Compile Include="..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
     </ItemGroup>
 
@@ -51,14 +55,22 @@
             <DependentUpon>MaybeSelectionView.xaml</DependentUpon>
         </Compile>
         <Compile Include="PanelRow.cs"/>
+        <Compile Include="RowText.cs"/>
         <Compile Include="RunOnDispatcherExtensionsTests.cs"/>
         <Compile Include="SelectionModel.cs"/>
         <Compile Include="ShownComboBox.cs"/>
         <Compile Include="ShownList.cs"/>
         <Compile Include="ShownMaybe.cs"/>
         <Compile Include="ShownRow.cs"/>
+        <Compile Include="ShownVirtual.cs"/>
         <Compile Include="StringMaybeConverter.cs"/>
+        <Compile Include="VirtualizingItemsControlPanelTests.cs"/>
+        <Compile Include="VirtualizingItemsControlRowViewTests.cs"/>
+        <Compile Include="VirtualizingItemsControlScrollTests.cs"/>
+        <Compile Include="VirtualizingItemsControlTests.cs"/>
         <Compile Include="VirtualizingRowPanelTests.cs"/>
+        <Compile Include="VirtualOptions.cs"/>
+        <Compile Include="WpfTestLimit.cs"/>
     </ItemGroup>
 
     <ItemGroup>

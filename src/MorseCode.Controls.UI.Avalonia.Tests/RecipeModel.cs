@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using MorseCode.Mvvm;
 using SodaFlow;

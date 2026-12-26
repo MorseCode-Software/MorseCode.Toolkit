@@ -350,6 +350,7 @@
         "type": "Project",
         "dependencies": {
           "MorseCode.Controls.UI": "[1.0.0, )",
+          "MorseCode.Controls.ViewModels": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
@@ -574,6 +575,7 @@
         "type": "Project",
         "dependencies": {
           "MorseCode.Controls.UI": "[1.0.0, )",
+          "MorseCode.Controls.ViewModels": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }
@@ -822,6 +824,7 @@
         "type": "Project",
         "dependencies": {
           "MorseCode.Controls.UI": "[1.0.0, )",
+          "MorseCode.Controls.ViewModels": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
           "SodaFlow.Functional": "[4.1.1, 5.0.0-0.0)"
         }

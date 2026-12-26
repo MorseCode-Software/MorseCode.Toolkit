@@ -340,7 +340,7 @@ public sealed class VirtualizingRowPanelTests
     [Test]
     public async Task RowsThatReplacePlaceholdersDoNotMoveTheRowAtTheTopOfTheScreen()
     {
-        VirtualItemList items = new();
+        VirtualItemList items = new(hasEventForEachPosition: true);
         Load(items: items, first: 0, count: 40);
 
         (double extentBefore, double extentAfter, ShownRow before, IReadOnlyList<ShownRow> after) =
@@ -754,9 +754,10 @@ public sealed class VirtualizingRowPanelTests
                 {
                     list.ScrollTo(offset: 1000);
 
-                    list.Panel.SetValue(
-                        dp: VirtualizingRowPanel.OrientationProperty,
-                        value: Orientation.Horizontal);
+                    if (list.Panel is VirtualizingRowPanel panel)
+                    {
+                        panel.Orientation = Orientation.Horizontal;
+                    }
 
                     list.Settle();
 
@@ -888,6 +889,81 @@ public sealed class VirtualizingRowPanelTests
     }
 
     [Test]
+    [Arguments(-1)]
+    [Arguments(100)]
+    public async Task APositionThatIsNotInTheListDoesNotScroll(int index)
+    {
+        double offset =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static _ => 50),
+                test: list =>
+                {
+                    list.ScrollTo(offset: 1000);
+
+                    if (list.Panel is VirtualizingPanel panel)
+                    {
+                        panel.BringIndexIntoViewPublic(index: index);
+                    }
+
+                    list.Settle();
+
+                    return list.Scroller.VerticalOffset;
+                });
+
+        await Assert.That(offset).IsEqualTo(expected: 1000).Within(tolerance: Tolerance);
+    }
+
+    [Test]
+    public async Task AnElementOutsideThePanelAndAnEmptyPartDoNotScroll()
+    {
+        (Rect outside, Rect empty, double offset) =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static _ => 60),
+                test: static list =>
+                {
+                    // The part of the last row is below the screen. Thus, its full rectangle would scroll.
+                    ListBoxItem last = list.Rows[index: 3].Container;
+                    Rect part = new(size: last.RenderSize);
+
+                    (Rect Outside, Rect Empty) result =
+                        list.Panel is IScrollInfo scroll
+                            ? (scroll.MakeVisible(visual: list.List, rectangle: part),
+                                scroll.MakeVisible(visual: last, rectangle: Rect.Empty))
+                            : throw new InvalidOperationException();
+
+                    list.Settle();
+
+                    return (result.Outside, result.Empty, list.Scroller.VerticalOffset);
+                });
+
+        await Assert.That(outside).IsEqualTo(expected: Rect.Empty);
+        await Assert.That(empty).IsEqualTo(expected: Rect.Empty);
+        await Assert.That(offset).IsEqualTo(expected: 0);
+    }
+
+    [Test]
+    public async Task APanelThatLeavesItsListDoesNotFollowTheListAgain()
+    {
+        ObservableCollection<PanelRow> rows = Rows(count: 100, length: static _ => 50);
+
+        (Size size, bool isMeasureValid) =
+            await ShownList.Run(
+                items: rows,
+                test: list =>
+                {
+                    Panel panel = list.Panel;
+                    panel.IsItemsHost = false;
+                    list.Settle();
+                    rows.RemoveAt(index: 0);
+
+                    return (panel.DesiredSize, panel.IsMeasureValid);
+                });
+
+        await Assert.That(size).IsEqualTo(expected: new Size(width: 0, height: 0));
+        await Assert.That(isMeasureValid).IsTrue();
+    }
+
+    [Test]
     public async Task ANewPanelShowsTheRowsAndFollowsTheList()
     {
         ObservableCollection<PanelRow> rows = Rows(count: 100, length: static _ => 50);
@@ -968,6 +1044,111 @@ public sealed class VirtualizingRowPanelTests
     }
 
     [Test]
+    public async Task AListThatMovesToAnotherWindowFollowsOnlyThatWindow()
+    {
+        using DispatcherThread thread = new();
+
+        (double first, double second, bool isMeasureValid) =
+            await thread.Dispatcher.InvokeAsync(
+                callback: static () =>
+                {
+                    ListBox list =
+                        new()
+                        {
+                            ItemsSource = Enumerable.Range(start: 0, count: 5000),
+                            ItemsPanel = new ItemsPanelTemplate(
+                                root: new FrameworkElementFactory(type: typeof(VirtualizingRowPanel)))
+                        };
+
+                    StackPanel parent = new();
+                    parent.Children.Add(element: list);
+                    Window from = Show(content: parent, height: 400);
+                    double before = list.ActualHeight;
+
+                    from.Content = new Border();
+                    Window to = Show(content: parent, height: 600);
+                    double after = list.ActualHeight;
+
+                    VirtualizingRowPanel panel = ShownVirtual.Descendants<VirtualizingRowPanel>(element: list).First();
+
+                    // This handler comes after the one of the panel. Thus, it sees what that one did.
+                    bool isValid = false;
+                    from.SizeChanged += (_, _) => isValid = panel.IsMeasureValid;
+                    from.Height = 500;
+                    Settle();
+                    from.Close();
+                    to.Close();
+
+                    return (before, after, isValid);
+                });
+
+        await Assert.That(second - first).IsEqualTo(expected: 200).Within(tolerance: 2);
+        await Assert.That(isMeasureValid).IsTrue();
+
+        return;
+
+        static Window Show(UIElement content, double height)
+        {
+            Window window =
+                new()
+                {
+                    Content = content,
+                    Left = -5000,
+                    Width = 300,
+                    Height = height,
+                    ShowActivated = false,
+                    ShowInTaskbar = false
+                };
+
+            window.Show();
+            Settle();
+
+            return window;
+        }
+
+        static void Settle() =>
+            Dispatcher.CurrentDispatcher.Invoke(
+                callback: static () => { },
+                priority: DispatcherPriority.ApplicationIdle);
+    }
+
+    [Test]
+    public async Task AContainerThatIsNoElementIsAnError()
+    {
+        using DispatcherThread thread = new();
+
+        string? message =
+            await thread.Dispatcher.InvokeAsync(
+                callback: static () =>
+                {
+                    ListWithNoElements list =
+                        new()
+                        {
+                            ItemsSource = Rows(count: 1, length: static _ => 50),
+                            ItemsPanel = new ItemsPanelTemplate(
+                                root: new FrameworkElementFactory(type: typeof(VirtualizingRowPanel)))
+                        };
+
+                    // Without this, an element that is not in a window has no style, and thus no template.
+                    list.BeginInit();
+                    list.EndInit();
+
+                    try
+                    {
+                        list.Measure(availableSize: new Size(width: 100, height: 100));
+
+                        return null;
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        return exception.Message;
+                    }
+                });
+
+        await Assert.That(message).IsEqualTo(expected: "The container of a row must be a UIElement.");
+    }
+
+    [Test]
     public async Task APanelWithNoItemsControlHasNoSize()
     {
         using DispatcherThread thread = new();
@@ -1016,4 +1197,11 @@ public sealed class VirtualizingRowPanelTests
                     pair.Next.Index == pair.Row.Index + 1 && IsClose(first: pair.Next.Start, second: pair.Row.End))
         && shown.Min(selector: static row => row.Start) <= Tolerance
         && (shown.Max(selector: static row => row.End) >= ShownList.Screen - Tolerance || shown.Count == rows.Count);
+
+    private sealed class ListWithNoElements : ItemsControl
+    {
+        protected override DependencyObject GetContainerForItemOverride() => new();
+
+        protected override bool IsItemItsOwnContainerOverride(object item) => false;
+    }
 }

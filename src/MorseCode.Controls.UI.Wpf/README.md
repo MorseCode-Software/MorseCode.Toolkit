@@ -14,8 +14,11 @@ Reference it from the project that holds your views. It holds:
   `Maybe<T>`, one-way and two-way.
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread.
-- `VirtualizingRowPanel`, a virtualizing panel for a `ListBox` whose rows have different heights. The
-  rows on screen stay where they are when a row above them changes its height.
+- `VirtualizingItemsControl`, which shows a long list and builds the view model of a row only when
+  the row is on screen.
+- `VirtualizingRowPanel`, the panel of that control. It also works in a `ListBox` whose rows have
+  different heights. The rows on screen stay where they are when a row above them changes its
+  height.
 
 ## ComboBox
 
@@ -37,6 +40,18 @@ transaction then keeps the selection it chose.
 
 A value gives the value, and `None` gives `null`. A two-way binding needs a subclass of
 `MaybeConverter<T, TSelf>` for the type of the value, which the page below shows.
+
+## VirtualizingItemsControl
+
+```xml
+<mc:VirtualizingItemsControl xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+                             Source="{Binding Source}"
+                             ItemTemplate="{StaticResource RowTemplate}"
+                             PlaceholderTemplate="{StaticResource PlaceholderTemplate}" />
+```
+
+The view model makes the source with `CreateVirtualItemsSource`, from the package
+`MorseCode.Controls.ViewModels`, which comes with this one.
 
 ## VirtualizingRowPanel
 
@@ -67,6 +82,7 @@ screen.
 - [ComboBox](https://morsecode-software.github.io/MorseCode.Toolkit/docs/combo-box.html)
 - [MaybeConverter](https://morsecode-software.github.io/MorseCode.Toolkit/docs/maybe-converter.html)
 - [RunOnDispatcher](https://morsecode-software.github.io/MorseCode.Toolkit/docs/run-on-dispatcher.html)
+- [VirtualizingItemsControl](https://morsecode-software.github.io/MorseCode.Toolkit/docs/virtualizing-items-control.html)
 - [Which package do I install?](https://morsecode-software.github.io/MorseCode.Toolkit/docs/packages.html)
 - [API reference](https://morsecode-software.github.io/MorseCode.Toolkit/api/index.html)
 

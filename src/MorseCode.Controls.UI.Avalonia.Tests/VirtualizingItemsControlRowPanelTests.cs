@@ -9,6 +9,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
 using TUnit.Assertions;

@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using MorseCode.Mvvm;
 using SodaFlow;

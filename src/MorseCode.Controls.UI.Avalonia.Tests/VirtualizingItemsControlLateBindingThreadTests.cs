@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using MorseCode.Mvvm;
 using SodaFlow;

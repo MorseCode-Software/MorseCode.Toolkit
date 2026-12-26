@@ -9,6 +9,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
 using TUnit.Assertions;
@@ -304,8 +305,32 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                     .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
             });
 
-    // A scroll of the user is newer than the request. The control stops the wait of the request, and does
-    // not scroll back. It does not report the request, because the row did not show. The model keeps it.
+    // A scroll of the user is newer than the request. The control stops the wait of the request, and does not scroll
+    // back. It does not report the request, because the row did not show. The model keeps it. The panel keeps the
+    // container of the row with the focus, also far from the screen. The control does not want a row for that position.
+    // Thus, it must scroll there, and not wait for the row.
+    [Test]
+    public Task ARequestForTheRowWithTheFocusOffTheScreenShowsIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0);
+
+                Control focused = shown.List.ContainerFromIndex(index: 2) ?? throw new InvalidOperationException();
+                focused.Focusable = true;
+                focused.Focus();
+                shown.Scroller.Offset = new Vector(x: 0, y: 10_000);
+                shown.Settle();
+                await Assert.That(shown.List.ContainerFromIndex(index: 2)).IsNotNull();
+
+                model.Request(position: 2);
+                shown.Settle();
+
+                await Assert.That(shown.Shown().Select(selector: static pair => pair.Text)).Contains(expected: "Row 2");
+                await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [2]);
+            });
+
     [Test]
     public Task AScrollOfTheUserEndsTheWaitOfARequest() =>
         TestApplication.Run(

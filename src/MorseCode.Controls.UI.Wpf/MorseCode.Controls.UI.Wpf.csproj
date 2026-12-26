@@ -27,7 +27,7 @@
         <MinVerTagPrefix>morsecode-controls-ui-wpf-</MinVerTagPrefix>
         <Product>MorseCode.Controls.UI.Wpf</Product>
         <Title>MorseCode.Controls.UI.Wpf</Title>
-        <Description>WPF controls and helpers for views on SodaFlow: a ComboBox that applies a new list and a new selected item together, converters that bind a control to a Maybe, a virtualizing panel for rows of different heights, and RunOnDispatcher, which listens to streams and cells.</Description>
+        <Description>WPF controls and helpers for views on SodaFlow: a ComboBox that applies a new list and a new selected item together, converters that bind a control to a Maybe, a VirtualizingItemsControl that builds only the rows on the screen, a virtualizing panel for rows of different heights, and RunOnDispatcher, which listens to streams and cells.</Description>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Controls.UI.Wpf</AssemblyName>
@@ -44,7 +44,15 @@
         <PackageReference Include="SodaFlow.Functional" Version="4.1.1"/>
     </ItemGroup>
 
-    <!-- The lengths of the rows, which have no UI framework in them. Their types are internal. -->
+    <!--
+        The source that VirtualizingItemsControl binds to, and the values that go between the two. They are in a
+        package with no UI framework, so that a view model does not reference this one.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Controls.ViewModels\MorseCode.Controls.ViewModels.csproj"/>
+    </ItemGroup>
+
+    <!-- The list and the lengths of the rows, which have no UI framework in them. Their types are internal. -->
     <ItemGroup>
         <ProjectReference Include="..\MorseCode.Controls.UI\MorseCode.Controls.UI.csproj"/>
     </ItemGroup>
@@ -58,8 +66,20 @@
         <Compile Include="MaybeConversion.cs"/>
         <Compile Include="MaybeConverter.cs"/>
         <Compile Include="MaybeConverter.Generic.cs"/>
+        <Compile Include="RowPresenter.cs"/>
         <Compile Include="RunOnDispatcherExtensions.cs"/>
+        <Compile Include="ThemeInfo.cs"/>
+        <Compile Include="VirtualizingItemsControl.cs"/>
         <Compile Include="VirtualizingRowPanel.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Page Include="Themes\Generic.xaml"/>
+    </ItemGroup>
+
+    <!-- The tests give the list its own number of positions on each side, and read the range that it reports. -->
+    <ItemGroup>
+        <InternalsVisibleTo Include="MorseCode.Controls.UI.Wpf.Tests"/>
     </ItemGroup>
 
     <ItemGroup>

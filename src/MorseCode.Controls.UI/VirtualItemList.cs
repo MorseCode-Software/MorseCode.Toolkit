@@ -24,12 +24,19 @@ namespace MorseCode.Controls.UI;
 ///         shows a changed item in the container that the position has.
 ///     </para>
 /// </remarks>
+/// <param name="hasEventForEachPosition">
+///     True for a framework that refuses an event for more than one position. A change of
+///     the length then raises one event for each position, and a listener sees the length
+///     that goes with the event. False for one event for the whole change.
+/// </param>
 // ReSharper disable once InheritdocConsiderUsage - The summary of IList does not say what this list holds.
-internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCollectionChanged
+internal sealed class VirtualItemList(in bool hasEventForEachPosition) : IList, IReadOnlyList<object?>, INotifyCollectionChanged
 {
     // A change of the length by more positions than this is a reset. A reset also clears the containers,
     // thus the limit is well above any usual change.
     private const int ResetThreshold = 512;
+
+    private readonly bool hasEventForEachPosition = hasEventForEachPosition;
 
     private VirtualRows rows = VirtualRows.Empty;
 
@@ -88,49 +95,31 @@ internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCo
         int oldCount = this.Count;
         VirtualRows oldRows = this.rows;
 
-        this.Count = newCount;
         this.rows = newRows;
 
         // The events for a long run of added or removed positions would hold one item for each of them.
         // That costs memory in proportion to the change, thus a large change is a reset.
         if (Math.Abs(value: newCount - oldCount) > ResetThreshold)
         {
+            this.Count = newCount;
+
             this.Raise(args: new NotifyCollectionChangedEventArgs(action: NotifyCollectionChangedAction.Reset));
 
             return [];
         }
 
-        // A listener that reads the list while it handles an event sees the final state. The event is
-        // still correct for its own positions, because it names a position and the item that is there.
-        if (newCount > oldCount)
+        // The events for added positions name the items of the new rows, and the events for removed positions name the
+        // items of the old rows. A listener that reads the list while it handles an event sees the new rows.
+        int step = this.hasEventForEachPosition ? 1 : Math.Abs(value: newCount - oldCount);
+
+        while (this.Count < newCount)
         {
-            List<object?> added = [];
-
-            for (int index = oldCount; index < newCount; index++)
-            {
-                added.Add(item: ItemAt(rows: newRows, index: index));
-            }
-
-            this.Raise(
-                args: new NotifyCollectionChangedEventArgs(
-                    action: NotifyCollectionChangedAction.Add,
-                    changedItems: added,
-                    startingIndex: oldCount));
+            this.Add(count: step);
         }
-        else if (newCount < oldCount)
+
+        while (this.Count > newCount)
         {
-            List<object?> removed = [];
-
-            for (int index = newCount; index < oldCount; index++)
-            {
-                removed.Add(item: ItemAt(rows: oldRows, index: index));
-            }
-
-            this.Raise(
-                args: new NotifyCollectionChangedEventArgs(
-                    action: NotifyCollectionChangedAction.Remove,
-                    changedItems: removed,
-                    startingIndex: newCount));
+            this.Remove(count: step, oldRows: oldRows);
         }
 
         // The rows can be a list of any length. A comparison of all of them runs on the UI thread at each edit.
@@ -231,6 +220,33 @@ internal sealed class VirtualItemList : IList, IReadOnlyList<object?>, INotifyCo
         {
             yield return ItemAt(rows: this.rows, index: index);
         }
+    }
+
+    private static List<object?> ItemsAt(VirtualRows rows, int start, int count) =>
+        [.. Enumerable.Range(start: start, count: count).Select(selector: index => ItemAt(rows: rows, index: index))];
+
+    private void Add(int count)
+    {
+        int start = this.Count;
+        this.Count = start + count;
+
+        this.Raise(
+            args: new NotifyCollectionChangedEventArgs(
+                action: NotifyCollectionChangedAction.Add,
+                changedItems: ItemsAt(rows: this.rows, start: start, count: count),
+                startingIndex: start));
+    }
+
+    private void Remove(int count, VirtualRows oldRows)
+    {
+        int start = this.Count - count;
+        this.Count = start;
+
+        this.Raise(
+            args: new NotifyCollectionChangedEventArgs(
+                action: NotifyCollectionChangedAction.Remove,
+                changedItems: ItemsAt(rows: oldRows, start: start, count: count),
+                startingIndex: start));
     }
 
     private void Raise(NotifyCollectionChangedEventArgs args) => this.CollectionChanged?.Invoke(sender: this, e: args);
