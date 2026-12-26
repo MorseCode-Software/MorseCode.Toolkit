@@ -4,10 +4,6 @@ title: VirtualizingItemsControl
 
 # VirtualizingItemsControl
 
-> [!NOTE]
-> The control for WPF comes with version 0.5.0 of `MorseCode.Controls.UI.Wpf`, which is not yet on
-> nuget.org.
-
 `VirtualizingItemsControl` shows a long list whose rows are heavy to build. The control works out
 which rows are on screen and tells your view model, and the view model builds a row only for those
 positions. A row that nobody has scrolled to is never built.
