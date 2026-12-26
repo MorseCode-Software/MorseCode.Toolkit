@@ -8,7 +8,8 @@
     -->
     <Style TargetType="{x:Type wpf:VirtualizingItemsControl}">
         <Setter Property="Focusable" Value="False" />
-        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+        <!-- With another value, a row gets no limit to its width, and its text does not wrap. -->
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="ScrollViewer.PanningMode" Value="Both" />
         <Setter Property="ItemsPanel">

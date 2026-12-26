@@ -467,6 +467,36 @@ public sealed class VirtualizingItemsControlTests
         await Assert.That(hasScroller).IsTrue();
     }
 
+    // Without a limit to its width, the text of a row does not wrap.
+    [Test]
+    public async Task ARowIsNotWiderThanTheListAndTheBarGoesDown()
+    {
+        (double row, double list, Visibility down, Visibility across) =
+            await ShownVirtual.Run(
+                model: new VirtualModel(total: 100),
+                options: new VirtualOptions
+                {
+                    Prepare = static list =>
+                    {
+                        list.ClearValue(dp: ScrollViewer.HorizontalScrollBarVisibilityProperty);
+                        list.ClearValue(dp: ScrollViewer.VerticalScrollBarVisibilityProperty);
+
+                        FrameworkElementFactory view = new(type: typeof(Border));
+                        view.SetValue(dp: FrameworkElement.HeightProperty, value: 20.0);
+                        view.AppendChild(child: new FrameworkElementFactory(type: typeof(WideContent)));
+                        list.ItemTemplate = new DataTemplate { VisualTree = view };
+                    }
+                },
+                test: static shown =>
+                    (shown.Containers[index: 0].Container.ActualWidth, shown.Scroller.ViewportWidth,
+                        shown.Scroller.ComputedVerticalScrollBarVisibility,
+                        shown.Scroller.ComputedHorizontalScrollBarVisibility));
+
+        await Assert.That(row).IsEqualTo(expected: list).Within(tolerance: 0.5);
+        await Assert.That(down).IsEqualTo(expected: Visibility.Visible);
+        await Assert.That(across).IsEqualTo(expected: Visibility.Collapsed);
+    }
+
     [Test]
     public async Task DisplayMemberPathAndASelectorShowTheRows()
     {
@@ -528,6 +558,11 @@ public sealed class VirtualizingItemsControlTests
         .. Enumerable.Range(start: first, count: count)
             .Select(selector: static position => new VirtualRow(Position: position))
     ];
+
+    private sealed class WideContent : FrameworkElement
+    {
+        protected override Size MeasureOverride(Size availableSize) => new(width: 1000, height: 10);
+    }
 
     private sealed class EvenAndOdd : DataTemplateSelector
     {

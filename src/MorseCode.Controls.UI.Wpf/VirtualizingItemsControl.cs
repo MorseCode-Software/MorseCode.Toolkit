@@ -239,11 +239,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         set => this.SetValue(dp: RecyclesRowViewsProperty, value: value);
     }
 
-    // The rows, the scroll request, and the reported range. A test reads them.
-    internal VirtualRows Rows => this.controller.Rows;
-
-    internal Maybe<ScrollRequest> ScrollRequest => this.controller.ScrollRequest;
-
+    // The positions that show, and the positions that the control wants rows for. A test reads them.
     internal ReportedRange ReportedRange => this.controller.ReportedRange;
 
     bool IVirtualListView.IsInTree => PresentationSource.FromVisual(visual: this) is not null;
@@ -514,8 +510,15 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         }
     }
 
+    // WPF raises this event for each layout of the thread, also while the control is not in a window. A list that does
+    // not show has nothing to report, and it cannot scroll. A layout follows when it shows again.
     private void FollowLayout()
     {
+        if (!this.IsVisible)
+        {
+            return;
+        }
+
         this.controller.FollowLayout();
 
         // The scroll viewer can report the scroll of this layout after this event.

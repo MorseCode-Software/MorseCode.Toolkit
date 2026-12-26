@@ -490,6 +490,9 @@ For a list that runs from left to right, set the panel's `Orientation`:
 </mc:VirtualizingItemsControl.ItemsPanel>
 ```
 
+In WPF, also set `ScrollViewer.HorizontalScrollBarVisibility="Auto"` on the control. By default, it
+shows no horizontal scroll bar, so that the text of a row wraps.
+
 In Avalonia, the panel gives the scroll viewer a snap point for every row, in the direction of the
 list, so a scroll can stop at the edge of a row as it does with Avalonia's `VirtualizingStackPanel`.
 WPF has no snap points. Set the snap points type on the control, which passes it to its scroll

@@ -271,8 +271,8 @@ public sealed class VirtualizingItemsControlRowViewTests
             Enumerable.Range(start: first, count: 10).Select(selector: static index => $"Element {index}");
     }
 
-    // The row at the first position becomes a placeholder, and its element shows at a later position. An element can have
-    // one parent. Thus, the first container must let it go.
+    // The row at the first position becomes a placeholder, and its element shows at a later position. An element can
+    // have one parent. Thus, the first container must let it go.
     [Test]
     public async Task ARowThatIsAnElementLeavesAContainerThatGetsAPlaceholder()
     {
@@ -395,6 +395,43 @@ public sealed class VirtualizingItemsControlRowViewTests
         await Assert.That(thread.Unhandled).IsEmpty();
     }
 
+    // A container of this type shows its item as its header, and the control does not change that.
+    [Test]
+    public async Task AContainerWithAHeaderShowsItsRowThere()
+    {
+        using DispatcherThread thread = new();
+
+        IReadOnlyList<string> texts =
+            await thread.Dispatcher.InvokeAsync(
+                callback: static () =>
+                {
+                    ListWithHeaders list =
+                        new()
+                        {
+                            Source = new VirtualModel(total: 3),
+                            ItemTemplate = RowText.Template(height: 20),
+                            Width = 300,
+                            Height = 200
+                        };
+
+                    using HwndSource source = ShownVirtual.Show(root: list);
+                    list.UpdateLayout();
+                    list.Dispatcher.Invoke(callback: static () => { }, priority: DispatcherPriority.ApplicationIdle);
+
+                    IReadOnlyList<string> shown =
+                        [.. ShownVirtual.Descendants<RowText>(element: list).Select(selector: static view => view.Text)];
+
+                    // The containers that go clear their rows.
+                    list.Source = null;
+                    list.UpdateLayout();
+
+                    return shown;
+                });
+
+        await Assert.That(texts).Contains(expected: "Row 2");
+        await Assert.That(thread.Unhandled).IsEmpty();
+    }
+
     private static VirtualRows Rows(int total, int first, int count) =>
         new(
             TotalCount: total,
@@ -407,6 +444,11 @@ public sealed class VirtualizingItemsControlRowViewTests
 
     private static IEnumerable<FrameworkElement> Containers(ShownVirtual shown) =>
         shown.Containers.Select(selector: static pair => pair.Container);
+
+    private sealed class ListWithHeaders : VirtualizingItemsControl
+    {
+        protected override DependencyObject GetContainerForItemOverride() => new GroupBox();
+    }
 
     private sealed class ListWithContentControls : VirtualizingItemsControl
     {
