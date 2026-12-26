@@ -24,6 +24,9 @@ internal sealed class VirtualListController
 
     private readonly IVirtualListView view;
 
+    // The list that the control gives to its framework.
+    private readonly VirtualItemList items;
+
     // Gives the number of positions on each side, from the number of positions that show.
     private readonly Func<int, int> bufferFor;
 
@@ -85,14 +88,9 @@ internal sealed class VirtualListController
     public VirtualListController(IVirtualListView view, VirtualItemList items, Func<int, int> bufferFor)
     {
         this.view = view;
-        this.Items = items;
+        this.items = items;
         this.bufferFor = bufferFor;
     }
-
-    /// <summary>
-    ///     Gets the list that the control gives to its framework.
-    /// </summary>
-    public VirtualItemList Items { get; }
 
     /// <summary>
     ///     Gets the rows of the source that the control shows.
@@ -239,8 +237,8 @@ internal sealed class VirtualListController
         // also when its row is there.
         bool mustWait =
             index >= 0
-            && index < this.Items.Count
-            && (this.Items[index: index] is RowPlaceholder || !this.CanScrollTo(position: index));
+            && index < this.items.Count
+            && (this.items[index: index] is RowPlaceholder || !this.CanScrollTo(position: index));
 
         // The control tries again after a new measure, as TryShowRow does for a request.
         bool isBeforeThePanel = this.view.IsBeforeThePanel(position: index);
@@ -295,8 +293,9 @@ internal sealed class VirtualListController
         this.Rows = value;
 
         IEnumerable<ItemChange> itemChanges =
-            this.Items.Update(newRows: value, positions: this.view.PositionsWithAContainer);
+            this.items.Update(newRows: value, positions: this.view.PositionsWithAContainer);
 
+        // ReSharper disable once LoopCanBeConvertedToQuery - The loop shows each item, and a query must have no such effect.
         foreach (ItemChange itemChange in itemChanges)
         {
             gotRowOnTheScreen |=
@@ -388,7 +387,7 @@ internal sealed class VirtualListController
         this.isLeftAtTheEnd = false;
 
         // A list that got shorter does not have the position.
-        if (position >= this.Items.Count
+        if (position >= this.items.Count
             || (this.CanScrollTo(position: position) && this.TryShowRow(position: position)))
         {
             this.positionToShow = Maybe<int>.None;
@@ -399,14 +398,14 @@ internal sealed class VirtualListController
     private void ApplyEndPin()
     {
         if (!this.isEndPinned
-            || !this.CanScrollTo(position: this.Items.Count - 1)
+            || !this.CanScrollTo(position: this.items.Count - 1)
             || this.view.IsContainerLayoutPending)
         {
             return;
         }
 
         this.isEndPinned = false;
-        this.view.ScrollTo(position: this.Items.Count - 1);
+        this.view.ScrollTo(position: this.items.Count - 1);
     }
 
     // The request that the control is not done with, or none.
@@ -421,7 +420,7 @@ internal sealed class VirtualListController
     // Thus, the rows push the position off the screen, and only a scroll after the row came shows it.
     private bool TryShowRow(int position)
     {
-        if (this.Items[index: position] is not RowPlaceholder)
+        if (this.items[index: position] is not RowPlaceholder)
         {
             // A container that waits for its layout does not have its new size and its new place. The
             // layout brings the next try.
@@ -453,14 +452,14 @@ internal sealed class VirtualListController
 
         // The placeholder of the position is on the screen. Thus, the control reported the position,
         // and it waits for the row. It does not scroll while it waits.
-        if (this.view.HasContainer(position: position))
+        if (this.IsInTheRange(position: position))
         {
             return false;
         }
 
         this.view.ScrollTo(position: position);
 
-        return !this.view.HasContainer(position: position) && this.StopsAfterAMiss(position: position);
+        return !this.IsInTheRange(position: position) && this.StopsAfterAMiss(position: position);
     }
 
     // Counts a scroll that did not put the position on the screen. The layout after a new measure of the panel brings
@@ -484,12 +483,21 @@ internal sealed class VirtualListController
     // True when a scroll for the position can help now: its row is there, or its placeholder is not on
     // the screen.
     private bool CanShowRow(int position) =>
-        this.Items[index: position] is not RowPlaceholder || !this.view.HasContainer(position: position);
+        this.items[index: position] is not RowPlaceholder || !this.IsInTheRange(position: position);
+
+    // True when the position has a container in the range that the control reports. A panel can also keep the container
+    // of the row with the focus, far from that range. The view model gives no row for such a position.
+    private bool IsInTheRange(int position)
+    {
+        (int first, int last) = this.view.RangeOfTheContainers;
+
+        return position >= first && position <= last && this.view.HasContainer(position: position);
+    }
 
     // The panel does not scroll while it is not visible, and a scroll then does nothing and says
     // nothing. Thus, the control keeps the request until the list and each parent are visible.
     private bool CanScrollTo(int position) =>
-        this.view.CanScroll && position >= 0 && position < this.Items.Count;
+        this.view.CanScroll && position >= 0 && position < this.items.Count;
 
     // A UI framework can have no event for a list that a parent shows or hides. Also, a list that the view hides
     // from the start gets its panel only in its first visible layout. A layout follows each of those changes.
@@ -507,7 +515,7 @@ internal sealed class VirtualListController
                         controller.positionToShow.Match(
                             state: controller,
                             onSome: static (controller, position) =>
-                                position >= controller.Items.Count
+                                position >= controller.items.Count
                                 || controller.CanApplyScrollTo(position: position),
                             onNone: static controller => controller.isEndPinned));
 
@@ -615,7 +623,7 @@ internal sealed class VirtualListController
     {
         (int first, int last) = this.view.RangeOfTheContainers;
 
-        int count = this.Items.Count;
+        int count = this.items.Count;
 
         if (last < 0)
         {

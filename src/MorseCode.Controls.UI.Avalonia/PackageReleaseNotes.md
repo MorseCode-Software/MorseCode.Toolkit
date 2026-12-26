@@ -1,7 +1,11 @@
 0.3.2
 
-The list and the row lengths of VirtualizingItemsControl are now in a package of their own,
-MorseCode.Controls.UI, which the package for WPF will use too. This package depends on it, at
+Fixed: a VirtualizingItemsControl scrolls to a request for the row that has the keyboard focus when
+that row is off the screen. The panel keeps the container of that row, and the control waited for a
+row that the view model never built.
+
+The code of VirtualizingItemsControl that does not depend on Avalonia is now in a package of its
+own, MorseCode.Controls.UI, which the package for WPF uses too. This package depends on it, at
 [0.1.0, 0.2.0-0.0). The types were internal, and still are. The controls do not change.
 
 0.3.1

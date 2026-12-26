@@ -10,10 +10,8 @@ namespace MorseCode.Controls.UI;
 // ReSharper disable once InheritdocConsiderUsage - The summary of ValueType does not say what an interval is.
 internal readonly record struct Interval(double Start, double Length)
 {
-    /// <summary>
-    ///     Gets the place where the part ends.
-    /// </summary>
-    public double End => this.Start + this.Length;
+    // The place where the part ends.
+    private double End => this.Start + this.Length;
 
     /// <summary>
     ///     Finds the length that this part and a different part have in common.
