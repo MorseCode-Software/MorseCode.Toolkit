@@ -38,7 +38,8 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     <para>
 ///         In a parent that does not limit its length, the panel is as long as its rows. When the scroll viewer
 ///         of the items control scrolls the panel, the panel is not longer than the window, and it scrolls. When
-///         no scroll viewer scrolls the panel, it makes a container for each row.
+///         that scroll viewer does not scroll the panel, the panel makes containers for the rows that the window
+///         shows. A scroll viewer around the items control then scrolls the rows with the page.
 ///     </para>
 ///     <para>
 ///         The panel gives a scroll viewer one irregular snap point for each row, in the direction of the list.
@@ -124,9 +125,23 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // True when the last measure had no limit in the direction of the list.
     private bool isWithoutLimit;
 
-    // True when the last measure had no limit, and no scroll viewer scrolls the panel in the direction of the list.
-    // A row with no container cannot come then. Thus, each row has a container.
-    private bool showsEachRow;
+    // True when the last measure had no limit, and the scroll viewer of the items control does not scroll the panel in
+    // the direction of the list. The panel is then as long as its rows, and makes containers for the part of it that
+    // the visuals above it show. Its offset stays 0.
+    private bool followsThePage;
+
+    // The part of the panel that the visuals above it show, as the last event gave it. None before the first event.
+    private (double Start, double Length)? shownPart;
+
+    // The start of that part after the last measure. The scroll viewer of the page moves the page to it, because the
+    // rows are the anchors of that scroll viewer.
+    private double pageStart;
+
+    // The scroll viewer that scrolls the panel with the page.
+    private IScrollAnchorProvider? page;
+
+    // The containers that are the anchors of the page.
+    private readonly HashSet<Control> anchors = [];
 
     private EventHandler? scrollInvalidated;
 
@@ -138,6 +153,18 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     private bool areVerticalSnapPointsChanged;
 
     static VirtualizingRowPanel() => AffectsMeasure<VirtualizingRowPanel>(OrientationProperty);
+
+    /// <summary>
+    ///     Makes a panel.
+    /// </summary>
+    public VirtualizingRowPanel()
+    {
+        this.EffectiveViewportChanged += (_, change) => this.OnShownPartChanged(shown: change.EffectiveViewport);
+
+        // The page does not follow the rows at its start, at its end, or after a jump to other rows. No event comes
+        // then, because the page did not move.
+        this.LayoutUpdated += (_, _) => this.GoToTheShownPart();
+    }
 
     /// <summary>
     ///     Gets or sets the direction of the list. The default is vertical.
@@ -408,6 +435,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
 
         this.topLevel = null;
+        this.ForgetAnchorsOfThePage();
+        this.shownPart = null;
     }
 
     /// <inheritdoc />
@@ -589,27 +618,26 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         // The rows near the position can have other lengths than the estimate. Thus, an offset that the panel finds now
         // can miss the row. The measure puts the row on the screen, and gets the offset from that place.
-        this.indexToShow = index;
+        this.MakeTheRowsAround(index: index);
 
-        try
+        // The page goes to the row. The rows that come then can have other lengths than the estimate. They can move the
+        // row, and a list that gets shorter can leave the page. Thus, the panel asks again.
+        for (int layout = 0; layout < MostLayouts && this.followsThePage; layout++)
         {
-            this.InvalidateMeasure();
+            if (this.ContainerFromIndex(index: index) is not { } container)
+            {
+                this.MakeTheRowsAround(index: index);
+
+                continue;
+            }
+
+            container.BringIntoView();
+            this.UpdateLayout();
+            this.GoToTheShownPart();
             this.UpdateLayout();
         }
-        finally
-        {
-            this.indexToShow = -1;
-        }
 
-        Control? container = this.ContainerFromIndex(index: index);
-
-        // No scroll viewer scrolls the panel itself here. The one that shows the panel as one element shows the row.
-        if (this.showsEachRow)
-        {
-            container?.BringIntoView();
-        }
-
-        return container;
+        return this.ContainerFromIndex(index: index);
     }
 
     // The distance to scroll so that a range shows. The start and the end of the range are from the start of the
@@ -632,6 +660,21 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
+    private void MakeTheRowsAround(int index)
+    {
+        this.indexToShow = index;
+
+        try
+        {
+            this.InvalidateMeasure();
+            this.UpdateLayout();
+        }
+        finally
+        {
+            this.indexToShow = -1;
+        }
+    }
+
     private Size MeasureRows(Size availableSize)
     {
         IReadOnlyList<object?> items = this.Items;
@@ -647,13 +690,22 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         double screen = this.Along(size: availableSize);
 
         this.isWithoutLimit = double.IsInfinity(d: screen);
-        this.showsEachRow = this.isWithoutLimit && !this.IsScrolledAlong();
+        this.followsThePage = this.isWithoutLimit && !this.IsScrolledAlong();
 
         // A panel with no limit is as long as its rows. When a scroll viewer scrolls the panel, the panel is not
         // longer than the top level. When no scroll viewer does, the screen has no end, and each row is on it.
-        if (this.isWithoutLimit && !this.showsEachRow)
+        if (this.isWithoutLimit && !this.followsThePage)
         {
             screen = this.LongestScreen();
+        }
+
+        // Before the first event, the panel shows one screen from its start.
+        if (this.followsThePage)
+        {
+            screen =
+                this.shownPart is not { } shown || (shown.Length <= 0.0 && this.indexToShow >= 0)
+                    ? this.LongestScreen()
+                    : shown.Length;
         }
 
         Size constraint =
@@ -667,18 +719,22 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         double along = 0.0;
 
-        if (count > 0)
+        bool isOffThePage = this.followsThePage && screen <= 0.0;
+
+        if (isOffThePage)
+        {
+            this.LeaveThePage();
+        }
+        else if (count > 0)
         {
             (int anchor, double top) =
-                this.showsEachRow
-                    ? (0, 0.0)
-                    : this.indexToShow >= 0 && this.indexToShow < count
-                        ? this.AnchorToShow(items: items, constraint: constraint, screen: screen)
-                        : this.IsAtTheEnd()
-                            ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
-                            : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
-                                ? this.AnchorAfterScroll(screen: screen)
-                                : (this.anchorIndex, this.anchorTop);
+                this.indexToShow >= 0 && this.indexToShow < count
+                    ? this.AnchorToShow(items: items, constraint: constraint, screen: screen)
+                    : this.IsAtTheEnd()
+                        ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
+                        : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
+                            ? this.AnchorAfterScroll(screen: screen)
+                            : (this.anchorIndex, this.anchorTop);
 
             for (int layout = 0; layout < MostLayouts; layout++)
             {
@@ -733,6 +789,15 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
 
         double total = this.lengths.Total;
+
+        if (this.followsThePage)
+        {
+            this.pageStart = along;
+            along = 0.0;
+            screen = total;
+            this.ArrangeThePage();
+        }
+
         double acrossScreen = this.Across(size: availableSize);
 
         double across =
@@ -780,7 +845,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // A parent that gives no limit does not measure the panel again when only the length of the top level changes.
     private void OnTopLevelPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
     {
-        if (change.Property == TopLevel.ClientSizeProperty && this.isWithoutLimit && !this.showsEachRow)
+        if (change.Property == TopLevel.ClientSizeProperty && this.isWithoutLimit && !this.followsThePage)
         {
             this.InvalidateMeasure();
         }
@@ -863,7 +928,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         double start = this.lengths.PositionOf(index: anchor) - top;
         int first = this.lengths.FirstIndexAt(distance: start);
-        int last = this.showsEachRow ? this.lengths.Count - 1 : this.lengths.IndexAt(distance: start + screen);
+        int last = this.lengths.IndexAt(distance: start + screen);
         List<int> outside = [.. this.measuring.Keys.Where(predicate: index => index < first || index > last)];
 
         foreach (int index in outside)
@@ -930,11 +995,26 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     private void ArrangeRows(Size finalSize)
     {
         bool isVertical = this.IsVertical;
-        double screen = this.Along(size: finalSize);
-        double along = this.Along(vector: this.offset);
+        double along = this.Start;
+
+        double screen =
+            this.followsThePage
+                ? this.shownPart?.Length ?? this.LongestScreen()
+                : this.Along(size: finalSize);
+
         double across = -this.Across(vector: this.offset);
         double width = Math.Max(val1: this.Across(size: finalSize), val2: this.crossLength);
         double edge = this.lengths.PositionOf(index: this.firstRealized) - along;
+
+        // A panel that the page scrolls puts each row at its place in the list. The first row starts at a whole pixel.
+        // Avalonia rounds a half to the even pixel, and two rows that both start at a half would not move together.
+        double shift =
+            this.followsThePage
+                ? LayoutHelper.RoundLayoutValue(
+                      value: edge + along,
+                      dpiScale: LayoutHelper.GetLayoutScale(control: this))
+                  - edge
+                : 0.0;
 
         int anchor = -1;
         double anchorTop = 0.0;
@@ -948,8 +1028,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             {
                 container.Arrange(
                     rect: isVertical
-                        ? new Rect(x: across, y: edge, width: width, height: length)
-                        : new Rect(x: edge, y: across, width: length, height: width));
+                        ? new Rect(x: across, y: edge + shift, width: width, height: length)
+                        : new Rect(x: edge + shift, y: across, width: length, height: width));
 
                 // A row with no length at the top of the screen can be the anchor. When it gets its length, it moves
                 // the rows after it, and not the offset.
@@ -967,10 +1047,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         this.anchorIndex = anchor;
         this.anchorTop = anchorTop;
+        this.SetAnchorsOfThePage();
 
         if (this.focused is { } focusedContainer)
         {
-            double start = this.lengths.PositionOf(index: this.focusedIndex) - along;
+            double start = this.lengths.PositionOf(index: this.focusedIndex) - along + shift;
             double length = this.Along(size: focusedContainer.DesiredSize);
 
             focusedContainer.Arrange(
@@ -978,6 +1059,128 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
                     ? new Rect(x: across, y: start, width: width, height: length)
                     : new Rect(x: start, y: across, width: length, height: width));
         }
+    }
+
+    // The start of the screen in the list.
+    private double Start => this.followsThePage ? this.pageStart : this.Along(vector: this.offset);
+
+    private void OnShownPartChanged(Rect shown)
+    {
+        Rect inside = shown.Intersect(rect: new Rect(size: this.Bounds.Size));
+        double start = this.IsVertical ? inside.Y : inside.X;
+        double length = this.Along(size: inside.Size);
+        double lengthBefore = this.shownPart?.Length ?? -1.0;
+
+        this.shownPart = (Start: start, Length: length);
+
+        if (!this.followsThePage)
+        {
+            return;
+        }
+
+        this.GoToTheShownPart();
+
+        if (Math.Abs(value: length - lengthBefore) >= 0.5)
+        {
+            this.InvalidateMeasure();
+        }
+    }
+
+    // The list is off the page. It keeps its length, and has no rows.
+    private void LeaveThePage()
+    {
+        foreach ((int index, Control container) in this.RealizedByIndex())
+        {
+            this.measuring[key: index] = container;
+        }
+
+        this.realized.Clear();
+        this.Keep(first: 0, last: -1);
+        this.departed.Clear();
+    }
+
+    // Makes the rows of the part that the page shows, when the last measure made the rows of another part.
+    private void GoToTheShownPart()
+    {
+        if (this.followsThePage
+            && this.shownPart is { Length: > 0.0 } shown
+            && Math.Abs(value: shown.Start - this.pageStart) >= 1.0)
+        {
+            this.pageStart = shown.Start;
+            this.isOffsetFromOutside = true;
+            this.InvalidateMeasure();
+        }
+    }
+
+    // The rows are the anchors of the scroll viewer that scrolls the page. That scroll viewer moves the page when the
+    // place of its nearest anchor changes. The scroll viewer of the items control can be nearer, and does not scroll.
+    private void SetAnchorsOfThePage()
+    {
+        IScrollAnchorProvider? provider =
+            this.followsThePage
+                ? this.GetVisualAncestors()
+                    .OfType<ScrollContentPresenter>()
+                    .FirstOrDefault(
+                        predicate: presenter =>
+                            this.IsVertical ? presenter.CanVerticallyScroll : presenter.CanHorizontallyScroll)
+                : null;
+
+        if (provider != this.page)
+        {
+            this.ForgetAnchorsOfThePage();
+            this.page = provider;
+        }
+
+        if (provider is null)
+        {
+            return;
+        }
+
+        foreach (Control container in this.realized.OfType<Control>().Except(second: this.anchors))
+        {
+            this.anchors.Add(item: container);
+            provider.RegisterAnchorCandidate(element: container);
+        }
+    }
+
+    // The page finds the place of its anchor before and after it arranges its content. The rows can move while the
+    // length of the panel stays, and the page then does not arrange its content by itself.
+    private void ArrangeThePage()
+    {
+        if (this.anchors.Count == 0)
+        {
+            return;
+        }
+
+        foreach (Layoutable ancestor in this.GetVisualAncestors().OfType<Layoutable>())
+        {
+            ancestor.InvalidateArrange();
+
+            if (ReferenceEquals(objA: ancestor, objB: this.page))
+            {
+                break;
+            }
+        }
+    }
+
+    // A container that gets another row moves, and the page does not follow it.
+    private void ForgetAnchorOfThePage(Control container)
+    {
+        if (this.anchors.Remove(item: container))
+        {
+            this.page?.UnregisterAnchorCandidate(element: container);
+        }
+    }
+
+    private void ForgetAnchorsOfThePage()
+    {
+        foreach (Control container in this.anchors)
+        {
+            this.page?.UnregisterAnchorCandidate(element: container);
+        }
+
+        this.anchors.Clear();
+        this.page = null;
     }
 
     // True when the screen showed the end of the list at the last layout, and the count did not change
@@ -1002,7 +1205,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     private (int Index, double Top) AnchorToShow(IReadOnlyList<object?> items, Size constraint, double screen)
     {
         double length = this.MeasureFirst(items: items, index: this.indexToShow, constraint: constraint);
-        double start = this.lengths.PositionOf(index: this.indexToShow) - this.Along(vector: this.offset);
+        double start = this.lengths.PositionOf(index: this.indexToShow) - this.Start;
 
         return (this.indexToShow, start - Distance(start: start, end: start + length, length: screen));
     }
@@ -1036,7 +1239,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // the first realized row, whose top was above the screen, stays.
     private (int Index, double Top) AnchorAfterScroll(double screen)
     {
-        double distance = this.Along(vector: this.offset);
+        double distance = this.Start;
 
         // At the start of the list, the first row is at the top. A snap to the start of a row puts that row at the
         // top.
@@ -1239,6 +1442,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     private void Recycle(Control container, int index)
     {
         this.departed.Add(item: index);
+        this.ForgetAnchorOfThePage(container: container);
 
         object? recycleKey = container.GetValue(property: RecycleKeyProperty);
 
@@ -1268,6 +1472,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // A container whose item left the list.
     private void RecycleRemoved(Control container)
     {
+        this.ForgetAnchorOfThePage(container: container);
+
         object? recycleKey = container.GetValue(property: RecycleKeyProperty);
 
         if (recycleKey is null)

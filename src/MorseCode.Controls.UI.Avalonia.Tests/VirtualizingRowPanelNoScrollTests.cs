@@ -1,7 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
@@ -23,13 +27,15 @@ public sealed class VirtualizingRowPanelNoScrollTests
     private const int Count = 300;
     private const int ScreenHeight = 400;
 
+    private static readonly int[] RowsToShow = [10, 800, 400, 999, 0];
+
     private const string ScrollBarIsOff = "the scroll bar of the list is off";
     private const string NoScrollViewer = "the list has no scroll viewer";
 
     [Test]
     [Arguments(ScrollBarIsOff)]
     [Arguments(NoScrollViewer)]
-    public Task AListWithNoLimitThatNoScrollViewerScrollsShowsEachRow(string cause) =>
+    public Task AListThatThePageScrollsMakesOnlyTheRowsThatShow(string cause) =>
         TestApplication.Run(
             test: async () =>
             {
@@ -60,7 +66,8 @@ public sealed class VirtualizingRowPanelNoScrollTests
 
                 window.Close();
 
-                await Assert.That(containers).IsEqualTo(expected: Count);
+                await Assert.That(containers).IsGreaterThan(minimum: 0);
+                await Assert.That(containers).IsLessThan(maximum: 60);
                 await Assert.That(isLastRowOnTheScreen).IsTrue();
             });
 
@@ -99,7 +106,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
             });
 
     [Test]
-    public Task AListFromLeftToRightWithNoLimitThatNoScrollViewerScrollsShowsEachRow() =>
+    public Task AListFromLeftToRightThatThePageScrollsMakesOnlyTheRowsThatShow() =>
         TestApplication.Run(
             test: static async () =>
             {
@@ -123,7 +130,8 @@ public sealed class VirtualizingRowPanelNoScrollTests
                 int containers = list.GetRealizedContainers().Count();
                 window.Close();
 
-                await Assert.That(containers).IsEqualTo(expected: Count);
+                await Assert.That(containers).IsGreaterThan(minimum: 0);
+                await Assert.That(containers).IsLessThan(maximum: 60);
             });
 
     // The first measure must not make a container for each row before the panel knows that its scroll viewer scrolls
@@ -194,7 +202,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
             });
 
     [Test]
-    public Task AChangeOfWhatScrollsTheListChangesTheRowsThatHaveAContainer() =>
+    public Task AChangeOfWhatScrollsTheListKeepsTheNumberOfContainersSmall() =>
         TestApplication.Run(
             test: static async () =>
             {
@@ -221,9 +229,312 @@ public sealed class VirtualizingRowPanelNoScrollTests
                 window.Close();
 
                 await Assert.That(scrolled).IsLessThan(maximum: 60);
-                await Assert.That(notScrolled).IsEqualTo(expected: Count);
+                await Assert.That(notScrolled).IsGreaterThan(minimum: 0);
+                await Assert.That(notScrolled).IsLessThan(maximum: 60);
                 await Assert.That(scrolledAgain).IsLessThan(maximum: 60);
             });
+
+    // The page has content above and below the list. The rows have different heights, and the estimate is wrong for
+    // most of them.
+    [Test]
+    public Task AScrollOfThePageNeverMovesTheRowsAgainstEachOther() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Page page = Page.Show(above: 900);
+                List<string> wrong = [];
+
+                page.ScrollTo(offset: Math.Floor(d: page.Viewer.Extent.Height / 2));
+                wrong.AddRange(collection: page.Faults(step: "after the jump"));
+
+                for (int step = 0; step < 60; step++)
+                {
+                    Dictionary<int, double> before = page.Rows();
+
+                    page.ScrollTo(offset: page.Viewer.Offset.Y - 60);
+                    wrong.AddRange(collection: page.Faults(step: $"step {step}"));
+
+                    Dictionary<int, double> after = page.Rows();
+
+                    wrong.AddRange(
+                        collection: before.Where(
+                                predicate: row =>
+                                    after.TryGetValue(key: row.Key, value: out double top)
+                                    && Math.Abs(value: top - row.Value - 60) > 0.6)
+                            .Select(
+                                selector: row =>
+                                    $"step {step}: row {row.Key} went from {row.Value} to {after[key: row.Key]}"));
+                }
+
+                page.Close();
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
+    [Test]
+    [Arguments("insert")]
+    [Arguments("remove")]
+    [Arguments("height")]
+    [Arguments("move")]
+    public Task AChangeAboveTheScreenLeavesTheRowsWhereTheyAre(string change) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Page page = Page.Show(above: 100);
+
+                page.ScrollTo(offset: 9000);
+
+                Dictionary<int, double> before = page.Rows();
+
+                switch (change)
+                {
+                    case "insert":
+                        page.Items.Insert(index: 0, item: 5000);
+                        break;
+                    case "remove":
+                        page.Items.RemoveAt(index: 0);
+                        break;
+                    case "move":
+                        // The list keeps its length, and the rows on the screen get another place in it.
+                        page.Items.Move(oldIndex: 900, newIndex: 0);
+                        break;
+                    default:
+                        page.Above.Height += 70;
+                        break;
+                }
+
+                page.Settle();
+
+                Dictionary<int, double> after = page.Rows();
+                List<string> wrong = [.. page.Faults(step: change)];
+                page.Close();
+
+                await Assert.That(before.Count).IsGreaterThan(minimum: 3);
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+
+                await Assert.That(
+                        before.All(
+                            predicate: row =>
+                                after.TryGetValue(key: row.Key, value: out double top)
+                                && Math.Abs(value: top - row.Value) <= 0.6))
+                    .IsTrue();
+            });
+
+    // The new rows use the containers of the old ones, in another order. The page does not follow those containers.
+    // It moves by a part of a screen, because the lengths of the new rows are not known at first.
+    [Test]
+    public Task AnotherListOfItemsDoesNotMoveThePageToOtherRows() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Page page = Page.Show(above: 100);
+
+                page.ScrollTo(offset: 9000);
+
+                double offset = page.Viewer.Offset.Y;
+                List<string> wrong = [];
+
+                page.List.ItemsSource = Enumerable.Range(start: 0, count: 1000).ToList();
+                page.Settle();
+                wrong.AddRange(collection: page.Faults(step: "after the change"));
+
+                double moved = Math.Abs(value: page.Viewer.Offset.Y - offset);
+
+                page.Close();
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+                await Assert.That(moved).IsLessThan(maximum: ScreenHeight);
+            });
+
+    [Test]
+    public Task AListOffThePageKeepsItsLengthAndHasNoContainers() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Page page = Page.Show(above: 100);
+
+                page.ScrollTo(offset: 9000);
+
+                double length = page.List.Bounds.Height;
+
+                page.Above.Height = 20000;
+                page.Settle();
+                page.ScrollTo(offset: 0);
+
+                int containers = page.List.GetRealizedContainers().Count();
+                double lengthOff = page.List.Bounds.Height;
+                List<string> wrong = [];
+
+                page.ScrollTo(offset: 25000);
+                wrong.AddRange(collection: page.Faults(step: "back"));
+                page.Close();
+
+                await Assert.That(containers).IsEqualTo(expected: 0);
+                await Assert.That(Math.Abs(value: lengthOff - length)).IsLessThan(maximum: 1.0);
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
+    [Test]
+    public Task ScrollIntoViewMovesThePageToTheRow() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Page page = Page.Show(above: 900);
+                List<string> wrong = [];
+
+                foreach (int position in RowsToShow)
+                {
+                    page.List.ScrollIntoView(index: position);
+                    page.Settle();
+
+                    if (!page.Rows().TryGetValue(key: position, value: out double top)
+                        || top < -0.6
+                        || top + Page.HeightOf(row: position) > ScreenHeight + 0.6)
+                    {
+                        wrong.Add(item: $"row {position} is not on the screen, page at {page.Viewer.Offset.Y}");
+                    }
+                }
+
+                page.Close();
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
+    // A template can put an element between the scroll viewer of the list and the panel. That scroll viewer is then the
+    // page of the panel.
+    [Test]
+    public Task ATemplateWithAnElementAroundTheItemsPresenterMakesOnlyTheRowsThatShow() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                ListBox list =
+                    new()
+                    {
+                        ItemsSource = Enumerable.Range(start: 0, count: Count).ToList(),
+                        ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel()),
+                        Template = new FuncControlTemplate<ListBox>(
+                            build: static (parent, scope) => new ScrollViewer
+                            {
+                                Content = new Border
+                                {
+                                    Child = new ItemsPresenter
+                                    {
+                                        Name = "PART_ItemsPresenter",
+                                        ItemsPanel = parent.ItemsPanel
+                                    }.RegisterInNameScope(scope: scope)
+                                }
+                            })
+                    };
+
+                Window window = Show(content: list);
+                int containers = list.GetRealizedContainers().Count();
+
+                list.ScrollIntoView(index: 200);
+                Settle(window: window);
+
+                bool isShown =
+                    list.ContainerFromIndex(index: 200)?.TranslatePoint(point: default, relativeTo: window)
+                        is { Y: >= -0.5 and < ScreenHeight };
+
+                window.Close();
+
+                await Assert.That(containers).IsGreaterThan(minimum: 0);
+                await Assert.That(containers).IsLessThan(maximum: 60);
+                await Assert.That(isShown).IsTrue();
+            });
+
+    // A list of rows with different heights in a scroll viewer, with content above it and below it.
+    private sealed class Page
+    {
+        private readonly Window window;
+
+        private Page(double above)
+        {
+            this.Above = new Border { Height = above };
+
+            this.List =
+                new ItemsControl
+                {
+                    ItemsSource = this.Items,
+                    ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel()),
+                    ItemTemplate =
+                        new FuncDataTemplate<int>(
+                            build: static (row, _) => new Border { Height = HeightOf(row: row), Tag = row })
+                };
+
+            this.Viewer =
+                new ScrollViewer
+                {
+                    Content = new StackPanel { Children = { this.Above, this.List, new Border { Height = 900 } } }
+                };
+
+            this.window = VirtualizingRowPanelNoScrollTests.Show(content: this.Viewer);
+        }
+
+        internal ObservableCollection<int> Items { get; } = [.. Enumerable.Range(start: 0, count: 1000)];
+
+        internal Border Above { get; }
+
+        internal ItemsControl List { get; }
+
+        internal ScrollViewer Viewer { get; }
+
+        internal static double HeightOf(int row) => 15 + row * 7919 % 60;
+
+        internal static Page Show(double above) => new(above: above);
+
+        internal void Settle() => VirtualizingRowPanelNoScrollTests.Settle(window: this.window);
+
+        internal void Close() => this.window.Close();
+
+        internal void ScrollTo(double offset)
+        {
+            this.Viewer.Offset = new Vector(x: 0, y: offset);
+            this.Settle();
+        }
+
+        // The top of each row on the screen.
+        internal Dictionary<int, double> Rows() =>
+            this.List.GetVisualDescendants()
+                .OfType<Border>()
+                .SelectMany(
+                    selector: border =>
+                        border is { Tag: int row, IsEffectivelyVisible: true }
+                        && border.TranslatePoint(point: default, relativeTo: this.Viewer) is { } top
+                            ? new[] { (Row: row, Top: top.Y, border.Bounds.Height) }
+                            : [])
+                .Where(predicate: static row => row.Top + row.Height > 0 && row.Top < ScreenHeight)
+                .ToDictionary(keySelector: static row => row.Row, elementSelector: static row => row.Top);
+
+        // The rows fill the screen, in order, with nothing between them.
+        internal List<string> Faults(string step)
+        {
+            List<string> faults = [];
+            List<KeyValuePair<int, double>> rows = [.. this.Rows().OrderBy(keySelector: static row => row.Value)];
+
+            bool isAtTheTop = rows.Any(predicate: static row => row.Value <= 0.6);
+
+            bool isAtTheBottom =
+                rows.Any(predicate: static row => row.Value + HeightOf(row: row.Key) >= ScreenHeight - 0.6);
+
+            if (!isAtTheTop || !isAtTheBottom)
+            {
+                faults.Add(item: $"{step}: the rows do not fill the screen");
+            }
+
+            for (int slot = 1; slot < rows.Count; slot++)
+            {
+                double end = rows[index: slot - 1].Value + HeightOf(row: rows[index: slot - 1].Key);
+
+                if (Math.Abs(value: end - rows[index: slot].Value) > 1.1)
+                {
+                    faults.Add(item: $"{step}: row {rows[index: slot].Key} is not after the row before it");
+                }
+            }
+
+            return faults;
+        }
+    }
 
     private static Window Show(Control content)
     {
