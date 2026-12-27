@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-        net10.0 only, not also net472 as the other tests. The tests compile samples of code against
-        the assemblies of the runtime that runs them, and a sample of an interpolated string needs
-        the handler types of .NET 6 and later. The analyzer has one netstandard2.0 build, with no
-        code that changes with the framework.
+        net10.0 and net11.0, not also net472 as the other tests. The tests compile samples of code
+        against the assemblies of the runtime that runs them, and a sample of an interpolated string
+        needs the handler types of .NET 6 and later. The analyzer has one netstandard2.0 build, with
+        no code that changes with the framework.
     -->
     <PropertyGroup>
-        <TargetFramework>net11.0</TargetFramework>
+        <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>

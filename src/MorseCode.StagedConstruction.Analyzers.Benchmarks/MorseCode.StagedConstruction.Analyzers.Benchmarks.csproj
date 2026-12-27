@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <!--
-        net10.0 only, as the analyzer tests. The benchmark compiles generated code against the
+        net10.0 only. The benchmark compiles generated code against the
         assemblies of the runtime that runs it, and the analyzer has one netstandard2.0 build.
     -->
     <PropertyGroup>
