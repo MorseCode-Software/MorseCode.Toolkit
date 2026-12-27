@@ -198,6 +198,25 @@ public sealed class VirtualizingItemsControlRowPanelTests
                 }
             });
 
+    // This panel does not scroll. The container of position 8 is below the list, and the page cannot show it.
+    [Test]
+    public Task APositionThatTheListCannotShowDoesNotMoveThePage() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, panel: static () => new RecyclingPanel());
+                ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+
+                shown.List.ScrollIntoView(index: 8);
+                shown.Settle();
+
+                bool hasContainer = shown.List.ContainerFromIndex(index: 8) is not null;
+
+                await Assert.That(hasContainer).IsTrue();
+                await Assert.That(page.Offset.Y).IsEqualTo(expected: 0);
+            });
+
     // This panel does not scroll. Position 8 has a container below the screen, and position 500 has no container. With
     // the large buffer, position 500 has its row already. The control keeps the request and tries again, but not without
     // end, and then reports the request.
