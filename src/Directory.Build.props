@@ -314,6 +314,8 @@
 
         One version for each target, and not the one that the SDK gives each target. The 8.0 analyzer
         is older than C# 14, and in SodaFlow it stopped with AD0001 on code in SodaFlow.Core.Async.
+        The 10.0 analyzer is older than C# 15, and it reads the code here with no AD0001. That is a
+        warning, thus the build fails if a new construct stops it.
 
         The condition reads IsAotCompatible from the project file. MSBuild evaluates all properties
         before it evaluates an item, thus a property that the project sets later is already there.
