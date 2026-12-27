@@ -975,6 +975,46 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.LeftOf(index: 1)).IsEqualTo(expected: -200);
             });
 
+    // Avalonia puts the edge of each row on a pixel. With an edge of one half of a pixel, it takes the even pixel, thus
+    // the rows need one rounding for all. A row that shows ends where the row after it starts.
+    [Test]
+    [Arguments(Orientation.Vertical, 1.0)]
+    [Arguments(Orientation.Horizontal, 1.0)]
+#if NET10_0_OR_GREATER
+    // Avalonia.Headless of Avalonia 11 has no method for the scale.
+    [Arguments(Orientation.Vertical, 1.25)]
+    [Arguments(Orientation.Vertical, 1.5)]
+#endif
+    public Task EachRowEndsWhereTheRowAfterItStarts(Orientation orientation, double scale) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                double[] lengths =
+                [
+                    .. Enumerable.Range(start: 0, count: 100).Select(selector: static i => 21.0 + i % 4)
+                ];
+
+                using ShownPanel shown = new(lengths: lengths, orientation: orientation);
+                shown.SetScale(scale: scale);
+                List<string> gaps = [];
+
+                for (int step = 0; step < 200; step++)
+                {
+                    // Each second offset is on one half of a pixel.
+                    shown.ScrollTo(offset: step * 3.5 / scale);
+
+                    gaps.AddRange(
+                        collection:
+                        from index in shown.Realized().Skip(count: 1)
+                        let end = shown.EndOf(index: index - 1)
+                        let start = shown.StartOf(index: index)
+                        where Math.Abs(value: start - end) > 0.001
+                        select $"{shown.Offset}: row {index} starts at {start}, not at {end}");
+                }
+
+                await Assert.That(gaps).IsEmpty();
+            });
+
     // The content of each row loads one time, after the layout that makes the row, as a picture. In the first layout,
     // no row has a length, and each row starts at 0. The list still shows its first rows when the rows get their
     // lengths, and a scroll gets to each other row.
@@ -1456,6 +1496,23 @@ public sealed class VirtualizingRowPanelTests
                 ?? new Point(x: double.NaN, y: double.NaN);
 
             return this.orientation == Orientation.Vertical ? point.Y : point.X;
+        }
+
+        // The end of the container of a position on the screen.
+        public double EndOf(int index)
+        {
+            Size size = this.ContainerOf(index: index).Bounds.Size;
+
+            return this.StartOf(index: index)
+                + (this.orientation == Orientation.Vertical ? size.Height : size.Width);
+        }
+
+        public void SetScale(double scale)
+        {
+#if NET10_0_OR_GREATER
+            this.window.SetRenderScaling(scaling: scale);
+            this.Settle();
+#endif
         }
 
         public void Click()

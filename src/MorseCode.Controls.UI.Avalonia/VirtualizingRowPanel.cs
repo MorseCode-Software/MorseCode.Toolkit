@@ -914,6 +914,14 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         double width = Math.Max(val1: this.Across(size: finalSize), val2: this.crossLength);
         double edge = this.lengths.PositionOf(index: this.firstRealized) - along;
 
+        // Avalonia rounds the edge of each row to a pixel, and an edge of one half of a pixel goes up or down. The
+        // lengths are whole pixels. Thus, one rounding of the first edge puts each row at the end of the row before it.
+        // The anchor keeps the edge with no rounding, because the offset follows it.
+        double scale = LayoutHelper.GetLayoutScale(control: this);
+
+        double rounding =
+            this.UseLayoutRounding ? LayoutHelper.RoundLayoutValue(value: edge, dpiScale: scale) - edge : 0.0;
+
         int anchor = -1;
         double anchorTop = 0.0;
 
@@ -926,8 +934,8 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             {
                 container.Arrange(
                     rect: isVertical
-                        ? new Rect(x: across, y: edge, width: width, height: length)
-                        : new Rect(x: edge, y: across, width: length, height: width));
+                        ? new Rect(x: across, y: edge + rounding, width: width, height: length)
+                        : new Rect(x: edge + rounding, y: across, width: length, height: width));
 
                 // A row with no length at the top of the screen can be the anchor. When it gets its length, it moves
                 // the rows after it, and not the offset.
@@ -948,7 +956,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         if (this.focused is { } focusedContainer)
         {
-            double start = this.lengths.PositionOf(index: this.focusedIndex) - along;
+            double start = this.lengths.PositionOf(index: this.focusedIndex) - along + rounding;
             double length = this.Along(size: focusedContainer.DesiredSize);
 
             focusedContainer.Arrange(
