@@ -1472,25 +1472,33 @@ Task("Verify-Published-Dependencies")
 // The build here compiles all projects together, thus no compile error shows the problem either. An
 // internal member that a package reaches through InternalsVisibleTo has the same problem.
 //
-// For each package here, this check reads from the feed each stable version that has the breaking part
-// of the next release of the package. See BreakingPartOf. Each reference from the assemblies of that
-// version into an assembly of this repository must resolve against the packed assemblies. The check
-// fails for a missing type or member, and for a method that changed between static and instance. It
-// also fails for a type or a member that the published assembly cannot see. It sees signatures only,
-// and not a change of behavior.
+// For each package here, this check reads each stable version from the feed. Each reference from the
+// assemblies of that version into an assembly of this repository must resolve against the packed
+// assemblies. The check fails for a missing type or member, and for a method that changed between
+// static and instance. It also fails for a type or a member that the published assembly cannot see. It
+// sees signatures only, and not a change of behavior.
 //
-// It reads each stable version, and not only the newest, because each one can go on this build. A
-// prerelease makes no such promise, thus the check does not read it. The versions are those that the
-// feed lists and those that have a tag. For some hours after a release, some servers of nuget.org give
-// a list without the new version, as seen on 2026-12-25. The file of that version is there.
+// A published type can also implement an interface of this build, or derive from a class of it. It does
+// not refer to a member that this build adds there, and the runtime then refuses to load the type.
+// Thus, each abstract member of such an interface or class must have an implementation. See
+// MembersToImplement.
+//
+// It reads each stable version, and not only the newest, because each one can go on this build. The
+// next release of the package itself does not matter: when it starts a breaking version, the versions
+// before it still accept the next patch of each package under them. A prerelease makes no such promise,
+// thus the check does not read it. The versions are those that the feed lists and those that have a
+// tag. For some hours after a release, some servers of nuget.org give a list without the new version,
+// as seen on 2026-12-25. The file of that version is there.
 //
 // The next release of a package is the higher of the packed version and the first line of its
 // PackageReleaseNotes.md. A build with no tag packs each package with the version of its last tag.
 // Thus, a new section in the notes tells the check that the work for a breaking version started.
 //
 // The range of a published package can exclude the next release of a dependency. NuGet then does not
-// pair the two, and the check does not either. The check compares a dependency that the package gets
-// only through a different package.
+// pair the two, and the check does not either. MorseCode.Mvvm 0.1.0 has a range that goes past the next
+// breaking version. A breaking version can remove a member, thus the check does not pair these two. See
+// AcceptsWithoutABreak. The check compares a dependency that the package gets only through a different
+// package.
 //
 // The packages here do not all have the same frameworks. Thus, for each framework of a published
 // package, the check takes the assembly that NuGet takes for a user on that framework. A user on a
@@ -1501,7 +1509,7 @@ Task("Verify-Published-Dependencies")
 Task("Verify-Binary-Compatibility")
     .Description(
         "Fails when an assembly of a published package of this repository refers to a type or a member that " +
-        "the packed assemblies do not have, or do not let it see.")
+        "the packed assemblies do not have, or do not let it see, or does not implement a member of theirs.")
     .IsDependentOn("Pack")
     .Does(async () =>
 {
@@ -1513,25 +1521,25 @@ Task("Verify-Binary-Compatibility")
     var failures = new List<string>();
     var assemblyCount = 0;
     var referenceCount = 0;
+    var memberCount = 0;
+    var leftOut = new List<string>();
 
     using var client = new HttpClient();
     var flatContainer = await FlatContainerOf(client);
 
     foreach (var package in built)
     {
-        var breakingPart = BreakingPartOf(package.NextRelease);
         var listed = (await FeedVersionsOf(client, flatContainer, package.Id)).Select(NuGetVersion.Parse).ToHashSet();
         var versions = listed
             .Union(TaggedVersionsOf(package.TagPrefix))
-            .Where(version => !version.IsPrerelease && BreakingPartOf(version) == breakingPart)
+            .Where(version => !version.IsPrerelease)
             .OrderBy(version => version)
             .ToList();
 
         Information(
-            "{0}: the next release is {1}. Stable versions of {2}.x: {3}.",
+            "{0}: the next release is {1}. Stable versions: {2}.",
             package.Id,
             package.NextRelease,
-            breakingPart,
             versions.Count == 0 ? "none" : string.Join(", ", versions));
 
         foreach (var version in versions)
@@ -1567,29 +1575,39 @@ Task("Verify-Binary-Compatibility")
 
                 assemblyCount++;
                 referenceCount += result.References;
+                memberCount += result.Members;
                 failures.AddRange(result.Failures);
+                leftOut.AddRange(result.LeftOut);
                 Information("  {0}", result.Summary);
             }
         }
     }
 
     Information(
-        "Checked {0} references of {1} published assemblies: {2} bad.",
+        "Checked {0} references and {1} member(s) to implement of {2} published assemblies: {3} bad.",
         referenceCount,
+        memberCount,
         assemblyCount,
         failures.Count);
+
+    // NuGet can pair these, and the check does not. Thus, a new one must be easy to see.
+    Information("Left out, because a breaking version is in the range before the next release: {0}.", leftOut.Count);
+    foreach (var pair in leftOut)
+    {
+        Information("  {0}", pair);
+    }
 
     if (failures.Count > 0)
     {
         throw new Exception(
             "Published assemblies of this repository refer to types or members that this build does not have, " +
-            "or does not let them see:" + Environment.NewLine +
+            "or does not let them see, or do not implement a member that it has:" + Environment.NewLine +
             string.Join(Environment.NewLine, failures.Select(failure => "  " + failure)) + Environment.NewLine +
             "Each published package accepts the packages of this build, thus NuGet can pair them, and each call " +
-            "above then fails at run time. Keep the old member as a forwarder to the new one until the next " +
-            "breaking version. Or, to release the change in that version, start its section at the top of the " +
-            "PackageReleaseNotes.md of the package that changes. \"A change that breaks a published package\" in " +
-            "CONTRIBUTING.md gives the rule.");
+            "or type above then fails at run time. Keep the old member as a forwarder to the new one until the " +
+            "next breaking version, and put a new abstract member in a new type. Or, to release the change in " +
+            "that version, start its section at the top of the PackageReleaseNotes.md of the package that " +
+            "changes. \"A change that breaks a published package\" in CONTRIBUTING.md gives the rule.");
     }
 });
 
@@ -1659,6 +1677,13 @@ enum Visibility
 // ranges that src/Directory.Build.props writes end at the next one.
 string BreakingPartOf(NuGetVersion version) =>
     version.Major == 0 ? $"0.{version.Minor}" : $"{version.Major}";
+
+// True when a range has a version, and no breaking version is between the start of the range and that
+// version.
+bool AcceptsWithoutABreak(VersionRange range, NuGetVersion version) =>
+    range.Satisfies(version) &&
+    range.MinVersion != null &&
+    BreakingPartOf(range.MinVersion) == BreakingPartOf(version);
 
 // The versions that the release tags of a package name.
 List<NuGetVersion> TaggedVersionsOf(string tagPrefix) =>
@@ -1743,8 +1768,10 @@ List<PackageAssembly> AssembliesFor(BuiltPackage package, string framework)
 bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", StringComparison.Ordinal);
 
 // Checks each reference from one published assembly into the assemblies of this build that NuGet pairs
-// it with. It gives the line to print, the number of references, and a line for each failure.
-(string Summary, int References, List<string> Failures) CheckPublishedAssembly(
+// it with, and each member of them that a type of the published assembly must implement. It gives the
+// line to print, the number of references, the number of members, and a line for each failure. It also
+// gives a line for each assembly that it left out although the range accepts it.
+(string Summary, int References, int Members, List<string> Failures, List<string> LeftOut) CheckPublishedAssembly(
     string subject,
     PackageAssembly published,
     IReadOnlyList<BuiltPackage> built,
@@ -1770,27 +1797,38 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
     var checkedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var checkedPackages = new List<string>();
     var skippedPackages = new List<string>();
+    var leftOut = new List<string>();
     foreach (var name in module.AssemblyReferences
                  .Select(reference => reference.Name)
                  .Where(IsAssemblyOfThisRepository)
                  .OrderBy(name => name, StringComparer.Ordinal))
     {
+        // The range comes first. A breaking version can also stop the support of a framework.
+        var owner = built.FirstOrDefault(package => package.Assemblies.Any(assembly =>
+            string.Equals(assembly.Name, name, StringComparison.OrdinalIgnoreCase)));
+        var accepted = owner == null ? new List<VersionRange>() : ranges[owner.Id].Distinct().ToList();
+        if (accepted.Count > 0 && !accepted.Any(range => AcceptsWithoutABreak(range, owner.NextRelease)))
+        {
+            var isLeftOut = accepted.Any(range => range.Satisfies(owner.NextRelease));
+            var reason = isLeftOut ? "a later breaking version than the start of" : "outside";
+            var skipped = $"{owner.Id} {owner.NextRelease}, {reason} {string.Join(" and ", accepted)}";
+            skippedPackages.Add(skipped);
+            if (isLeftOut)
+            {
+                leftOut.Add($"{subject} with {skipped}");
+            }
+
+            continue;
+        }
+
         if (!paired.TryGetValue(name, out var pair))
         {
             failures.Add($"{subject}: no package of this build gives {name}.dll to {published.Framework}.");
             continue;
         }
 
-        var target = $"{pair.Package.Id} {pair.Package.NextRelease}";
-        var accepted = ranges[pair.Package.Id].Distinct().ToList();
-        if (accepted.Count > 0 && !accepted.Any(range => range.Satisfies(pair.Package.NextRelease)))
-        {
-            skippedPackages.Add($"{target}, outside {string.Join(" and ", accepted)}");
-            continue;
-        }
-
         checkedNames.Add(name);
-        checkedPackages.Add($"{target} {pair.Assembly.Framework}");
+        checkedPackages.Add($"{pair.Package.Id} {pair.Package.NextRelease} {pair.Assembly.Framework}");
     }
 
     bool IsChecked(IMetadataScope scope) =>
@@ -1812,15 +1850,181 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
         .Where(problem => problem != null)
         .Select(problem => $"{subject}: {problem}"));
 
+    // An assembly of this build can go on to each other one. The published assembly can go only to those
+    // that its ranges accept.
+    TypeDefinition DefinitionOf(TypeReference reference)
+    {
+        if (reference.Scope is AssemblyNameReference assembly &&
+            paired.ContainsKey(assembly.Name) &&
+            reference.Module == module &&
+            !checkedNames.Contains(assembly.Name))
+        {
+            return null;
+        }
+
+        try
+        {
+            return reference.Resolve();
+        }
+        catch (AssemblyResolutionException)
+        {
+            return null;
+        }
+    }
+
+    bool IsOfThisBuild(TypeDefinition type) =>
+        type.Module != module && paired.ContainsKey(type.Module.Assembly.Name.Name);
+
+    var membersToImplement = module.GetTypes()
+        .Where(type => !type.IsInterface)
+        .SelectMany(type => MembersToImplement(type, DefinitionOf, IsOfThisBuild)
+            .Select(member => (Type: type, member.Member, member.IsImplemented)))
+        .ToList();
+
+    failures.AddRange(membersToImplement
+        .Where(member => !member.IsImplemented)
+        .Select(member => $"{subject}: type {member.Type.FullName} does not implement {member.Member.FullName}"));
+
     var references = types.Count + members.Count;
     var summary = $"{subject}: {references} references into " +
                   (checkedPackages.Count == 0 ? "no package of this build" : string.Join(" and ", checkedPackages)) +
-                  $", {failures.Count} bad." +
+                  $", {membersToImplement.Count} member(s) to implement, {failures.Count} bad." +
                   (skippedPackages.Count == 0
                       ? string.Empty
                       : $" Not paired with {string.Join("; ", skippedPackages)}.");
-    return (summary, references, failures);
+    return (summary, references, membersToImplement.Count, failures, leftOut);
 }
+
+// A type as a different type sees it. The key names the type with its type arguments. Each argument is the
+// key of a type.
+sealed record TypeView(TypeDefinition Definition, IReadOnlyList<string> Arguments, string Key);
+
+// The abstract members of this build that a class or a structure of a published assembly must implement,
+// each with a value that says if the type does. This follows the rules of the runtime:
+//
+// - An interface member has an implementation when a method overrides it explicitly. The method is in the
+//   type, in a base type, or in an interface. A public virtual method of the type or of a base type with
+//   the same name and signature is also one.
+// - An abstract member of a base class has an implementation when a type below that class overrides it. An
+//   abstract type does not have to.
+//
+// A default interface member is not abstract, thus it is not in the list. The check cannot read a base
+// type of a UI framework. Thus, it reports a member that only such a base type implements.
+IEnumerable<(MethodDefinition Member, bool IsImplemented)> MembersToImplement(
+    TypeDefinition type,
+    Func<TypeReference, TypeDefinition> definitionOf,
+    Func<TypeDefinition, bool> isOfThisBuild)
+{
+    IEnumerable<TypeView> ViewOf(TypeReference reference, IReadOnlyList<string> arguments)
+    {
+        var definition = reference == null ? null : definitionOf(reference);
+        if (definition != null)
+        {
+            yield return new TypeView(
+                Definition: definition,
+                Arguments: ArgumentsOf(reference, arguments),
+                Key: TypeKeyOf(reference, arguments));
+        }
+    }
+
+    IEnumerable<TypeView> WithBaseTypes(TypeView view) =>
+        ViewOf(view.Definition.BaseType, view.Arguments).SelectMany(WithBaseTypes).Prepend(view);
+
+    IEnumerable<TypeView> InterfacesOf(TypeView view) =>
+        view.Definition.Interfaces
+            .SelectMany(implemented => ViewOf(implemented.InterfaceType, view.Arguments))
+            .SelectMany(implemented => InterfacesOf(implemented).Prepend(implemented));
+
+    IEnumerable<string> ExplicitOverridesOf(TypeView view) =>
+        view.Definition.Methods
+            .Where(method => !method.IsAbstract)
+            .SelectMany(method => method.Overrides)
+            .Select(overridden => MemberKeyOf(
+                TypeKeyOf(overridden.DeclaringType, view.Arguments),
+                overridden,
+                ArgumentsOf(overridden.DeclaringType, view.Arguments)));
+
+    IEnumerable<MethodDefinition> AbstractMembersOf(TypeView view) =>
+        isOfThisBuild(view.Definition)
+            ? view.Definition.Methods.Where(method => method.IsAbstract)
+            : Enumerable.Empty<MethodDefinition>();
+
+    var own = type.GenericParameters.Select((_, position) => $"!{position}").ToList();
+    var classes = WithBaseTypes(new TypeView(Definition: type, Arguments: own, Key: type.FullName)).ToList();
+    var interfaces = classes.SelectMany(InterfacesOf).DistinctBy(view => view.Key).ToList();
+
+    var explicitOverrides = classes.Concat(interfaces).SelectMany(ExplicitOverridesOf).ToHashSet();
+    var publicMethods = classes
+        .SelectMany(view => view.Definition.Methods
+            .Where(method => method.IsVirtual && method.IsPublic && !method.IsStatic)
+            .Select(method => SignatureOf(method, view.Arguments)))
+        .ToHashSet();
+
+    foreach (var view in interfaces)
+    {
+        foreach (var member in AbstractMembersOf(view))
+        {
+            yield return (
+                member,
+                explicitOverrides.Contains(MemberKeyOf(view.Key, member, view.Arguments)) ||
+                (!member.IsStatic && publicMethods.Contains(SignatureOf(member, view.Arguments))));
+        }
+    }
+
+    if (type.IsAbstract)
+    {
+        yield break;
+    }
+
+    // The overrides of the types below the class that the loop is at.
+    var overrides = new HashSet<string>();
+    foreach (var view in classes)
+    {
+        foreach (var member in AbstractMembersOf(view))
+        {
+            yield return (
+                member,
+                explicitOverrides.Contains(MemberKeyOf(view.Key, member, view.Arguments)) ||
+                overrides.Contains(SignatureOf(member, view.Arguments)));
+        }
+
+        // A method with a new slot hides the member of the base class, and does not override it.
+        overrides.UnionWith(view.Definition.Methods
+            .Where(method => method.IsVirtual && !method.IsAbstract && !method.IsNewSlot)
+            .Select(method => SignatureOf(method, view.Arguments)));
+    }
+}
+
+// The key of each type argument of a type. The arguments are those of the type that holds the reference.
+IReadOnlyList<string> ArgumentsOf(TypeReference type, IReadOnlyList<string> arguments) =>
+    type is GenericInstanceType instance
+        ? instance.GenericArguments.Select(argument => TypeKeyOf(argument, arguments)).ToList()
+        : Array.Empty<string>();
+
+// Text that is equal for the same type in two assemblies. It has the type argument in the place of each
+// type parameter. It does not name the assembly, because one framework can move a type to a different one.
+string TypeKeyOf(TypeReference type, IReadOnlyList<string> arguments) =>
+    type switch
+    {
+        GenericParameter { Type: GenericParameterType.Method } parameter => $"!!{parameter.Position}",
+        GenericParameter parameter => arguments[parameter.Position],
+        GenericInstanceType instance =>
+            $"{instance.ElementType.FullName}<{string.Join(",", ArgumentsOf(instance, arguments))}>",
+        ArrayType array => $"{TypeKeyOf(array.ElementType, arguments)}[{array.Rank}]",
+        ByReferenceType reference => $"{TypeKeyOf(reference.ElementType, arguments)}&",
+        PointerType pointer => $"{TypeKeyOf(pointer.ElementType, arguments)}*",
+        IModifierType modifier =>
+            $"{TypeKeyOf(modifier.ElementType, arguments)} modifier({modifier.ModifierType.FullName})",
+        _ => type.FullName,
+    };
+
+// The name of a method with the types that two methods must share for one to implement the other.
+string SignatureOf(MethodReference method, IReadOnlyList<string> arguments) =>
+    $"{TypeKeyOf(method.ReturnType, arguments)} {method.Name}`{method.GenericParameters.Count}(" +
+    string.Join(",", method.Parameters.Select(parameter => TypeKeyOf(parameter.ParameterType, arguments))) + ")";
+
+string MemberKeyOf(string typeKey, MethodReference method, IReadOnlyList<string> arguments) =>
+    $"{typeKey}::{SignatureOf(method, arguments)}";
 
 // The problem of a reference to a type, or null when it resolves and the referring assembly can see it.
 string ProblemOfType(TypeReference reference, string friend)
