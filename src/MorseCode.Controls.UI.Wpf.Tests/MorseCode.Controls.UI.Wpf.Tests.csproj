@@ -2,10 +2,10 @@
 
     <!-- The targets of the package. Each test runs a true dispatcher on a thread of its own. -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0-windows;net10.0-windows;net472</TargetFrameworks>
+        <TargetFrameworks>net8.0-windows;net10.0-windows;net11.0-windows;net472</TargetFrameworks>
         <UseWPF>true</UseWPF>
         <OutputType>Exe</OutputType>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
         <!-- The usings are listed per file here, as everywhere else in this repository. -->
         <TUnitImplicitUsings>disable</TUnitImplicitUsings>

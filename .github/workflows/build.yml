@@ -72,12 +72,14 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # 10.0 builds everything. 6.0 and 8.0 run the net6.0 and net8.0 builds of the test projects,
-          # which are the one check that those builds of the libraries get.
+          # 11.0 builds everything. Each earlier one runs the build of the test projects for its
+          # framework, which is the one check that such a build of the libraries gets. 10.0 also runs
+          # the local tools, which have no build for 11.0.
           dotnet-version: |
             6.0.x
             8.0.x
             10.0.x
+            11.0.x
           # The NuGet packages folder holds both the local tools and every restored package, so the
           # key covers both the lock files and the tool manifest. See SodaFlow's build.yml.
           cache: true
@@ -198,7 +200,10 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          # 11.0 builds, and 10.0 runs the local tools, which have no build for 11.0.
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/packages.lock.json
@@ -270,7 +275,10 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          # 11.0 builds, and 10.0 runs the local tools, which have no build for 11.0.
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/packages.lock.json

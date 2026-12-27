@@ -6,7 +6,7 @@
         <UseWPF>true</UseWPF>
         <!-- WPF runs only on Windows. This lets the solution build on the other systems too. -->
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
         <ImplicitUsings>disable</ImplicitUsings>
         <AssemblyName>MorseCode.Toolkit.Samples.Workbench.Wpf</AssemblyName>

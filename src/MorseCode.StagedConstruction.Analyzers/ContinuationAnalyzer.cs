@@ -168,17 +168,18 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         SyntaxNode root = model.SyntaxTree.GetRoot(cancellationToken: cancellationToken);
 
         HashSet<string> names =
-            new(
-                collection: root.DescendantNodes()
-                    .Select(
-                        selector: static node => node switch
-                        {
-                            MethodDeclarationSyntax method => method.Identifier.ValueText,
-                            LocalFunctionStatementSyntax local => local.Identifier.ValueText,
-                            _ => null
-                        })
-                    .OfType<string>(),
-                comparer: StringComparer.Ordinal);
+        [
+            with(comparer: StringComparer.Ordinal),
+            .. root.DescendantNodes()
+                .Select(
+                    selector: static node => node switch
+                    {
+                        MethodDeclarationSyntax method => method.Identifier.ValueText,
+                        LocalFunctionStatementSyntax local => local.Identifier.ValueText,
+                        _ => null
+                    })
+                .OfType<string>()
+        ];
 
         return root.DescendantNodes()
             .OfType<SimpleNameSyntax>()

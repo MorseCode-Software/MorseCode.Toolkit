@@ -227,7 +227,7 @@ public sealed class VirtualizingItemsControlRowViewTests
 
                 await Assert.That(received.Count).IsEqualTo(expected: RowsOnTheScreen);
 
-                HashSet<object?> keptBefore = new(collection: kept, comparer: SameObjectComparer.Instance);
+                HashSet<object?> keptBefore = [with(comparer: SameObjectComparer.Instance), .. kept];
 
                 await Assert.That(received.Any(predicate: keptBefore.Contains)).IsFalse();
             });
@@ -467,7 +467,7 @@ public sealed class VirtualizingItemsControlRowViewTests
                         expected: Rows(first: 100, count: RowsOnTheScreen),
                         ordering: CollectionOrdering.Matching);
 
-                HashSet<Control> keptBefore = new(collection: kept, comparer: SameObjectComparer.Instance);
+                HashSet<Control> keptBefore = [with(comparer: SameObjectComparer.Instance), .. kept];
 
                 await Assert.That(
                         Views(shown: shown)

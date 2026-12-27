@@ -7,7 +7,7 @@
     -->
     <PropertyGroup>
         <TargetFramework>netstandard2.0</TargetFramework>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
         <!-- The rules for an analyzer, such as no access to files, the network, or the clock. -->
         <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>

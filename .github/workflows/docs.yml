@@ -47,11 +47,11 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # 10.0 to build the projects DocFX extracts, which need its C# 14 compiler, and 8.0 to
-          # run DocFX itself, which is built for net8.0.
+          # 11.0 to build the projects DocFX extracts, which need its C# 15 compiler, and 10.0 to
+          # run DocFX itself, which has no build for 11.0.
           dotnet-version: |
-            8.0.x
             10.0.x
+            11.0.x
 
       - name: Restore tools
         run: dotnet tool restore
