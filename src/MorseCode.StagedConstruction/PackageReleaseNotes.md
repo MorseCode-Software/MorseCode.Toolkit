@@ -1,3 +1,14 @@
+0.3.1
+
+Changed: MC1002 of the analyzer now also reports a Select on the handle of a continuation whose
+result is not used, as a statement of its own or in a discard. Select uses the handle, so a later
+call to Construct on that handle throws InvalidOperationException. The message says to call Construct
+on the result of the Select. Before, such a statement got only the information of MC1007, and a
+discard got no report. MC1002 is a warning, so a build with -warnaserror can fail where it passed
+with 0.3.0.
+
+The library itself did not change.
+
 0.3.0
 
 Breaking: Constructor<T>.Construct and Stage<,,>.Advance return a Constructed<TResult>, and a
