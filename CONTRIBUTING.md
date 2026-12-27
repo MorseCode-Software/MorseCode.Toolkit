@@ -428,6 +428,19 @@ alignment.
 The control for WPF has its default style in `Themes/Generic.xaml`. It can't take the style of
 `ListBox`: WPF refuses a template on a control of a different type than its `TargetType`.
 
+### The keyboard
+
+A list whose rows only show text has nothing in it that takes the focus, so the list itself is a tab
+stop. Each framework gets there its own way:
+
+- **In WPF, the scroll viewer of the default style is the tab stop.** A `ScrollViewer` scrolls for
+  the keys itself, but it isn't a tab stop unless `IsTabStop` says so. The control itself can't take
+  the focus.
+- **In Avalonia, the control takes the focus and scrolls in `OnKeyDown`.** Avalonia's `ScrollViewer`
+  scrolls only for Page Up and Page Down, and it sees a key only when the focus is inside it. The
+  control acts only on a key whose source is the control itself, so a key from a row is handled one
+  time, by the row or by the scroll viewer. A key counts as handled only when the offset changed.
+
 ## The other view helpers inside the library
 
 ### ComboBox for Avalonia

@@ -526,6 +526,24 @@ has the control as its `TargetType`, and an implicit style for `ListBox` does no
 template of your own, set `CanContentScroll="True"` on the `ScrollViewer`. Without it, the panel has
 no limit to its height, and makes a container for every row that fits in the window.
 
+### Scroll with the keyboard
+
+The Tab key stops on the list, and the keyboard then scrolls it. The list shows the focus visual of
+the framework when the focus comes from the keyboard. A row view that can take the focus, such as a
+text box, is a tab stop of its own, after the stop on the list.
+
+In Avalonia, the control itself takes the focus, also when the user clicks in it. The arrow keys
+scroll by a line, Page Up and Page Down scroll by a page, and Home and End go to the start and the
+end of the list. The control does not handle a key that cannot scroll the list any further, or a key
+pressed with a modifier, so the key goes on to the parents of the list. Set `Focusable="False"` on
+the control to take it out of the tab order.
+
+In WPF, the `ScrollViewer` in the default style takes the focus, and it scrolls as every WPF
+`ScrollViewer` does. The arrow keys scroll by a line, and Page Up and Page Down scroll a vertical
+list by a page. Ctrl+Home and Ctrl+End go to the top and the bottom, and Home and End alone go to
+the left and the right end of a horizontal list. In a template of your own, set `IsTabStop="True"`
+on the `ScrollViewer` to keep the tab stop.
+
 ### Do not set `ItemsSource`
 
 Setting `ItemsSource` throws an `InvalidOperationException`. Set `Source` instead.
