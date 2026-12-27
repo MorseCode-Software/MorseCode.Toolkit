@@ -7,7 +7,7 @@ namespace MorseCode.Toolkit.Samples.Workbench;
 ///     What a row shows. The list builds one for each row on the screen, and no more.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage - The summary of IViewModel does not say what a row shows.
-internal interface IRowViewModel : IViewModel
+public interface IRowViewModel : IViewModel
 {
     /// <summary>
     ///     Gets the position of the row in the whole list.

@@ -11,9 +11,11 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 
+    <!--
+        The tests start the view models of this project with values of their own. An application sees
+        only the public types: the interfaces that its views bind to, and CompositionRoot.
+    -->
     <ItemGroup>
-        <InternalsVisibleTo Include="MorseCode.Toolkit.Samples.Workbench"/>
-        <!-- The tests start the view models of this project. -->
         <InternalsVisibleTo Include="MorseCode.Toolkit.Samples.Workbench.Tests"/>
     </ItemGroup>
 
