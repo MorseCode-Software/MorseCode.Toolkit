@@ -542,6 +542,13 @@ end of the list. The control does not handle a key that cannot scroll the list a
 pressed with a modifier, so the key goes on to the parents of the list. Set `Focusable="False"` on
 the control to take it out of the tab order.
 
+The same keys scroll the list in Avalonia when the focus is on a control in a row, such as a button,
+unless that control uses the key itself. When the row with the focus leaves the screen or the list, the
+list takes the focus, so the keyboard goes on scrolling it. The focus doesn't go back when the row
+returns. A list with `Focusable="False"` can't take the focus, so no control has it after that. When the
+rows are controls that can take the focus themselves, an arrow key moves the focus to the next row
+instead.
+
 In WPF, the `ScrollViewer` in the default style takes the focus, and it scrolls as every WPF
 `ScrollViewer` does. The arrow keys scroll by a line, and Page Up and Page Down scroll a vertical
 list by a page. Ctrl+Home and Ctrl+End go to the top and the bottom, and Home and End alone go to

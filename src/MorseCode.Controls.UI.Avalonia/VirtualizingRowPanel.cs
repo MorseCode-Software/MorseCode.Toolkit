@@ -1241,6 +1241,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
         else if (recycleKey == ItemIsItsOwnContainer)
         {
+            this.GiveTheFocusToTheList(container: container);
             container.SetCurrentValue(property: IsVisibleProperty, value: false);
         }
         else if (this.ItemsControl is { } itemsControl
@@ -1257,6 +1258,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
+    // The generator does not clear a row that is its own container. Thus, VirtualizingItemsControl does not know that
+    // the row leaves with the focus.
+    private void GiveTheFocusToTheList(Control container)
+    {
+        if (container.IsKeyboardFocusWithin && this.ItemsControl is VirtualizingItemsControl list)
+        {
+            list.TakeTheFocus();
+        }
+    }
+
     // A container whose item left the list.
     private void RecycleRemoved(Control container)
     {
@@ -1269,6 +1280,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
         else if (recycleKey == ItemIsItsOwnContainer)
         {
+            this.GiveTheFocusToTheList(container: container);
             this.RemoveInternalChild(child: container);
         }
         else
