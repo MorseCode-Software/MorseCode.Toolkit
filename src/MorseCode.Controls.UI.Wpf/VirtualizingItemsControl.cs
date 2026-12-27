@@ -532,10 +532,15 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // moves it when it scrolls. Each other move is a scroll of the user. A VirtualizingRowPanel calls FollowScroll.
     private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        bool isScroll =
+        (double offset, double viewport, double extent) =
             this.IsFromLeftToRight
-                ? Math.Abs(value: e.HorizontalChange) > 0.0 && Math.Abs(value: e.ViewportWidthChange) <= 0.0
-                : Math.Abs(value: e.VerticalChange) > 0.0 && Math.Abs(value: e.ViewportHeightChange) <= 0.0;
+                ? (e.HorizontalChange, e.ViewportWidthChange, e.ExtentWidthChange)
+                : (e.VerticalChange, e.ViewportHeightChange, e.ExtentHeightChange);
+
+        // A layout can change the offset together with the scroll area, for example when a hidden list shows again. That
+        // is not a scroll of the user.
+        bool isScroll =
+            Math.Abs(value: offset) > 0.0 && Math.Abs(value: viewport) <= 0.0 && Math.Abs(value: extent) <= 0.0;
 
         if (isScroll
             && !this.isOwnScroll

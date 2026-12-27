@@ -72,6 +72,63 @@ public sealed class VirtualizingItemsControlPanelTests
         await Assert.That(model.ScrollReports).IsEmpty();
     }
 
+    // The rows have different heights. When the list shows again, the panel of WPF measures its rows again, and changes
+    // its offset and its scroll area together. That is not a scroll of the user, and the request still waits.
+    [Test]
+    [Arguments(1500)]
+    [Arguments(20000)]
+    public async Task ARequestToAHiddenListScrollsWhenThePanelOfWpfCorrectsItsOffset(double offset)
+    {
+        VirtualModel model = new(total: 1000);
+
+        IReadOnlyList<string> texts =
+            await ShownVirtual.Run(
+                model: model,
+                options: VariedRows(),
+                test: shown =>
+                {
+                    shown.ScrollTo(offset: offset);
+                    shown.Parent.Visibility = Visibility.Collapsed;
+                    shown.Settle();
+                    model.Request(position: 300);
+                    shown.Settle();
+                    shown.Parent.Visibility = Visibility.Visible;
+                    shown.Settle();
+
+                    return shown.Texts;
+                });
+
+        await Assert.That(texts).Contains(expected: "Row 300");
+        await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [300]);
+    }
+
+    [Test]
+    [Arguments(2000)]
+    [Arguments(9000)]
+    public async Task AScrollOfTheUserOverRowsOfDifferentHeightsEndsTheWaitOfARequest(double offset)
+    {
+        VirtualModel model = new(total: 1000);
+
+        IReadOnlyList<string> texts =
+            await ShownVirtual.Run(
+                model: model,
+                options: VariedRows(),
+                test: shown =>
+                {
+                    model.Hold();
+                    model.Request(position: 700);
+                    shown.Settle();
+                    shown.ScrollTo(offset: offset);
+                    model.Release();
+                    shown.Settle();
+
+                    return shown.Texts;
+                });
+
+        await Assert.That(texts).DoesNotContain(expected: "Row 700");
+        await Assert.That(model.ScrollReports).IsEmpty();
+    }
+
     // The panel of WPF does not stay at the end when higher rows take the place of placeholders. The control scrolls
     // there again.
     [Test]
@@ -218,6 +275,20 @@ public sealed class VirtualizingItemsControlPanelTests
         await Assert.That(texts).Contains(expected: "Row 500");
     }
 
+    private static VirtualOptions VariedRows() =>
+        PanelOfWpf(unit: ScrollUnit.Pixel) with
+        {
+            Buffer = Maybe<int>.Some(value: 10),
+            Prepare =
+                static list =>
+                {
+                    VirtualizingPanel.SetScrollUnit(element: list, value: ScrollUnit.Pixel);
+
+                    list.ItemTemplate =
+                        new DataTemplate { VisualTree = new FrameworkElementFactory(type: typeof(VariedRow)) };
+                }
+        };
+
     private static VirtualOptions PanelOfWpf(ScrollUnit unit) =>
         new()
         {
@@ -230,5 +301,20 @@ public sealed class VirtualizingItemsControlPanelTests
     private sealed class WideRow : Border
     {
         public WideRow() => this.Width = 50;
+    }
+
+    // A row whose height comes from its position.
+    private sealed class VariedRow : TextBlock
+    {
+        public VariedRow() =>
+            this.DataContextChanged +=
+                (_, e) =>
+                {
+                    if (e.NewValue is VirtualRow row)
+                    {
+                        this.Text = row.Text;
+                        this.Height = 20 + row.Position * 7919 % 5 * 10;
+                    }
+                };
     }
 }
