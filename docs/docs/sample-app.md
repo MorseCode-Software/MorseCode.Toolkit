@@ -4,9 +4,10 @@ title: Sample application
 
 # Sample application
 
-`samples/Workbench` is a small Avalonia app that uses several parts of this toolkit
-together. It shows a list of 500,000 items. Each row has a view model that is costly to build, and
-the app builds one only for a row that you can see.
+`samples/Workbench` is a small app that uses several parts of this toolkit together. It comes as an
+Avalonia app and as a WPF app, and both use the same view models. The app shows a list of 500,000
+items. Each row has a view model that is costly to build, and the app builds one only for a row that
+you can see.
 
 The window has two counters above the list:
 
@@ -18,28 +19,38 @@ thousands of rows. Built grows by the rows of one screen, not by the distance of
 stays small. The list keeps the last 64 rows that left the screen, and it disposes an older row
 when a newer one leaves.
 
-Run it from the root of the repository:
+Run the Avalonia app from the root of the repository:
 
 ```bash
 dotnet run --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench
 ```
 
+On Windows, you can run the WPF app too:
+
+```bash
+dotnet run --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Wpf
+```
+
 > [!NOTE]
 > The sample uses the published packages of this repository (`MorseCode.Mvvm`,
 > `MorseCode.StagedConstruction`, `MorseCode.Controls.ViewModels`, `MorseCode.Controls.UI.Avalonia`,
-> and `MorseCode.Analyzers`) at a pinned version. Its solution is
+> `MorseCode.Controls.UI.Wpf`, and `MorseCode.Analyzers`) at a pinned version. Its solution is
 > `samples/Workbench/MorseCode.Toolkit.Samples.Workbench.slnx`.
 
 ## What to read, and in what order
 
+The view models are in `MorseCode.Toolkit.Samples.Workbench.ViewModels`, a project with no UI
+framework. An app sees only its interfaces and `CompositionRoot`, so a view can't use the class
+behind an interface. Each app holds the rest: `Program.cs`, the application, and the window.
+
 | File | What it shows |
 | --- | --- |
-| `Program.cs`, `CompositionRoot.cs`, and `App.axaml.cs` | Pure dependency injection. There is no container. One place builds the view model and gives it what it needs, and the scheduler is captured on the UI thread. `App` gives the view model to the window as its data context, and disposes it when the application exits. The window builds nothing. |
+| `Program.cs`, `CompositionRoot.cs`, and `App.axaml.cs` or, in WPF, `App.cs` | Pure dependency injection. There is no container. One place builds the view model and gives it what it needs, and the scheduler is captured on the UI thread. `App` gives the view model to the window as its data context, and disposes it when the application exits. The window builds nothing. |
 | `WorkbenchViewModel.cs` | The view model of the window: `ViewModelBase`, and the source of `VirtualizingItemsControl`. |
 | `TrackedViewModelBase.cs` | A base with two stages. |
 | `RowViewModel.cs` | A row, built on that base. |
 | `RowTracker.cs` | The two counters, as folds over what the rows report. |
-| `MainWindow.axaml` | The view. It holds only markup, and it binds the control and the button to the view model that it receives. |
+| `MainWindow.axaml` or, in WPF, `MainWindow.xaml` | The view. It holds only markup, and it binds the control and the button to the view model that it receives. |
 
 ## ViewModelBase and the lifecycle
 
@@ -78,8 +89,9 @@ first. [Staged construction](staged-construction.md) and
 
 ## VirtualizingItemsControl
 
-The control binds to one property, `Source`, which is an `IVirtualItemsSource`. The view model makes
-it with `output.CreateVirtualItemsSource`, a method of `MorseCode.Controls.ViewModels`:
+Avalonia and WPF each have a `VirtualizingItemsControl`, and both bind to the same source. The
+control binds to one property, `Source`, which is an `IVirtualItemsSource`. The view model makes it
+with `output.CreateVirtualItemsSource`, a method of `MorseCode.Controls.ViewModels`:
 
 - `collection` is the `ReactiveCollection` of 500,000 items.
 - `project` builds a `RowViewModel` for a key. The source calls it only for the positions that the
@@ -89,8 +101,8 @@ it with `output.CreateVirtualItemsSource`, a method of `MorseCode.Controls.ViewM
 - `scrollRequestsStream` is the stream of positions to scroll to. The next section shows where it
   comes from.
 
-The placeholder is as high as a row. If it were not, Avalonia would ask for more rows than fit on
-the screen.
+The placeholder is as high as a row. If it were lower, the control could ask for more rows than fit
+on the screen before the first row arrives.
 
 [VirtualizingItemsControl](virtualizing-items-control.md) explains the control and its source.
 

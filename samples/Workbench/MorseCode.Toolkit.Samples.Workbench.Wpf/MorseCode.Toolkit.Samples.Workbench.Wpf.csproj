@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net10.0-windows</TargetFramework>
+        <UseWPF>true</UseWPF>
+        <!-- WPF runs only on Windows. This lets the solution build on the other systems too. -->
+        <EnableWindowsTargeting>true</EnableWindowsTargeting>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <AssemblyName>MorseCode.Toolkit.Samples.Workbench.Wpf</AssemblyName>
+        <RootNamespace>MorseCode.Toolkit.Samples.Workbench.Wpf</RootNamespace>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <!-- The tests run the application of this project. -->
+    <ItemGroup>
+        <InternalsVisibleTo Include="MorseCode.Toolkit.Samples.Workbench.Wpf.Tests"/>
+    </ItemGroup>
+
+    <!--
+        The published package, at a pinned version, as in the project of the view models. That project
+        brings in the packages that have no UI framework.
+    -->
+    <ItemGroup>
+        <PackageReference Include="MorseCode.Controls.UI.Wpf" Version="0.5.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\MorseCode.Toolkit.Samples.Workbench.ViewModels\MorseCode.Toolkit.Samples.Workbench.ViewModels.csproj"/>
+    </ItemGroup>
+
+    <!--
+        The application has no markup, because it takes the function that makes its view model. WPF
+        makes an application that is an ApplicationDefinition itself, with no arguments.
+    -->
+    <ItemGroup>
+        <Compile Include="App.cs"/>
+        <Page Include="MainWindow.xaml">
+            <SubType>Designer</SubType>
+        </Page>
+        <Compile Include="MainWindow.xaml.cs">
+            <DependentUpon>MainWindow.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Program.cs"/>
+    </ItemGroup>
+
+</Project>

@@ -6,13 +6,19 @@ shows what a user gets when they install the packages.
 
 | Sample | Packages it uses | What it shows |
 | --- | --- | --- |
-| [Workbench](Workbench) | `MorseCode.Mvvm`, `MorseCode.StagedConstruction`, `MorseCode.Controls.ViewModels`, `MorseCode.Controls.UI.Avalonia`, `MorseCode.Analyzers` | `ViewModelBase`, staged construction, and `VirtualizingItemsControl` over a list of 500,000 items |
+| [Workbench](Workbench) | `MorseCode.Mvvm`, `MorseCode.StagedConstruction`, `MorseCode.Controls.ViewModels`, `MorseCode.Controls.UI.Avalonia`, `MorseCode.Controls.UI.Wpf`, `MorseCode.Analyzers` | `ViewModelBase`, staged construction, and `VirtualizingItemsControl` over a list of 500,000 items, in an Avalonia app and a WPF app that share their view models |
 
 Open the solution beside the sample, `Workbench/MorseCode.Toolkit.Samples.Workbench.slnx`, and run
-the app, or run it from the root of the repository:
+an app, or run it from the root of the repository. This runs the Avalonia app:
 
 ```bash
 dotnet run --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench
+```
+
+On Windows, this runs the WPF app:
+
+```bash
+dotnet run --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Wpf
 ```
 
 The [sample application page](../docs/docs/sample-app.md) explains what to read and why.
@@ -29,6 +35,14 @@ The [sample application page](../docs/docs/sample-app.md) explains what to read 
   pull request and every push to `main`. It has no path filter, so a check of it can be required.
   Run the inspection yourself with `dotnet cake --target=Inspect-Sample --sample=Workbench`.
 
+## The projects of Workbench
+
+- `MorseCode.Toolkit.Samples.Workbench.ViewModels` holds the view models and depends on no UI
+  framework. An app sees only its interfaces and `CompositionRoot`.
+- `MorseCode.Toolkit.Samples.Workbench` is the Avalonia app.
+- `MorseCode.Toolkit.Samples.Workbench.Wpf` is the WPF app. It runs only on Windows, and builds on
+  the other systems too.
+
 ## The tests of Workbench
 
 `samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Tests` checks the behavior, not the layout:
@@ -38,8 +52,17 @@ The [sample application page](../docs/docs/sample-app.md) explains what to read 
 - Disposing the view model disposes every row. The tests do not start the application, so they do
   not check that `App` calls `Dispose` when it exits.
 - The `Jump` action sets the request, and the report of the list clears it.
-- With the real window and a headless Avalonia, the window builds a handful of rows. A click on the
+- With the real Avalonia window and no screen, the window builds a handful of rows. A click on the
   button, with the pointer events of Avalonia, scrolls the list hundreds of thousands of positions
   to the row that the view model asked for, and builds only the rows it lands on.
+
+`samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Wpf.Tests` runs the WPF app with its real
+window, which shows for a moment. It runs only on Windows, as in the samples workflow. It checks the
+rows and the header at the start, clicks the button, checks the row that the jump reaches, and checks
+that the app disposes the view model when it exits. On another system, name the first test project:
+
+```bash
+dotnet test --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Tests
+```
 
 A change under `src/` does not affect a sample until someone changes the version that it pins.

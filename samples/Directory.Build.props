@@ -11,7 +11,7 @@
         metadata.
     -->
 
-    <!-- No default items. Every project lists each Compile, AvaloniaXaml, and None item by name. -->
+    <!-- No default items. Every project lists each Compile, AvaloniaXaml, Page, and None item by name. -->
     <PropertyGroup>
         <EnableDefaultItems>false</EnableDefaultItems>
     </PropertyGroup>
