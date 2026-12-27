@@ -454,7 +454,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
 
         // The control asks, and not the container. The list has the row in its place already, and a request of the
         // container would also scroll the list.
-        if (this.ContainerAt(position: position) is UIElement container && this.IsAncestorOf(descendant: container))
+        if (this.ContainerAt(position: position) is { } container && this.IsAncestorOf(descendant: container))
         {
             Rect place =
                 container.TransformToAncestor(ancestor: this)

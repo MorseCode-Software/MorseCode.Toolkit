@@ -682,7 +682,7 @@ public sealed class VirtualizingItemsControlScrollTests
     }
 
     // The start of the row of position 500, from the start of the screen of the page.
-    private static Point StartOf(ShownVirtual shown, ScrollViewer page) =>
+    private static Point StartOf(ShownVirtual shown, UIElement page) =>
         shown.List.ItemContainerGenerator.ContainerFromIndex(index: 500) is FrameworkElement row
             ? row.TranslatePoint(point: default, relativeTo: page)
             : new Point(x: -1, y: -1);
