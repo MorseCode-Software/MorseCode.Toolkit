@@ -18,6 +18,26 @@ come. That was an ItemsControl with the panel inside a ScrollViewer, and a list 
 of its direction off inside a parent that gives no limit. Such a list now makes a container for each
 row, as the panel of Avalonia does there. A list that its own scroll viewer scrolls does not change.
 
+Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it is when you click
+it or move to it with a key. It scrolled back to the start of the row.
+
+Fixed: the rows of a VirtualizingRowPanel no longer show one pixel apart, or one pixel over each
+other, after a scroll to a part of a pixel.
+
+Fixed: a VirtualizingItemsControl still shows the rows of its Source after it refuses an
+ItemsSource. An app that caught the exception had a control that showed the list that the app set.
+
+Fixed: when a new list has an item that is equal to the selected one, the closed ComboBox shows the
+new object. It showed the old one, also when its text was different.
+
+Fixed: a ComboBox with SelectedItem and SelectedValue both bound keeps the selected item when a new
+list still has it, on Avalonia 11. The selection was lost. With both bound, the control now applies
+each change when it arrives, as the ComboBox of Avalonia does. When a view model changes the list
+and the selected item together, bind only one of the two.
+
+Fixed: an index that is set on a ComboBox before its list, for example in XAML, selects its item
+when the list comes. It selected nothing.
+
 Fixed: a VirtualizingItemsControl with the VirtualizingStackPanel of Avalonia as its ItemsPanel, and
 rows of different heights, stays where the user or a request scrolled it. After rows came in place
 of placeholders, that panel could show a different part of the list, the control asked for the rows

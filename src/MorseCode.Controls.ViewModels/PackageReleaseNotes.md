@@ -1,3 +1,9 @@
+0.3.1
+
+Changed: the package has tags of its own on nuget.org, and its README and the documentation of
+IVirtualItemsSource name the control for WPF beside the one for Avalonia. The library did not
+change.
+
 0.3.0
 
 The first release. This package holds what a view model gives to a control of the MorseCode

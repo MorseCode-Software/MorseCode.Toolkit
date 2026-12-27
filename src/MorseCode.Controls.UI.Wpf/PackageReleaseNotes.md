@@ -28,6 +28,12 @@ ListBoxItem or an ItemsControl of elements. After a shown item was replaced, eac
 an ArgumentOutOfRangeException. With the VirtualizationMode Recycling, a row could also show a
 different item, and items of different types gave an InvalidOperationException.
 
+Fixed: with a VirtualizingStackPanel in pixel mode and rows of different heights, a
+VirtualizingItemsControl no longer loses a scroll request that came while the list was hidden.
+
+Fixed: a VirtualizingItemsControl still shows the rows of its Source after it refuses an
+ItemsSource. An app that caught the exception had a control that showed no rows.
+
 Changed: the layout of a VirtualizingRowPanel throws a NotSupportedException that names groups when
 its items control shows groups through a GroupStyle. The panel never supported groups. A list with
 more than one group showed only a part of its items, and with the fix above it threw an
