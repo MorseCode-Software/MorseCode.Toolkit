@@ -255,7 +255,7 @@ Task("Pack")
 // C# 11, the language of Roslyn 4.4, has no primary constructor on a class or a struct, so MC0003 has
 // nothing to report there. The same program then runs on Roslyn 4.8, the first with C# 12, with a part
 // of the sample that MC0003 reports. The program on Roslyn 4.4 also runs the continuation analyzer of
-// MorseCode.StagedConstruction, MC1001 to MC1007, which compiles against the same Roslyn. Its sample
+// MorseCode.StagedConstruction, MC1001 to MC1008, which compiles against the same Roslyn. Its sample
 // marks the position of each report, and the text of each MC1007 message.
 //
 // Not part of Test. The analyzer tests load a later Roslyn, and one process loads one Roslyn, so the

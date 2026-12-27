@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FlowAnalysis;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace MorseCode.StagedConstruction.Analyzers;
 
@@ -92,8 +94,60 @@ internal static class FlowGraph
             return true;
         }
 
-        bool isConditionalTaken = condition == (source.ConditionKind == ControlFlowConditionKind.WhenTrue);
-
-        return branch.IsConditionalSuccessor == isConditionalTaken;
+        return IsFor(branch: branch, condition: condition);
     }
+
+    /// <summary>
+    ///     Gives true if the code takes a branch only when a value is null, and the
+    ///     value has one of the types.
+    /// </summary>
+    /// <param name="branch">The branch.</param>
+    /// <param name="isType">Gives true for one of the types.</param>
+    /// <returns>True for a branch that needs a null.</returns>
+    public static bool NeedsNull(ControlFlowBranch branch, Func<ITypeSymbol?, bool> isType) =>
+        branch.Source is { ConditionKind: not ControlFlowConditionKind.None, BranchValue: { } value }
+        && NullTest(condition: value, isType: isType) is { } isTrueForNull
+        && IsFor(branch: branch, condition: isTrueForNull);
+
+    // True if the code takes the branch when the condition of its source has the value.
+    private static bool IsFor(ControlFlowBranch branch, bool condition)
+    {
+        bool isForTrue =
+            branch.IsConditionalSuccessor == (branch.Source.ConditionKind == ControlFlowConditionKind.WhenTrue);
+
+        return isForTrue == condition;
+    }
+
+    // The result of the condition when the value that it tests is null. Null for a different condition, and for a value
+    // of a different type.
+    private static bool? NullTest(IOperation condition, Func<ITypeSymbol?, bool> isType) =>
+        OperationTree.Unwrap(operation: condition) switch
+        {
+            IIsNullOperation test when HasType(value: test.Operand, isType: isType) => true,
+            IIsPatternOperation test when HasType(value: test.Value, isType: isType) =>
+                NullMatch(pattern: test.Pattern),
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } test
+                when (IsNull(value: test.LeftOperand) && HasType(value: test.RightOperand, isType: isType))
+                     || (IsNull(value: test.RightOperand) && HasType(value: test.LeftOperand, isType: isType)) =>
+                test.OperatorKind == BinaryOperatorKind.Equals,
+            IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not =>
+                !NullTest(condition: not.Operand, isType: isType),
+            _ => null
+        };
+
+    private static bool HasType(IOperation value, Func<ITypeSymbol?, bool> isType) =>
+        isType(arg: OperationTree.Unwrap(operation: value)?.Type);
+
+    // The answer of a pattern for null. An empty property pattern matches each value that is not null.
+    private static bool? NullMatch(IOperation pattern) =>
+        pattern switch
+        {
+            IConstantPatternOperation constant when IsNull(value: constant.Value) => true,
+            INegatedPatternOperation negated => !NullMatch(pattern: negated.Pattern),
+            IRecursivePatternOperation { DeconstructionSubpatterns.Length: 0, PropertySubpatterns.Length: 0 } => false,
+            _ => null
+        };
+
+    private static bool IsNull(IOperation value) =>
+        OperationTree.Unwrap(operation: value)?.ConstantValue is { HasValue: true, Value: null };
 }

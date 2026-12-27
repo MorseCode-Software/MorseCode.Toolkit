@@ -2,7 +2,7 @@ namespace MorseCode.Analyzers.RoslynFloor;
 
 /// <summary>
 ///     The code that the program compiles for the continuation analyzer of
-///     MorseCode.StagedConstruction, MC1001 to MC1007.
+///     MorseCode.StagedConstruction, MC1001 to MC1008.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -273,7 +273,7 @@ internal static class ContinuationSample
                         Constructor<Values> next = output.Length switch
                         {
                             0 => construct,
-                            1 => construct.Select(selector: static values => values),
+                            1 => first.Select(selector: static values => values),
                             _ => first ?? construct
                         };
                         Constructor<Values> thrown;
@@ -371,7 +371,7 @@ internal static class ContinuationSample
                 construct.Construct(constructor: static values => new Thing(values: values));
         }
 
-        // MC1001 to MC1006. Each mark is on the token where the report starts.
+        // MC1001 to MC1006, and MC1008. Each mark is on the token where the report starts.
         public static class Warnings
         {
             public static Thing ValueRead() =>
@@ -405,7 +405,7 @@ internal static class ContinuationSample
                         next = construct;
                         _ = next.Construct(constructor: static values => new Thing(values: values))./* at: MC1001 */ Value;
 
-                        return construct.Construct(constructor: static values => new Thing(values: values));
+                        return Done.Of(value: new Thing(values: new Values()));
                     });
 
             public static Thing ResultNotUsed() =>
@@ -430,7 +430,41 @@ internal static class ContinuationSample
                     {
                         construct./* at: MC1002 "the call to Select" */ Select(selector: static values => values);
 
-                        return construct.Construct(constructor: static values => new Thing(values: values));
+                        return construct./* at: MC1008 "The call to Construct" */ Construct(constructor: static values => new Thing(values: values));
+                    });
+
+            public static Thing HandleUsedAgainAfterBranches() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        Constructed<Thing> made;
+
+                        if (Helpers.Flag)
+                        {
+                            made = construct.Construct(constructor: static values => new Thing(values: values));
+                        }
+                        else
+                        {
+                            made = construct.Construct(constructor: static values => new Thing(values: values));
+                        }
+
+                        Constructed<Thing> again = construct./* at: MC1008 */ Construct(constructor: static values => new Thing(values: values));
+
+                        return Helpers.Flag ? made : again;
+                    });
+
+            public static Thing HandleUsedAgainInACatch() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        try
+                        {
+                            return construct.Construct(constructor: static values => new Thing(values: values));
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            return construct.Construct(constructor: static values => new Thing(values: values));
+                        }
                     });
 
             public static Thing ValueReadFromACoalescingOnTheHandle() =>

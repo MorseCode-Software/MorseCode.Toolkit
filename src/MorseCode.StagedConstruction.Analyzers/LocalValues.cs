@@ -152,6 +152,18 @@ internal sealed class LocalValues
             : null;
 
     /// <summary>
+    ///     Gives the control flow graph of a function of the continuation, or of the
+    ///     continuation itself.
+    /// </summary>
+    /// <param name="function">The lambda, the local function, or the body of a method.</param>
+    /// <param name="cancellationToken">Stops the search when the compiler cancels the analysis.</param>
+    /// <returns>The graph, or null if the function has none.</returns>
+    public PlacedGraph? GraphOf(IOperation function, CancellationToken cancellationToken) =>
+        this.SymbolOf(function: function) is { } symbol
+            ? this.Graph(function: symbol, cancellationToken: cancellationToken)?.CallsAndLambdas
+            : null;
+
+    /// <summary>
     ///     Gives true if <paramref name="reference" /> reads the variable. The target
     ///     of an assignment or of a deconstruction, and an out argument, only
     ///     write it.
@@ -254,7 +266,10 @@ internal sealed class LocalValues
     // An operation of the continuation has the body of a method as its owner only when that method is
     // the continuation.
     private IMethodSymbol? OwnerOf(IOperation operation) =>
-        OperationTree.Owner(operation: operation) switch
+        this.SymbolOf(function: OperationTree.Owner(operation: operation));
+
+    private IMethodSymbol? SymbolOf(IOperation? function) =>
+        function switch
         {
             IAnonymousFunctionOperation lambda => lambda.Symbol,
             ILocalFunctionOperation local => local.Symbol,
@@ -488,9 +503,14 @@ internal sealed class LocalValues
         private readonly Dictionary<ILocalSymbol, HashSet<Definition>[]> atEntry =
             new(comparer: SymbolEqualityComparer.Default);
 
+        public PlacedGraph CallsAndLambdas { get; }
+
         public FunctionGraph(ControlFlowGraph graph)
         {
             this.graph = graph;
+
+            Dictionary<SyntaxNode, List<(int Block, int Position)>> callsAndLambdas = [];
+            this.CallsAndLambdas = new PlacedGraph(graph: graph, places: callsAndLambdas);
 
             // A write can have a capture as its target. Thus, the constructor records each capture before it
             // records the writes. A capture is always a statement of a block, and not an operand.
@@ -509,6 +529,12 @@ internal sealed class LocalValues
                 {
                     this.places.Add(key: operation, value: (block.Ordinal, position));
                     this.Record(operation: operation, block: block, position: position);
+
+                    if (operation is IInvocationOperation or IFlowAnonymousFunctionOperation)
+                    {
+                        Add(key: operation.Syntax, item: (block.Ordinal, position), to: callsAndLambdas);
+                    }
+
                     position++;
                 }
             }

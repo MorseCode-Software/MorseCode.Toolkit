@@ -1,8 +1,8 @@
 ---
-title: Continuation rules (MC1001 to MC1007)
+title: Continuation rules (MC1001 to MC1008)
 ---
 
-# Continuation rules (MC1001 to MC1007)
+# Continuation rules (MC1001 to MC1008)
 
 A base gives its continuation a handle, and the continuation has to return the
 `Constructed<TResult>` that `Construct` or `Advance` gives on that handle. The compiler checks only
@@ -34,6 +34,7 @@ handle, and no rule applies to that continuation.
 | [MC1005](#mc1005) | Warning | The function given to `Construct` or `Select` doesn't read the values of the base |
 | [MC1006](#mc1006) | Warning | The continuation doesn't use its handle |
 | [MC1007](#mc1007) | Info | The handle goes to code the analyzer can't follow |
+| [MC1008](#mc1008) | Warning | The continuation uses a handle a second time |
 
 Each warning reports only what the analyzer can prove from the code in front of it. MC1007 is
 different: it marks the place where the other rules stop.
@@ -316,6 +317,70 @@ work on a method from a compiled library, because most libraries don't carry the
 assembly. An asynchronous member such as `MatchAsync` isn't in the list above: the function it gets
 can go on after the member has returned.
 
+## MC1008
+
+**The continuation uses a handle a second time.** `Construct`, `Select`, and `Advance` each use the
+handle, and a handle can be used one time only. The next call on it throws
+`InvalidOperationException`. The rule comes with version 0.4.0 of `MorseCode.StagedConstruction`.
+
+```csharp
+(output, construct) =>
+{
+    Constructed<ClockViewModel> made =
+        construct.Construct(viewModelBase => new ClockViewModel(viewModelBase));
+
+    return construct.Construct(viewModelBase => new ClockViewModel(viewModelBase));   // MC1008
+}
+```
+
+Use the result of the first call instead. For `Construct` and `Advance`, that's the value to return,
+such as `made` here. `Select` gives a new handle, so make the next call on that one:
+
+```csharp
+Constructor<Values> next = construct.Select(viewModelBase => new Values(viewModelBase));
+
+return next.Construct(values => new ClockViewModel(values));   // No report: next is a new handle.
+```
+
+The rule reports a call only when every path to it has already used the same handle. So it doesn't
+report code where only one of the calls runs, such as two branches of an `if` or a `switch`, or a call
+after an early `return`. A call after the branches is reported when each of them used the handle:
+
+```csharp
+if (ready)
+{
+    return construct.Construct(...);
+}
+
+return construct.Construct(...);       // No report.
+```
+
+A `catch` can run before the call in its `try` has used the handle, so a retry there isn't reported.
+It still throws when the exception came from inside the first call, because that call had already used
+the handle:
+
+```csharp
+try
+{
+    return construct.Construct(...);
+}
+catch (InvalidOperationException)
+{
+    return construct.Construct(...);   // No report.
+}
+```
+
+These uses can happen, but not on every path, so the rule leaves them out:
+
+- **A loop.** A single call in the body isn't reported, because the loop might not run a second time.
+  Two calls in the body are.
+- **A lambda or a local function.** The analyzer doesn't know whether it runs, so a call in it doesn't
+  count as a use for the code after it. A call in a lambda is reported when the handle was already
+  used where the lambda is written.
+- **A `finally` block.** A call in it doesn't count as a use for the code after the `try` statement.
+- **A variable that can hold more than one handle**, such as `next` after
+  `next = ready ? construct : construct.Select(...)`.
+
 ## Turning a rule off or up
 
 Set the severity of a rule in `.editorconfig`:
@@ -339,8 +404,9 @@ return Finish(construct);
 - What a helper method, a field, or a type of your own does with the handle once it has it. MC1007
   marks where that happens.
 - A handle of your own type whose `ConstructCore` changes the value on its way back.
-- A second use of a handle, such as two calls to `Construct` on it. The second call throws
-  `InvalidOperationException`.
+- A second use of a handle that isn't certain, such as one call in a loop. The second call throws
+  `InvalidOperationException`. [MC1008](#mc1008) lists these, and reports a second use that is
+  certain.
 
 `ViewModelBase.CreateBase` still checks the value at run time, so a mistake the rules miss there
 fails the first time the view model is constructed. See [View models](view-models.md).
