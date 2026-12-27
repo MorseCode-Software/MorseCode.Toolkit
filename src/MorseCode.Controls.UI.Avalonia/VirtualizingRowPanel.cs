@@ -67,6 +67,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // The panel then lays out the rows again from there.
     private const int MostLayouts = 4;
 
+    // The most scrolls of the page for one call of ScrollIntoView. Each scroll can show rows with other lengths than
+    // the estimate, and they can move the row again.
+    private const int MostLayoutsToShow = 16;
+
     private static readonly AttachedProperty<object?> RecycleKeyProperty =
         AvaloniaProperty.RegisterAttached<VirtualizingRowPanel, Control, object?>(name: "RecycleKey");
 
@@ -621,11 +625,14 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         this.MakeTheRowsAround(index: index);
 
         // The page goes to the row. The rows that come then can have other lengths than the estimate. They can move the
-        // row, and a list that gets shorter can leave the page. Thus, the panel asks again.
-        for (int layout = 0; layout < MostLayouts && this.followsThePage; layout++)
+        // row, and a list that gets shorter can leave the page. Thus, the panel asks until the row keeps its place.
+        double? place = null;
+
+        for (int layout = 0; layout < MostLayoutsToShow && this.followsThePage; layout++)
         {
             if (this.ContainerFromIndex(index: index) is not { } container)
             {
+                place = null;
                 this.MakeTheRowsAround(index: index);
 
                 continue;
@@ -635,6 +642,15 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             this.UpdateLayout();
             this.GoToTheShownPart();
             this.UpdateLayout();
+
+            double newPlace = this.lengths.PositionOf(index: index) - this.pageStart;
+
+            if (place is { } lastPlace && Math.Abs(value: newPlace - lastPlace) < 0.5)
+            {
+                break;
+            }
+
+            place = newPlace;
         }
 
         return this.ContainerFromIndex(index: index);
@@ -693,7 +709,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         double screen = this.Along(size: availableSize);
 
         this.isWithoutLimit = double.IsInfinity(d: screen);
+
+        bool followedThePage = this.followsThePage;
         this.followsThePage = this.isWithoutLimit && !this.IsScrolledAlong();
+
+        // The containers can get other rows while the panel keeps its size. When only the limit changed, nothing else
+        // asks for an arrange.
+        if (this.followsThePage || followedThePage)
+        {
+            this.InvalidateArrange();
+        }
 
         // A panel with no limit is as long as its rows. When a scroll viewer scrolls the panel, the panel is not
         // longer than the top level. When no scroll viewer does, the screen has no end, and each row is on it.
@@ -702,11 +727,13 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             screen = this.LongestScreen();
         }
 
-        // Before the first event, the panel shows one screen from its start.
+        // Before the first event, the panel shows one screen from its start. A panel whose rows have no length yet has
+        // no part that shows, and its rows must have containers to get a length.
         if (this.followsThePage)
         {
             screen =
-                this.shownPart is not { } shown || (shown.Length <= 0.0 && this.indexToShow >= 0)
+                this.shownPart is not { } shown
+                || (shown.Length <= 0.0 && (this.indexToShow >= 0 || this.lengths.Total <= 0.0))
                     ? this.LongestScreen()
                     : shown.Length;
         }
@@ -867,7 +894,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         int last = anchor;
         double edge = top;
 
-        for (int index = anchor; index < count && (index == anchor || edge < screen); index++)
+        for (int index = anchor;
+             index < count
+             && (index == anchor
+                 || edge < screen
+                 || this.IsAtTheEndOfTheShownPart(index: index, edge: edge, screen: screen));
+             index++)
         {
             edge += this.MeasureRow(items: items, index: index, constraint: constraint);
             last = index;
@@ -887,6 +919,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         return (first, last);
     }
+
+    // A row with no length at the end of the part that shows. The page can end there, and no scroll can then show more.
+    private bool IsAtTheEndOfTheShownPart(int index, double edge, double screen) =>
+        this.followsThePage && edge <= screen && this.lengths.LengthOf(index: index) <= 0.0;
 
     // Measures the container of a position, and keeps its length.
     private double MeasureRow(IReadOnlyList<object?> items, int index, Size constraint)
@@ -966,8 +1002,17 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // The scroll area is then too long for a row that never gets a length. A layout can show again a row that left in
     // the layout before it. Thus, the panel does this after the last layout of the measure. The result is the distance
     // that the anchor moves.
+    // A panel that follows the page keeps the length. With the estimate, the panel gets longer, the page shows the row
+    // again, and it has no length again, without end.
     private double ForgetRowsWithNoLength(int anchor)
     {
+        if (this.followsThePage)
+        {
+            this.departed.Clear();
+
+            return 0.0;
+        }
+
         double start = this.lengths.PositionOf(index: anchor);
 
         foreach (int index in this.departed.Where(

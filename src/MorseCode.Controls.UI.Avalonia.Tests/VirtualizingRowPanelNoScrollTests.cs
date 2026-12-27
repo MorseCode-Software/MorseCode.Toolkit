@@ -13,6 +13,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -320,6 +321,133 @@ public sealed class VirtualizingRowPanelNoScrollTests
                     .IsTrue();
             });
 
+    // A row with no length that leaves the screen gets the estimate again in a list that scrolls itself. Here, it then
+    // showed again, and got no length again, without end.
+    [Test]
+    [Arguments(5)]
+    [Arguments(60)]
+    public Task ALastRowThatLosesItsHeightMakesTheListShorter(int count) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Page page = Page.Show(above: 0, heights: [.. Enumerable.Repeat(element: 30.0, count: count)]);
+
+                // The list knows the length of each row after this, and the length of the list is exact.
+                for (int offset = 0; offset <= count * 30; offset += 300)
+                {
+                    page.ScrollTo(
+                        offset: Math.Max(val1: 0, val2: Math.Min(val1: offset, val2: count * 30 - ScreenHeight)));
+                }
+
+                page.SetHeight(row: count - 1, height: 0);
+                page.Settle();
+
+                double length = page.List.Bounds.Height;
+
+                page.Close();
+
+                await Assert.That(length).IsEqualTo(expected: (count - 1) * 30);
+            });
+
+    // The content of each row comes later, for example a picture.
+    [Test]
+    [Arguments(0)]
+    [Arguments(900)]
+    public Task RowsThatGetTheirHeightLaterShow(double above) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Page page = Page.Show(above: above, heights: [0, 0, 0, 0, 0]);
+
+                page.ScrollTo(offset: above);
+
+                for (int row = 0; row < 5; row++)
+                {
+                    page.SetHeight(row: row, height: 40);
+                }
+
+                page.Settle();
+
+                Dictionary<int, double> rows = page.Rows();
+                double length = page.List.Bounds.Height;
+
+                page.Close();
+
+                await Assert.That(length).IsEqualTo(expected: 200);
+                await Assert.That(rows.Count).IsEqualTo(expected: 5);
+                await Assert.That(rows.Values.Max() - rows.Values.Min()).IsEqualTo(expected: 160);
+            });
+
+    // The list is off the page and has no rows. With a limit of its height, it scrolls itself, and it is as long as
+    // before. The rows then use the containers again in another order.
+    [Test]
+    public Task AListThatGetsALimitOffThePageShowsItsRowsInOrder() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                double[] heights = [34, 12, 20, 45, 28];
+                Page page = Page.Show(above: 0, heights: heights);
+
+                page.Above.Height = 500;
+                page.Settle();
+                page.List.MaxHeight = 400;
+                page.Settle();
+                page.ScrollTo(offset: 400);
+
+                Dictionary<int, double> rows = page.Rows();
+
+                page.Close();
+
+                await Assert.That(
+                        rows.OrderBy(keySelector: static row => row.Value).Select(selector: static row => row.Key))
+                    .IsEquivalentTo(expected: [0, 1, 2, 3, 4], ordering: CollectionOrdering.Matching);
+            });
+
+    // Some rows are much higher than the others, and the estimate changes a lot when they come.
+    [Test]
+    public Task ScrollIntoViewFindsEachRowInAListWithSomeVeryHighRows() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                List<string> wrong = [];
+
+                for (int seed = 0; seed < 12; seed++)
+                {
+                    Random random = new(Seed: seed);
+
+                    Page page =
+                        Page.Show(
+                            above: random.Next(maxValue: 900),
+                            heights:
+                            [
+                                .. Enumerable.Range(start: 0, count: 400)
+                                    .Select(
+                                        selector: _ => random.Next(maxValue: 8) == 0
+                                            ? random.Next(minValue: 250, maxValue: 390)
+                                            : random.Next(minValue: 12, maxValue: 52))
+                            ]);
+
+                    for (int step = 0; step < 6; step++)
+                    {
+                        int position = random.Next(maxValue: 400);
+
+                        page.List.ScrollIntoView(index: position);
+                        page.Settle();
+
+                        if (!page.Rows().TryGetValue(key: position, value: out double top)
+                            || top < -0.6
+                            || top + page.HeightOf(row: position) > ScreenHeight + 0.6)
+                        {
+                            wrong.Add(item: $"seed {seed}, step {step}: row {position} is not on the screen");
+                        }
+                    }
+
+                    page.Close();
+                }
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
     // The user opens an expander above the list. The page must not move it off the screen.
     [Test]
     public Task AnElementAboveTheListThatGetsHigherStaysWhenTheStartOfTheListShows() =>
@@ -410,7 +538,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
 
                     if (!page.Rows().TryGetValue(key: position, value: out double top)
                         || top < -0.6
-                        || top + Page.HeightOf(row: position) > ScreenHeight + 0.6)
+                        || top + page.HeightOf(row: position) > ScreenHeight + 0.6)
                     {
                         wrong.Add(item: $"row {position} is not on the screen, page at {page.Viewer.Offset.Y}");
                     }
@@ -467,10 +595,14 @@ public sealed class VirtualizingRowPanelNoScrollTests
     // A list of rows with different heights in a scroll viewer, with content above it and below it.
     private sealed class Page
     {
+        private readonly Dictionary<int, double> changedHeights = [];
+        private readonly IReadOnlyList<double> heights;
         private readonly Window window;
 
-        private Page(double above)
+        private Page(double above, IReadOnlyList<double> heights)
         {
+            this.heights = heights;
+            this.Items = [.. Enumerable.Range(start: 0, count: heights.Count)];
             this.Above = new Border { Height = above };
 
             this.List =
@@ -480,7 +612,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
                     ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel()),
                     ItemTemplate =
                         new FuncDataTemplate<int>(
-                            build: static (row, _) => new Border { Height = HeightOf(row: row), Tag = row })
+                            build: (row, _) => new Border { Height = this.HeightOf(row: row), Tag = row })
                 };
 
             this.Viewer =
@@ -492,7 +624,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
             this.window = VirtualizingRowPanelNoScrollTests.Show(content: this.Viewer);
         }
 
-        internal ObservableCollection<int> Items { get; } = [.. Enumerable.Range(start: 0, count: 1000)];
+        internal ObservableCollection<int> Items { get; }
 
         internal Border Above { get; }
 
@@ -500,9 +632,32 @@ public sealed class VirtualizingRowPanelNoScrollTests
 
         internal ScrollViewer Viewer { get; }
 
-        internal static double HeightOf(int row) => 15 + row * 7919 % 60;
+        internal static Page Show(double above) =>
+            new(above: above, heights: [.. Enumerable.Range(start: 0, count: 1000).Select(selector: UsualHeightOf)]);
 
-        internal static Page Show(double above) => new(above: above);
+        internal static Page Show(double above, IReadOnlyList<double> heights) => new(above: above, heights: heights);
+
+        internal double HeightOf(int row) =>
+            this.changedHeights.TryGetValue(key: row, value: out double height)
+                ? height
+                : row < this.heights.Count
+                    ? this.heights[index: row]
+                    : UsualHeightOf(row: row);
+
+        // Gives a row another height, as a view does when its content comes or goes.
+        internal void SetHeight(int row, double height)
+        {
+            this.changedHeights[key: row] = height;
+
+            foreach (Border border in this.List.GetVisualDescendants()
+                         .OfType<Border>()
+                         .Where(predicate: border => border.Tag is int shown && shown == row))
+            {
+                border.Height = height;
+            }
+        }
+
+        private static double UsualHeightOf(int row) => 15 + row * 7919 % 60;
 
         internal void Settle() => VirtualizingRowPanelNoScrollTests.Settle(window: this.window);
 
@@ -536,7 +691,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
             bool isAtTheTop = rows.Any(predicate: static row => row.Value <= 0.6);
 
             bool isAtTheBottom =
-                rows.Any(predicate: static row => row.Value + HeightOf(row: row.Key) >= ScreenHeight - 0.6);
+                rows.Any(predicate: row => row.Value + this.HeightOf(row: row.Key) >= ScreenHeight - 0.6);
 
             if (!isAtTheTop || !isAtTheBottom)
             {
@@ -545,7 +700,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
 
             for (int slot = 1; slot < rows.Count; slot++)
             {
-                double end = rows[index: slot - 1].Value + HeightOf(row: rows[index: slot - 1].Key);
+                double end = rows[index: slot - 1].Value + this.HeightOf(row: rows[index: slot - 1].Key);
 
                 if (Math.Abs(value: end - rows[index: slot].Value) > 1.1)
                 {
