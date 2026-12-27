@@ -169,6 +169,11 @@
         is a SemVer 2.0.0 package, which a NuGet client before 4.3.0 does not see. SodaFlow's
         src/Directory.Build.props gives the rule of nuget.org. The packages before 0.3.0 have a
         ceiling with no -0.0.
+
+        MorseCode.Controls.UI is different: a dependency on it is one exact version, [x.y.z]. It has no
+        public API. The control packages call its internal members as its friends, thus a range lets
+        NuGet pair a control with a version whose internal members it was not compiled against. The
+        Pack task of build.cake fails for a friend with a range.
     -->
     <Target Name="AddUpperBoundToProjectReferenceVersions"
             AfterTargets="_GetProjectReferenceVersions"
@@ -188,7 +193,12 @@
             </_ProjectReferencesWithVersions>
 
             <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
-                <ProjectVersion>[%(ProjectVersion), %(_Ceiling))</ProjectVersion>
+                <_Range>[%(ProjectVersion), %(_Ceiling))</_Range>
+                <_Range Condition="'%(Filename)' == 'MorseCode.Controls.UI'">[%(ProjectVersion)]</_Range>
+            </_ProjectReferencesWithVersions>
+
+            <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
+                <ProjectVersion>%(_Range)</ProjectVersion>
             </_ProjectReferencesWithVersions>
         </ItemGroup>
     </Target>

@@ -122,6 +122,11 @@ Leave out each package that has nothing to release, and each wave that is then e
 that nothing waits for doesn't hold up the next wave: `MorseCode.Mvvm` can go as soon as nuget.org
 lists `MorseCode.StagedConstruction`, whether or not `MorseCode.Analyzers` is out.
 
+A release of `MorseCode.Controls.UI` needs a release of both packages of wave 5, also when only one
+of them changed. Each depends on one exact version of `MorseCode.Controls.UI`, so the new version
+reaches no user before that, and an app that uses both can't restore while they name different
+versions. No check tells you about the one that you leave out.
+
 The project references between the packages decide the waves, so a change to one of those changes
 this table.
 
