@@ -31,9 +31,9 @@ Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it
 comes into view. A click on a row taller than the screen scrolled back to the top of that row, and
 in a list with rows wider than the screen, each arrow key scrolled back to the left.
 
-Fixed: a VirtualizingRowPanel shows a list whose items are their own containers, such as a ListBox of
-ListBoxItem or an ItemsControl of elements. After a shown item was replaced, each later layout threw
-an ArgumentOutOfRangeException. With the VirtualizationMode Recycling, a row could also show a
+Fixed: a VirtualizingRowPanel shows a list whose items are their own containers, such as a ListBox
+of ListBoxItem or an ItemsControl of elements. After a shown item was replaced, each later layout
+threw an ArgumentOutOfRangeException. With the VirtualizationMode Recycling, a row could also show a
 different item, and items of different types gave an InvalidOperationException.
 
 Fixed: with a VirtualizingStackPanel in pixel mode and rows of different heights, a
