@@ -475,8 +475,9 @@ by itself. Where other controls share the window, the end of such a list can be 
 That needs the scroll viewer of the list to scroll in the direction of the list. If you set that
 scroll bar to `Disabled`, a list with no limit is as high as all its rows, and scrolls with the page
 around it. In Avalonia, it makes containers for the rows that the page shows, and asks your view model
-for those. In WPF, it makes a container for every row, and asks your view model for every row. In WPF,
-use that only for a short list.
+for those. The height of the rows that have not shown yet is an estimate there, so a jump to the end of
+the page can stop before the last row, and a second jump shows it. In WPF, it makes a container for
+every row, and asks your view model for every row. In WPF, use that only for a short list.
 
 In a template of your own for WPF, the `ItemsPresenter` must be the direct content of the
 `ScrollViewer`. With something between them, such as a `Border`, the scroll viewer scrolls the rows as
