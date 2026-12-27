@@ -188,8 +188,16 @@ claim, so that call does not use the handle. The handles of `Constructor.From`, 
 
 Only `Construct` makes a `Constructed<TResult>`, so a continuation that forgets the call does not
 compile. The compiler still accepts `null!`, the result of another handle, and a continuation that
-throws. The analyzer reports the first two, and `ViewModelBase.CreateBase` checks the value at run
-time.
+throws. The analyzer reports the first two, and `Constructor<T>.Unwrap` refuses them at run time.
+
+`Unwrap` compares the `Constructed<TResult>` itself, so it is exact for a struct too. The handle that
+`Select` makes doesn't know its source, because an override of `SelectCore` can make any handle. So
+the source asks that handle, and not the other way around. `Unwrap` throws an
+`InvalidOperationException` for null, because the mistake is in the continuation and not in the base
+that called it.
+
+`ViewModelBase.CreateBase` doesn't use `Unwrap`. It compares the value, and so it also accepts the
+same view model from another handle, which `Unwrap` refuses. A test holds that.
 
 ## VirtualizingItemsControl inside the library
 

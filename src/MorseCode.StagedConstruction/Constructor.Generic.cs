@@ -34,7 +34,9 @@ namespace MorseCode.StagedConstruction;
 ///         method makes one. The continuation of the subclass must return one.
 ///         The compiler checks only that type, and not that the value came from
 ///         this handle. The analyzer of this package reports a continuation that
-///         returns null or the result of a different handle.
+///         returns null or the result of a different handle. A base that gets the
+///         value through <see cref="Unwrap{TResult}" /> also refuses them when it
+///         runs.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TBaseValues">
@@ -45,6 +47,13 @@ namespace MorseCode.StagedConstruction;
 public abstract class Constructor<TBaseValues>
 {
     private string? usedBy;
+
+    // The result that Construct made. It has no value until the constructor returns.
+    private object? constructed;
+
+    // Tells if the handle that Select made is the source of a result. The type of the values of that handle is not
+    // known here, thus this field holds its method and not the handle.
+    private Func<object, bool>? isFromSelected;
 
     /// <summary>
     ///     Calls <paramref name="constructor" /> with the values of the base.
@@ -81,8 +90,50 @@ public abstract class Constructor<TBaseValues>
 
         SingleUse.Claim(usedBy: ref this.usedBy, member: nameof(this.Construct));
 
-        return new Constructed<TResult>(value: this.ConstructCore(constructor: constructor));
+        Constructed<TResult> result = new(value: this.ConstructCore(constructor: constructor));
+        this.constructed = result;
+
+        return result;
     }
+
+    /// <summary>
+    ///     Gets the value from <paramref name="result" />, if this handle made it.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A base calls this method on the handle that it gave to the
+    ///         continuation, with the result that the continuation returned. The
+    ///         <see cref="Constructed{TResult}.Value" /> property gives the value of
+    ///         the result of each handle.
+    ///     </para>
+    ///     <para>
+    ///         A result of the handle that <see cref="Select{TSelectedValues}" /> made
+    ///         from this handle is also a result of this handle.
+    ///     </para>
+    ///     <para>
+    ///         This method does not use the handle. A call before or after
+    ///         <see cref="Construct{TResult}" /> does not make a different call fail.
+    ///     </para>
+    /// </remarks>
+    /// <param name="result">The result that the continuation returned.</param>
+    /// <typeparam name="TResult">The type of the value. Usually, it is the subclass.</typeparam>
+    /// <returns>The value that the constructor returned.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     <paramref name="result" /> is null, or a different handle made it.
+    /// </exception>
+    public TResult Unwrap<TResult>(Constructed<TResult>? result) =>
+        // A null result is an error of the continuation, and not of the base that calls this method. Thus, it is not an
+        // ArgumentNullException.
+        result is not null && this.IsSourceOf(result: result)
+            ? result.Value
+            : throw new InvalidOperationException(
+                message: $"The continuation returned {(result is null ? "null" : "a result of a different handle")}. "
+                         + "It must return the result of Construct on the handle that the base gave to it.");
+
+    // Compares the result itself and not its value, because a struct has no instance to compare.
+    private bool IsSourceOf(object result) =>
+        ReferenceEquals(objA: this.constructed, objB: result)
+        || (this.isFromSelected is { } isFrom && isFrom(arg: result));
 
     /// <summary>
     ///     Makes the values of the base and calls <paramref name="constructor" /> with
@@ -136,7 +187,10 @@ public abstract class Constructor<TBaseValues>
 
         SingleUse.Claim(usedBy: ref this.usedBy, member: nameof(this.Select));
 
-        return this.SelectCore(selector: selector);
+        Constructor<TSelectedValues> selected = this.SelectCore(selector: selector);
+        this.isFromSelected = selected.IsSourceOf;
+
+        return selected;
     }
 
     /// <summary>
