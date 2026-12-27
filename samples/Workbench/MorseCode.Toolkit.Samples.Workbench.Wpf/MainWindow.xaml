@@ -15,7 +15,7 @@
     <DockPanel Margin="16">
 
         <!-- The text of a Run binds in two directions by default, and these values are read-only. -->
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+        <StackPanel x:Name="Header" DockPanel.Dock="Top" Margin="0,0,0,12">
             <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
                 <Run Text="The list has"/>
                 <Run Text="{Binding TotalCount, Mode=OneWay, StringFormat={}{0:N0}}" FontWeight="Bold"/>
@@ -29,10 +29,10 @@
                 <Run Text="Row view models alive:"/>
                 <Run Text="{Binding AliveRows.Value, Mode=OneWay, StringFormat={}{0:N0}}" FontWeight="Bold"/>
             </TextBlock>
-            <Button HorizontalAlignment="Left" Padding="8,4" Command="{Binding Jump}" Content="Scroll far down the list"/>
+            <Button x:Name="JumpButton" HorizontalAlignment="Left" Padding="8,4" Command="{Binding Jump}" Content="Scroll far down the list"/>
         </StackPanel>
 
-        <mc:VirtualizingItemsControl Source="{Binding Source}">
+        <mc:VirtualizingItemsControl x:Name="RowList" Source="{Binding Source}">
             <mc:VirtualizingItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type viewModels:IRowViewModel}">
                     <Border Height="48" Padding="8,4" BorderThickness="0,0,0,1" BorderBrush="Gray">
