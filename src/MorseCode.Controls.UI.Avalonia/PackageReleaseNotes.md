@@ -1,3 +1,13 @@
+0.3.3
+
+Fixed: a VirtualizingItemsControl with the VirtualizingStackPanel of Avalonia as its ItemsPanel, and
+rows of different heights, stays where the user or a request scrolled it. After rows came in place
+of placeholders, that panel could show a different part of the list, the control asked for the rows
+of that part, and the two parts changed places at each layout without end. The control now scrolls
+back to the first part. The default panel of the control does not change.
+
+The fix is in MorseCode.Controls.UI, and this package now depends on it at [0.1.1, 0.2.0-0.0).
+
 0.3.2
 
 Fixed: a VirtualizingItemsControl scrolls to a request for the row that has the keyboard focus when
