@@ -67,6 +67,14 @@ internal sealed class VirtualListController
     // example to the end of a scroll area that becomes shorter. Such a move does not count.
     private bool isLeftAtTheEnd;
 
+    // The positions that showed when rows came to the screen in place of placeholders. A panel that
+    // estimates its place from an average length can go to a different part of the list in the layout
+    // after those rows. A report of that part makes the source drop the rows, and the two parts then
+    // change places without end. Thus, the control scrolls back to these positions and does not report
+    // that part. The positions stay until the panel keeps them in a layout, or until a newer scroll. The
+    // number counts the scrolls back, and MostMissedScrolls is its limit.
+    private Maybe<(ItemRange Positions, int Scrolls)> placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.None;
+
     // The source that the control reads and reports to.
     private IVirtualItemsSource? source;
 
@@ -305,19 +313,31 @@ internal sealed class VirtualListController
 
         if (!isSameCount)
         {
+            // An edit can move each row to a different position.
+            this.placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.None;
+
             // The count is the limit of each range that the control reports. Thus, a new count can
             // change the ranges before a container changes. The row of a new position can then come
             // before the layout that shows the position.
             this.RequestReport();
         }
-        else if (gotRowOnTheScreen && this.isLeftAtTheEnd && this.view.IsAtTheEnd)
+        else if (gotRowOnTheScreen)
         {
-            // A row is not always as high as its placeholder. The scroll viewer keeps the first
-            // container in its place, thus higher rows push the end of the list off the screen.
-            // Until the next layout, the scroll viewer has the scroll area from before the rows
-            // came. The changed container brings that layout, and the scroll after it shows the
-            // end again.
-            this.isEndPinned = true;
+            // The containers have their places from before the rows until the next layout.
+            if (!this.placeToKeep.HasValue())
+            {
+                this.placeToKeep = this.PlaceThatShows().Map(f: static positions => (positions, 0));
+            }
+
+            if (this.isLeftAtTheEnd && this.view.IsAtTheEnd)
+            {
+                // A row is not always as high as its placeholder. The scroll viewer keeps the first
+                // container in its place, thus higher rows push the end of the list off the screen.
+                // Until the next layout, the scroll viewer has the scroll area from before the rows
+                // came. The changed container brings that layout, and the scroll after it shows the
+                // end again.
+                this.isEndPinned = true;
+            }
         }
 
         // A request can wait for the count or for its row, and each of them can arrive after the request.
@@ -405,7 +425,7 @@ internal sealed class VirtualListController
         }
 
         this.isEndPinned = false;
-        this.view.ScrollTo(position: this.items.Count - 1);
+        this.ScrollTo(position: this.items.Count - 1);
     }
 
     // The request that the control is not done with, or none.
@@ -429,7 +449,7 @@ internal sealed class VirtualListController
                 return false;
             }
 
-            this.view.ScrollTo(position: position);
+            this.ScrollTo(position: position);
 
             // A scroll cannot show a row that the panel put before its start. A new measure puts the rows
             // in their places again, and its layout brings the next try.
@@ -457,9 +477,16 @@ internal sealed class VirtualListController
             return false;
         }
 
-        this.view.ScrollTo(position: position);
+        this.ScrollTo(position: position);
 
         return !this.IsInTheRange(position: position) && this.StopsAfterAMiss(position: position);
+    }
+
+    // Scrolls for a position that waits. That scroll is newer than the place that the control keeps.
+    private void ScrollTo(int position)
+    {
+        this.placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.None;
+        this.view.ScrollTo(position: position);
     }
 
     // Counts a scroll that did not put the position on the screen. The layout after a new measure of the panel brings
@@ -546,6 +573,7 @@ internal sealed class VirtualListController
     private void StopOwnScrolls()
     {
         this.positionToShow = Maybe<int>.None;
+        this.placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.None;
         this.isEndPinned = false;
         this.isLeftAtTheEnd = false;
     }
@@ -600,8 +628,9 @@ internal sealed class VirtualListController
     {
         this.isReportPending = false;
 
-        // The layout that is pending brings the next report.
-        if (this.view.IsRangePending)
+        // The layout that is pending brings the next report. After a scroll back to the place that the
+        // control keeps, the control asks for the next report.
+        if (this.view.IsRangePending || this.ReturnsToThePlace())
         {
             return;
         }
@@ -616,6 +645,82 @@ internal sealed class VirtualListController
 
         this.ReportedRange = range;
         this.source?.RangeReported.Execute(parameter: range);
+    }
+
+    // Scrolls back to the place that the control keeps, if a layout took the list to positions that the
+    // control did not want rows for. Returns true when it scrolled. A panel that keeps its place has a
+    // container for the first position of the place after the layout, and this method then does nothing.
+    private bool ReturnsToThePlace() =>
+        this.placeToKeep.Match(
+            state: this,
+            onSome: static (controller, place) =>
+                controller.ReturnsTo(positions: place.Positions, scrolls: place.Scrolls),
+            onNone: static _ => false);
+
+    private bool ReturnsTo(ItemRange positions, int scrolls)
+    {
+        (int first, int last) = this.view.RangeOfTheContainers;
+
+        // Before the layout, and in a list with no container, there is no place to compare. A list that
+        // cannot scroll now gets a layout when it can.
+        if (this.view.IsContainerLayoutPending || last < 0 || !this.CanScrollTo(position: positions.First))
+        {
+            return false;
+        }
+
+        // The scroll viewer also moves the list, for example to the end of a scroll area that became shorter.
+        // Such a move stays in the positions that the control wants rows for. The source has those rows,
+        // thus no row comes after the move and the panel stays there.
+        ItemRange wanted = this.ReportedRange.Constructed;
+
+        if (scrolls >= MostMissedScrolls
+            || this.IsInTheRange(position: positions.First)
+            || (first >= wanted.First && last < wanted.First + wanted.Count))
+        {
+            this.placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.None;
+
+            return false;
+        }
+
+        this.placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.Some(value: (positions, scrolls + 1));
+
+        // The rows of the place are there, because the control did not report the new part of the list. A
+        // scroll puts a position at the nearest edge of the screen. After the scroll to the last position,
+        // the first position is at the start of the screen or before it. Thus, the second scroll puts the
+        // first position at the start of the screen, from each side.
+        this.view.ScrollTo(position: Math.Min(val1: positions.First + positions.Count, val2: this.items.Count) - 1);
+        this.view.ScrollTo(position: positions.First);
+
+        // A panel that estimates its place can have the rows at an incorrect offset after the scroll. Its
+        // next measure then moves the list again. Thus, the control asks for that measure now. The place
+        // stays until the panel keeps it in a layout. The control also asks for a report, for a panel that
+        // makes no layout here.
+        this.view.InvalidatePanel();
+        this.RequestReport();
+
+        return true;
+    }
+
+    // The positions that show now, or none.
+    private Maybe<ItemRange> PlaceThatShows()
+    {
+        (int first, int last) = this.view.RangeOfTheContainers;
+
+        if (last < 0)
+        {
+            return Maybe<ItemRange>.None;
+        }
+
+        int end = Math.Min(val1: this.items.Count, val2: last + 1);
+
+        ItemRange visible =
+            this.view.Viewport.Match(
+                state: (Controller: this, First: Math.Min(val1: first, val2: end), End: end),
+                onSome: static (state, viewport) =>
+                    state.Controller.PositionsThatShow(first: state.First, end: state.End, viewport: viewport).Visible,
+                onNone: static _ => ItemRange.Empty);
+
+        return visible.Count > 0 ? Maybe<ItemRange>.Some(value: visible) : Maybe<ItemRange>.None;
     }
 
     // Finds the positions that show now, and the positions that the control wants rows for.
