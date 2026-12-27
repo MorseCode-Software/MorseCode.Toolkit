@@ -59,8 +59,8 @@ Reference it from the project that holds your view models. It holds:
 - `CreateVirtualItemsSource` and `CreateVirtualItemsSourceByKey`, extension methods of the `IOutput`
   of a `ViewModelBase`. They make the object a view model gives to `VirtualizingItemsControl`.
 - `IVirtualItemsSource` and `IVirtualItemsSource<TRow>`, the types of that object.
-- `VirtualRows`, `ReportedRange`, and `ItemRange`, the values that travel between the control and
-  the view model.
+- `VirtualRows`, `ReportedRange`, `ItemRange`, and `ScrollRequest`, the values that travel between
+  the control and the view model.
 
 See [VirtualizingItemsControl](virtualizing-items-control.md).
 
@@ -87,6 +87,9 @@ namespace `MorseCode.Avalonia.Controls`. It holds:
   builds the heavy view model of a row only when the row is on screen. The view model builds what
   the control binds to with `MorseCode.Controls.ViewModels`. See
   [VirtualizingItemsControl](virtualizing-items-control.md).
+- `VirtualizingRowPanel`, the panel of that control. It also works in an `ItemsControl` or a
+  `ListBox` whose rows have different heights. The rows on screen stay where they are when a row
+  above them changes its height. Set it as the `ItemsPanel`.
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
@@ -202,7 +205,7 @@ A package of this repository states its dependency on another package of this re
 dependency on a SodaFlow package, as a range that ends before the next breaking version.
 `MorseCode.Mvvm` depends on `MorseCode.StagedConstruction` this way, `MorseCode.Controls.ViewModels`
 on `MorseCode.Mvvm`, `MorseCode.Controls.UI.Avalonia` on `MorseCode.Controls.ViewModels` and
-`MorseCode.Controls.UI`, and `MorseCode.Controls.UI.Wpf` on `MorseCode.Controls.UI`.
+`MorseCode.Controls.UI`, and `MorseCode.Controls.UI.Wpf` on the same two.
 
 On its own, NuGet never picks a version past the end of a range. If your project asks for one
 directly, NuGet uses it and warns with NU1608. Don't ignore that warning: the pairing can fail at
