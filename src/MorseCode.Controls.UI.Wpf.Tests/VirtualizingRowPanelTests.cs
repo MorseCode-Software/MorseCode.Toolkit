@@ -410,6 +410,30 @@ public sealed class VirtualizingRowPanelTests
         await Assert.That(row.End).IsLessThanOrEqualTo(maximum: ShownList.Screen + Tolerance);
     }
 
+    // The shortest scroll puts a row from below at the end of the screen, and a row from above at the start.
+    [Test]
+    public async Task ScrollIntoViewPutsARowAtTheNearestEdgeOfTheScreen()
+    {
+        (IReadOnlyList<ShownRow> fromAbove, IReadOnlyList<ShownRow> fromBelow) =
+            await ShownList.Run(
+                items: Rows(count: 1000, length: Varied),
+                test: static list =>
+                {
+                    list.ScrollIntoView(index: 700);
+                    IReadOnlyList<ShownRow> first = list.Rows;
+                    list.ScrollIntoView(index: 999);
+                    list.ScrollIntoView(index: 700);
+
+                    return (first, list.Rows);
+                });
+
+        await Assert.That(fromAbove.Single(predicate: static row => row.Index == 700).End)
+            .IsEqualTo(expected: ShownList.Screen)
+            .Within(tolerance: Tolerance);
+
+        await Assert.That(StartOf(rows: fromBelow, index: 700)).IsEqualTo(expected: 0).Within(tolerance: Tolerance);
+    }
+
     [Test]
     public async Task ScrollIntoViewShowsALongRowFromItsStartAndLeavesARowThatShows()
     {
@@ -655,6 +679,43 @@ public sealed class VirtualizingRowPanelTests
         await Assert.That(extent).IsEqualTo(expected: 0);
         await Assert.That(shown.Single().Id).IsEqualTo(expected: 7);
         await Assert.That(shown.Single().Start).IsEqualTo(expected: 0).Within(tolerance: Tolerance);
+    }
+
+    // Rows with no length start at the same place as the row after them. A scroll to that place starts at the first of
+    // them. Thus, the rows are on the screen, and not above it, when their lengths come together with the scroll.
+    [Test]
+    public async Task AScrollToRowsWithNoLengthShowsTheFirstOfThemWhenTheirLengthsCome()
+    {
+        ObservableCollection<PanelRow> rows =
+            Rows(count: 100, length: static index => index is >= 50 and < 53 ? 0 : 40);
+
+        IReadOnlyList<ShownRow> shown =
+            await ShownList.Run(
+                items: rows,
+                test: list =>
+                {
+                    list.ScrollIntoView(index: 53);
+                    double offset = list.Scroller.VerticalOffset + StartOf(rows: list.Rows, index: 53);
+
+                    foreach (PanelRow row in rows.Skip(count: 50).Take(count: 3))
+                    {
+                        row.Length = 40;
+                    }
+
+                    // The scroll viewer scrolls after a layout. The panel must get the scroll and the lengths in one
+                    // layout.
+                    if (list.Panel is IScrollInfo panel)
+                    {
+                        panel.SetVerticalOffset(offset: offset);
+                    }
+
+                    list.Settle();
+
+                    return list.Rows;
+                });
+
+        await Assert.That(StartOf(rows: shown, index: 50)).IsEqualTo(expected: 0).Within(tolerance: Tolerance);
+        await Assert.That(FillsTheScreen(shown: shown, rows: rows)).IsTrue();
     }
 
     // The content of a row can come after the first layout.
