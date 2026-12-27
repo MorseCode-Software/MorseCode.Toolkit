@@ -4,6 +4,9 @@ title: RunOnDispatcher
 
 # RunOnDispatcher
 
+> [!NOTE]
+> This page describes version 0.3.3 of `MorseCode.Controls.UI.Avalonia`, which is not yet on nuget.org.
+
 `RunOnDispatcher` listens to a SodaFlow stream or cell and runs your handler on the UI thread. Use it
 in a control or in the code of a view, where the values can come from any thread and the handler
 changes something on screen.

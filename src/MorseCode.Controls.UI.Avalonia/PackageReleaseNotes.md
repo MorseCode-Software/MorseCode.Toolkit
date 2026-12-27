@@ -1,5 +1,10 @@
 0.3.3
 
+Changed: a handler of RunOnDispatcher runs before the layout, right after the bound values of its
+transaction, as in the package for WPF. It ran after the layout, so the view could show the bound
+values without the work of the handler. A handler that reads the size or the position of a control
+gets those from before the change. To get the new ones, call UpdateLayout on the control first.
+
 Fixed: the Tab key stops on a VirtualizingItemsControl, and the keys scroll it. The control can now
 get the keyboard focus. With the focus on the control, the arrow keys scroll one line, Page Up and
 Page Down scroll one page, and Home and End scroll to the start and to the end of the list. The
