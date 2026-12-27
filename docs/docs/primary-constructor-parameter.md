@@ -21,10 +21,10 @@ public sealed class Holder(in int value)    // No report.
 }
 ```
 
-The message names the parameter and the type:
+The message names the parameter and the type. From version 0.1.4, it reads:
 
 ```text
-warning MC0003: The primary constructor parameter value of Holder is not in: write in, or copy the value to a field
+warning MC0003: The primary constructor parameter value of Holder is not in: write in, and copy the value to a field if a member reads it
 ```
 
 ## Why `in`

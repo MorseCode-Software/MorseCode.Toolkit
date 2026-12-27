@@ -22,6 +22,10 @@ MC0002 said to filter the sequence with OfType. That call throws RuntimeBinderEx
 OfType is an extension method. The message now says to change the code so that the conversion is not
 necessary, also for a sequence with dynamic elements.
 
+Changed: the message of MC0003 now says to write in, and to copy the value to a field if a member
+reads it. It said to write in or to copy the value, and a parameter without in is still reported
+after the copy.
+
 No rule reports more or less than it did with 0.1.3.
 
 0.1.3
