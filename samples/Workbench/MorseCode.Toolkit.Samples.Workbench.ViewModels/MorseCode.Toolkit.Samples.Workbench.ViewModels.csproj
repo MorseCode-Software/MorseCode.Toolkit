@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <LangVersion>15</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <AssemblyName>MorseCode.Toolkit.Samples.Workbench.ViewModels</AssemblyName>
+        <!-- The sample is one application, so its projects share one namespace. -->
+        <RootNamespace>MorseCode.Toolkit.Samples.Workbench</RootNamespace>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <!--
+        The tests start the view models of this project with values of their own. An application sees
+        only the public types: the interfaces that its views bind to, and CompositionRoot.
+    -->
+    <ItemGroup>
+        <InternalsVisibleTo Include="MorseCode.Toolkit.Samples.Workbench.Tests"/>
+        <InternalsVisibleTo Include="MorseCode.Toolkit.Samples.Workbench.Wpf.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="SodaFlow" Version="6.1.1"/>
+        <PackageReference Include="SodaFlow.Collections" Version="3.1.1"/>
+    </ItemGroup>
+
+    <!--
+        The packages of this repository, at the versions that are published, and not the projects
+        under src/. The sample tests what a user installs. A change under src/ cannot break it, and
+        a new release that breaks it shows only when someone changes these versions. None of these
+        packages depends on a UI framework. MorseCode.Controls.ViewModels asks for the other two too,
+        but the sample uses each one itself, so it names them. Changing a version means restoring
+        and committing the lock file that the restore writes.
+    -->
+    <ItemGroup>
+        <PackageReference Include="MorseCode.Controls.ViewModels" Version="0.3.0"/>
+        <PackageReference Include="MorseCode.Mvvm" Version="0.3.0"/>
+        <PackageReference Include="MorseCode.StagedConstruction" Version="0.3.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="CompositionRoot.cs"/>
+        <Compile Include="IRowTracker.cs"/>
+        <Compile Include="IRowViewModel.cs"/>
+        <Compile Include="IWorkbenchViewModel.cs"/>
+        <Compile Include="RowState.cs"/>
+        <Compile Include="RowTracker.cs"/>
+        <Compile Include="RowViewModel.cs"/>
+        <Compile Include="TrackedViewModelBase.cs"/>
+        <Compile Include="WorkbenchViewModel.cs"/>
+    </ItemGroup>
+
+</Project>

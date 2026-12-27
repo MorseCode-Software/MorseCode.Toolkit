@@ -1,9 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:mc="clr-namespace:MorseCode.Controls.UI.Avalonia;assembly=MorseCode.Controls.UI.Avalonia"
-        xmlns:local="clr-namespace:MorseCode.Toolkit.Samples.Workbench"
+        xmlns:viewModels="clr-namespace:MorseCode.Toolkit.Samples.Workbench;assembly=MorseCode.Toolkit.Samples.Workbench.ViewModels"
         x:Class="MorseCode.Toolkit.Samples.Workbench.MainWindow"
-        x:DataType="local:IWorkbenchViewModel"
+        x:DataType="viewModels:IWorkbenchViewModel"
         Title="MorseCode Toolkit sample"
         Width="520"
         Height="640">
@@ -29,7 +29,7 @@
 
         <mc:VirtualizingItemsControl Name="RowList" Source="{Binding Source}">
             <mc:VirtualizingItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="local:IRowViewModel">
+                <DataTemplate x:DataType="viewModels:IRowViewModel">
                     <Border Height="48" Padding="8,4" BorderThickness="0,0,0,1" BorderBrush="Gray">
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title.Value}"/>

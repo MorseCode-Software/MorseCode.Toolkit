@@ -46,8 +46,9 @@ defaults:
 
 jobs:
   build:
-    # Windows, as the other workflows here. Nothing in a sample needs it, but the inspection is the same
-    # one that the libraries get, and one platform means one set of results to compare.
+    # Windows, as the other workflows here. The WPF app of Workbench runs only there. It builds on the
+    # other systems too, but the inspection is the same one that the libraries get, and one platform means
+    # one set of results to compare.
     runs-on: windows-latest
     timeout-minutes: 30
 
