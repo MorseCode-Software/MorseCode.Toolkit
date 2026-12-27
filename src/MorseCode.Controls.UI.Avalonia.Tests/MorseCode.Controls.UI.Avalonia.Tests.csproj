@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-        Avalonia.Headless runs the control with no screen. On net10.0, the tests run the build for
-        Avalonia 12. On each other target, they run a build for Avalonia 11.
+        Avalonia.Headless runs the control with no screen. On net10.0 and net11.0, the tests run
+        the build for Avalonia 12. On each other target, they run a build for Avalonia 11.
     -->
     <PropertyGroup>
         <TargetFrameworks>net8.0;net10.0;net11.0;net472</TargetFrameworks>
