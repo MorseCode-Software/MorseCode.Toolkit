@@ -11,7 +11,7 @@ using TUnit.Core;
 namespace MorseCode.StagedConstruction.Analyzers.Tests;
 
 /// <summary>
-///     Compiles continuations that use a handle more than one time, and reads what MC1008 reports. The rule reports a
+///     Compiles continuations that use a handle more than one time, and reads what MC0108 reports. The rule reports a
 ///     call only when each path to it already used the same handle. Each sample marks such a call with
 ///     <c>/* again */</c> before its name.
 /// </summary>
@@ -176,7 +176,7 @@ internal sealed class SecondUseTests
 
     private static Task Check(string statements) => CheckAll(source: Source(statements: statements));
 
-    // The reports of MC1008 must be at the marks and at no other place.
+    // The reports of MC0108 must be at the marks and at no other place.
     private static async Task CheckAll(string source)
     {
         IReadOnlyList<Diagnostic> found =
@@ -200,7 +200,7 @@ internal sealed class SecondUseTests
     [
         .. (await AnalyzerHarness.Analyze(analyzer: new ContinuationAnalyzer(), source: source)
             .ConfigureAwait(continueOnCapturedContext: false))
-        .Where(predicate: static diagnostic => diagnostic.Id is "MC1008" or "AD0001")
+        .Where(predicate: static diagnostic => diagnostic.Id is "MC0108" or "AD0001")
     ];
 
     private static string Source(string statements) =>
