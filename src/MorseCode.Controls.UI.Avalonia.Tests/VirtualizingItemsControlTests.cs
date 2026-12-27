@@ -295,21 +295,22 @@ public sealed class VirtualizingItemsControlTests
             {
                 VirtualModel model = new(total: 1000);
                 using ShownVirtual shown = new(model: model, buffer: 0);
+                VirtualizingItemsControl list = shown.List;
                 model.Request(position: 300);
                 shown.Settle();
                 List<string> textsBefore = Texts(shown: shown);
 
-                await Assert.That(() => shown.List.ItemsSource = isNull ? null : Source)
+                await Assert.That(() => list.ItemsSource = isNull ? null : Source)
                     .Throws<InvalidOperationException>();
 
                 shown.Settle();
 
-                await Assert.That(shown.List.ItemCount).IsEqualTo(expected: 1000);
+                await Assert.That(list.ItemCount).IsEqualTo(expected: 1000);
 
                 await Assert.That(Texts(shown: shown))
                     .IsEquivalentTo(expected: textsBefore, ordering: CollectionOrdering.Matching);
 
-                shown.List.ScrollIntoView(index: 500);
+                list.ScrollIntoView(index: 500);
                 shown.Settle();
 
                 await Assert.That(Texts(shown: shown)).Contains(expected: "Row 500");
