@@ -948,13 +948,22 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         }
 
         // The list has put the position in its place already. Thus, the control asks for the part of itself that shows
-        // the position. A container that asks also asks the scroll viewer of the list.
+        // the position. A container that asks also asks the scroll viewer of the list. A row can have no length yet,
+        // and the page then shows its place. A position that is not in the bounds of the control does not move the page.
         if (this.ContainerFromIndex(index: position) is { } container
             && container.TranslatePoint(point: default, relativeTo: this) is { } start)
         {
-            this.BringIntoView(
-                rect: new Rect(position: start, size: container.Bounds.Size)
-                    .Intersect(rect: new Rect(size: this.Bounds.Size)));
+            Point topLeft = new(x: Math.Max(val1: start.X, val2: 0), y: Math.Max(val1: start.Y, val2: 0));
+
+            Point bottomRight =
+                new(
+                    x: Math.Min(val1: start.X + container.Bounds.Width, val2: this.Bounds.Width),
+                    y: Math.Min(val1: start.Y + container.Bounds.Height, val2: this.Bounds.Height));
+
+            if (topLeft.X <= bottomRight.X && topLeft.Y <= bottomRight.Y)
+            {
+                this.BringIntoView(rect: new Rect(topLeft: topLeft, bottomRight: bottomRight));
+            }
         }
 
         this.pageScroll = (Request: this.ScrollRequest, Position: position, this.PageOffset);
