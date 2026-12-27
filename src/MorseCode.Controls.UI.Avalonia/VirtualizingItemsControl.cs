@@ -947,7 +947,16 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
             return;
         }
 
-        this.ContainerFromIndex(index: position)?.BringIntoView();
+        // The list has put the position in its place already. Thus, the control asks for the part of itself that shows
+        // the position. A container that asks also asks the scroll viewer of the list.
+        if (this.ContainerFromIndex(index: position) is { } container
+            && container.TranslatePoint(point: default, relativeTo: this) is { } start)
+        {
+            this.BringIntoView(
+                rect: new Rect(position: start, size: container.Bounds.Size)
+                    .Intersect(rect: new Rect(size: this.Bounds.Size)));
+        }
+
         this.pageScroll = (Request: this.ScrollRequest, Position: position, this.PageOffset);
     }
 

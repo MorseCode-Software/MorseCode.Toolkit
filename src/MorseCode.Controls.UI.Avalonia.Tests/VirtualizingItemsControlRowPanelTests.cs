@@ -102,6 +102,42 @@ public sealed class VirtualizingItemsControlRowPanelTests
             });
 
     [Test]
+    public Task TheWholeRowShowsOnThePageWhenItIsHigherThanItsPlaceholder() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+
+                using ShownVirtual shown =
+                    Show(model: model, heightOf: static position => position == 500 ? 90 : RowHeight);
+
+                ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+
+                // From the end of the list, the position goes to the top of the list. The page then shows the list only
+                // as far as the placeholder, and the row is higher.
+                model.Request(position: 999);
+                shown.Settle();
+                page.Offset = default;
+                model.Hold();
+                model.Request(position: 500);
+                shown.Settle();
+
+                double offsetForThePlaceholder = page.Offset.Y;
+
+                model.Release();
+                shown.Settle();
+
+                Control? row = shown.List.ContainerFromIndex(index: 500);
+                double top = row?.TranslatePoint(point: default, relativeTo: page)?.Y ?? -1;
+                double bottom = top + (row?.Bounds.Height ?? 0);
+
+                await Assert.That(page.Offset.Y).IsGreaterThan(minimum: offsetForThePlaceholder);
+                await Assert.That(row?.Bounds.Height).IsEqualTo(expected: 90);
+                await Assert.That(top).IsGreaterThanOrEqualTo(minimum: -0.5);
+                await Assert.That(bottom).IsLessThanOrEqualTo(maximum: page.Viewport.Height + 0.5);
+            });
+
+    [Test]
     public Task AScrollToAPositionOfAListOnTheScreenDoesNotMoveThePage() =>
         TestApplication.Run(
             test: static async () =>
@@ -162,18 +198,14 @@ public sealed class VirtualizingItemsControlRowPanelTests
                 }
             });
 
-    // This panel does not scroll. Position 8 has a container below the screen. The control asks the scroll viewer to
-    // show it, one time for the placeholder and one time for the row. Position 500 has no container. With the large
-    // buffer, it has its row already. The control keeps the request and tries again, but not without end, and then
-    // reports the request.
+    // This panel does not scroll. Position 8 has a container below the screen, and position 500 has no container. With
+    // the large buffer, position 500 has its row already. The control keeps the request and tries again, but not without
+    // end, and then reports the request.
     [Test]
-    [Arguments(8, 0, 2)]
-    [Arguments(500, 0, 3)]
-    [Arguments(500, 600, 3)]
-    public Task ARequestWithAPanelThatDoesNotScrollIsReportedAfterALimitedNumberOfTries(
-        int position,
-        int buffer,
-        int tries) =>
+    [Arguments(8, 0)]
+    [Arguments(500, 0)]
+    [Arguments(500, 600)]
+    public Task ARequestThatThePanelCannotShowIsReportedAfterALimitedNumberOfTries(int position, int buffer) =>
         TestApplication.Run(
             test: async () =>
             {
@@ -189,7 +221,7 @@ public sealed class VirtualizingItemsControlRowPanelTests
                     .IsEquivalentTo(expected: [position], ordering: CollectionOrdering.Matching);
 
                 await Assert.That(model.CurrentRequest).IsEqualTo(expected: Maybe<int>.None);
-                await Assert.That(panel.ScrollsAsked).IsEqualTo(expected: tries);
+                await Assert.That(panel.ScrollsAsked).IsEqualTo(expected: 3);
             });
 
     // A template with no scroll viewer gives the control no screen to compare a row with.
