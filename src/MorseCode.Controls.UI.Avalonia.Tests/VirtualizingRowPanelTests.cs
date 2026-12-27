@@ -995,7 +995,9 @@ public sealed class VirtualizingRowPanelTests
                 ];
 
                 using ShownPanel shown = new(lengths: lengths, orientation: orientation);
+#if NET10_0_OR_GREATER
                 shown.SetScale(scale: scale);
+#endif
                 List<string> gaps = [];
 
                 for (int step = 0; step < 200; step++)
@@ -1507,13 +1509,13 @@ public sealed class VirtualizingRowPanelTests
                 + (this.orientation == Orientation.Vertical ? size.Height : size.Width);
         }
 
+#if NET10_0_OR_GREATER
         public void SetScale(double scale)
         {
-#if NET10_0_OR_GREATER
             this.window.SetRenderScaling(scaling: scale);
             this.Settle();
-#endif
         }
+#endif
 
         public void Click()
         {
