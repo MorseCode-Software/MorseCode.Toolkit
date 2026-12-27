@@ -1,3 +1,12 @@
+0.5.1
+
+Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scroll viewer scrolls,
+shows each row. It made containers for one length of the window only, and the other rows could not
+come. That was a ListBox with ScrollViewer.CanContentScroll set to False, a list with the scroll bar
+of its direction off inside a parent that gives no limit, and an items control whose template has no
+scroll viewer. Such a list now makes a container for each row, as the panel of WPF does there. A
+list that its own scroll viewer scrolls does not change.
+
 0.5.0
 
 New: VirtualizingItemsControl, the control that MorseCode.Controls.UI.Avalonia has for Avalonia. It
