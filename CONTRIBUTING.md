@@ -581,12 +581,22 @@ The build enforces the rule. After the pack, `Verify-Binary-Compatibility` downl
 each stable version of each package. It looks up every reference from their assemblies into an
 assembly of this repository in the assemblies that the build just packed. The check fails when a
 type or member is gone, changed between static and instance, or can't be seen by the caller. It also
-fails when a published type doesn't implement an abstract member of an interface or a base class
-that the build packed, because .NET then refuses to load the type. The same goes for a signature
-whose modifier comes from another assembly than before: the setter of an `init` property names
-`IsExternalInit`, which .NET has on some frameworks and the package has on others. The failure names
-the published package, its version, the framework, and the member. CI runs it on every build. To run
-it on the packages that are already in `artifacts`, use:
+fails for these changes, each of which .NET refuses at run time:
+
+- A published type doesn't implement an abstract member of an interface or a base class that the
+  build packed.
+- A class that a published type derives from is sealed, a method that it overrides is final, or a
+  class became an interface or the other way around.
+- A member that a published type uses is protected now, and the type doesn't derive from its owner.
+- A published type makes an object of a class that is abstract now.
+- A field that a published type reads is a constant now.
+- A type in a signature is a structure and was a class, or the other way around.
+- A type or a modifier in a signature comes from another assembly than before. For example, the
+  setter of an `init` property names `IsExternalInit`, which .NET has on some frameworks and the
+  package has on others.
+
+The failure names the published package, its version, the framework, and the type or member. CI runs
+the check on every build. To run it on the packages that are already in `artifacts`, use:
 
 ```bash
 dotnet cake --target=Verify-Binary-Compatibility --exclusive
@@ -605,3 +615,11 @@ dotnet cake --target=Verify-Binary-Compatibility --exclusive
   can be a build for another framework: the .NET 10 build of the Avalonia package uses the .NET 8
   build of `MorseCode.Controls.ViewModels`.
 - It sees signatures only, and not a change of behavior.
+
+The check doesn't see these breaks, so look for them in a review:
+
+- A new constraint on a type parameter, when a published package uses a type that doesn't meet it.
+- A public nested type that becomes protected.
+- An enum that becomes another structure.
+- A type parameter that is no longer `in` or `out`.
+- A new value of a constant or of an optional parameter. A published package keeps the old value.
