@@ -64,6 +64,40 @@ public sealed class VirtualizingRowPanelNoScrollTests
                 await Assert.That(isLastRowOnTheScreen).IsTrue();
             });
 
+    // The scroll viewer around the list shows the row, because the list does not scroll.
+    [Test]
+    [Arguments(ScrollBarIsOff)]
+    [Arguments(NoScrollViewer)]
+    public Task AScrollToARowOfAListThatShowsEachRowScrollsTheScrollViewerAroundIt(string cause) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                ItemsControl list = cause == NoScrollViewer ? new ItemsControl() : new ListBox();
+
+                list.ItemsSource = Enumerable.Range(start: 0, count: Count).ToList();
+                list.ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel());
+
+                if (cause == ScrollBarIsOff)
+                {
+                    ScrollViewer.SetVerticalScrollBarVisibility(control: list, value: ScrollBarVisibility.Disabled);
+                }
+
+                ScrollViewer around = new() { Content = list };
+                Window window = Show(content: around);
+
+                list.ScrollIntoView(index: 200);
+                Settle(window: window);
+
+                bool isOnTheScreen =
+                    list.ContainerFromIndex(index: 200) is { } row
+                    && row.TranslatePoint(point: default, relativeTo: around) is { Y: >= -0.5 and var top }
+                    && top + row.Bounds.Height <= around.Bounds.Height + 0.5;
+
+                window.Close();
+
+                await Assert.That(isOnTheScreen).IsTrue();
+            });
+
     [Test]
     public Task AListFromLeftToRightWithNoLimitThatNoScrollViewerScrollsShowsEachRow() =>
         TestApplication.Run(
