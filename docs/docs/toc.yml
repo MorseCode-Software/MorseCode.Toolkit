@@ -2,6 +2,8 @@
   href: getting-started.md
 - name: Which package do I install?
   href: packages.md
+- name: Upgrade from 0.2 to 0.3
+  href: upgrading.md
 
 - name: Staged construction
   items:

@@ -125,6 +125,61 @@ lists `MorseCode.StagedConstruction`, whether or not `MorseCode.Analyzers` is ou
 The project references between the packages decide the waves, so a change to one of those changes
 this table.
 
+## The first 1.0.0
+
+The first 1.0.0 isn't a release of one package. Every range that a published 0.x package has for
+another package here ends before 1.0.0, so a package at 1.0.0 pairs with none of the published ones
+above it. All the libraries go to 1.0.0 together, in all the waves, one after the other without a
+break.
+
+It starts with SodaFlow 7. The packages here wait for it, because their ranges end before the next
+major version of SodaFlow.
+
+1. **Move to SodaFlow 7.** Raise the version of each SodaFlow package in the projects, and commit
+   the lock files that the restore rewrites. For a prerelease of SodaFlow, such as `7.0.0-rc.1`,
+   write the whole range in the project, such as `[7.0.0-rc.1, 8.0.0-0.0)`:
+   `src/Directory.Build.props` adds the upper bound only to a version of three numbers.
+2. **Write the release notes.** The first line of each `PackageReleaseNotes.md` is `1.0.0`, also for
+   a release candidate.
+3. **Correct the texts that say the packages are before 1.0**: the root `README.md`,
+   `docs/index.md`, and the first line and "Version ranges" of `docs/docs/packages.md`. Write the
+   upgrade page for 1.0.0, in `docs/docs/upgrading.md`.
+4. **Release a candidate.** Go through all the waves with `1.0.0-rc.1`. Each package then depends on
+   the candidates of the others. A stable package can't depend on a candidate, so don't mix the two.
+5. **Try the candidate** in the samples and in an application.
+6. **Release 1.0.0** in all the waves again. If a fix came after the candidate, release a candidate
+   with the fix first, such as `1.0.0-rc.2`.
+
+What to know about the candidate:
+
+- Someone who tries it needs the candidate of every package they reference. With
+  `MorseCode.Controls.UI.Avalonia` 0.3.2 beside `MorseCode.Mvvm` `1.0.0-rc.1`, the restore gives
+  NU1608. The other way around, it fails with NU1605.
+- One published package takes a candidate with no warning: `MorseCode.Mvvm` 0.1.0, whose range for
+  `MorseCode.StagedConstruction` is `[0.1.0, 1.0.0)`. NuGet sorts `1.0.0-rc.1` before 1.0.0.
+- `Verify-Binary-Compatibility` compares no published package with the candidate, because no range
+  of a published package holds 1.0.0.
+
+### To settle before 1.0.0
+
+These are open. Settle each one before the first candidate, because a change after 1.0.0 waits for
+2.0.0:
+
+- Do the packages keep a build for .NET 6, which is out of support?
+- Does the range for Avalonia on .NET 10 end before the next major version of Avalonia?
+- Do the packages of controls accept a range of versions of `MorseCode.Controls.UI`, or one exact
+  version? They call its internal members.
+- Does `MorseCode.Controls.UI`, which has no public API, take the number 1.0.0 with the others?
+- Does `MorseCode.Analyzers` go to 1.0.0 at the same time? Nothing depends on it, so nothing makes
+  it.
+
+### Rehearse it
+
+[Rehearse a release](#rehearse-a-release) works for all the packages at once. In the scratch clone,
+put a section `1.0.0` at the top of each `PackageReleaseNotes.md`, commit it, and tag that commit
+for each package with `1.0.0-rc.1`. Pack once, and then publish to the folder in the order of the
+waves. The folder can start empty, because no package depends on a published one.
+
 ## When the check stops a release
 
 The Publish job's first step, "Verify dependencies are published", reads the package it's about to

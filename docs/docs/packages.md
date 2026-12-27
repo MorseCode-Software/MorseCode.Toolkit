@@ -229,4 +229,4 @@ here.
 
 Until 1.0.0, the API of each package can change in a minor version. Read the release notes of a
 package before you update it. A package carries the notes of its own version, and a link to the
-notes of any earlier version.
+notes of any earlier version. [Upgrade from 0.2 to 0.3](upgrading.md) lists what to change for 0.3.
