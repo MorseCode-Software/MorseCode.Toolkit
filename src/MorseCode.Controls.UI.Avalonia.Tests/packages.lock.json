@@ -834,7 +834,7 @@
       "morsecode.controls.ui.avalonia": {
         "type": "Project",
         "dependencies": {
-          "Avalonia": "[12.1.3, )",
+          "Avalonia": "[12.1.3, 13.0.0-0.0)",
           "MorseCode.Controls.UI": "[1.0.0, )",
           "MorseCode.Controls.ViewModels": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",
@@ -1161,7 +1161,7 @@
       "morsecode.controls.ui.avalonia": {
         "type": "Project",
         "dependencies": {
-          "Avalonia": "[12.1.3, )",
+          "Avalonia": "[12.1.3, 13.0.0-0.0)",
           "MorseCode.Controls.UI": "[1.0.0, )",
           "MorseCode.Controls.ViewModels": "[1.0.0, )",
           "SodaFlow": "[6.1.1, 7.0.0-0.0)",

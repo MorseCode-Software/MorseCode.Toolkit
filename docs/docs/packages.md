@@ -95,7 +95,7 @@ the target framework of your project, so the framework also decides the version 
 
 | Your project targets | Avalonia |
 | --- | --- |
-| `net10.0` or later | 12.1.3 or later |
+| `net10.0` or later | 12.1.3 or later, below 13 |
 | Anything earlier, such as `net9.0`, `net8.0`, or `net472` | 11.3.24 or later, below 12 |
 
 Below .NET 10, Avalonia 12 has no support for iOS or Android, so the builds for those frameworks use
@@ -109,6 +109,9 @@ run time, for example a `TypeLoadException`. The restore reports it first:
 - The error NU1107, when Avalonia 12 comes with another package, such as `Avalonia.Desktop` 12. Its
   text advises a reference to `Avalonia` 12. Don't add one: the project then builds, and the controls
   throw. Use version 11 of the other package.
+
+The restore gives the same warning and the same error for Avalonia 13 in a project on `net10.0` or
+later. Stay on Avalonia 12 there.
 
 ### A library of views
 
@@ -216,9 +219,9 @@ From 1.0.0 the next breaking version is the next major, so 1.4.2 gets `[1.4.2, 2
 The `-0.0` keeps out the prereleases of the next breaking version too. These packages need NuGet
 4.3.0 or later.
 
-The dependency on Avalonia is a floor only, apart from the builds for Avalonia 11, whose range ends
-before Avalonia 12. To move to a new major version of SodaFlow, wait for a release of the packages
-here that accepts it.
+The dependency on Avalonia is a range too. It ends before Avalonia 13 in the build for .NET 10, and
+before Avalonia 12 in the other builds. To move to a new major version of SodaFlow or of Avalonia,
+wait for a release of the packages here that accepts it.
 
 Until 1.0.0, the API of each package can change in a minor version. Read the release notes of a
 package before you update it. A package carries the notes of its own version, and a link to the

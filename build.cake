@@ -209,11 +209,14 @@ Task("Pack")
         });
 
     var refused = new List<string>();
+    var withNoCeiling = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
         refused.AddRange(
             VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
+        withNoCeiling.AddRange(
+            DependenciesWithNoCeiling(package).Select(dependency => $"  {package.GetFilename()}: {dependency}"));
     }
 
     // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses
@@ -224,6 +227,17 @@ Task("Pack")
             "nuget.org refuses a package whose nuspec has one of these versions:" + Environment.NewLine +
             string.Join(Environment.NewLine, refused) + Environment.NewLine +
             "It takes a prerelease part only when that part starts with a letter or has a dot.");
+    }
+
+    // src/Directory.Build.props writes the ceilings of the MorseCode and the SodaFlow packages. A project
+    // writes the ceiling of each other dependency itself, and only this check sees one that it forgot.
+    if (withNoCeiling.Count > 0)
+    {
+        throw new Exception(
+            "These dependencies accept each later version, also one that breaks the package:" + Environment.NewLine +
+            string.Join(Environment.NewLine, withNoCeiling) + Environment.NewLine +
+            "Give each one a range that ends before its next breaking version, such as [12.1.3, 13.0.0-0.0). " +
+            "NuGet then warns about a later version.");
     }
 
     // The part of NU5104 that src/Directory.Build.props still needs, for the package of the tag only.
@@ -298,6 +312,19 @@ List<string> PrereleaseFloorsOf(FilePath package) =>
 
 // True for a version with a prerelease part. Build metadata can hold a hyphen, and it is not one.
 bool IsPrerelease(string version) => version.Split('+')[0].Contains('-');
+
+// The dependencies of a package whose range has no highest version, each with its framework. Such a
+// range takes each later version with no warning.
+List<string> DependenciesWithNoCeiling(FilePath package) =>
+    NuspecOf(package)
+        .Descendants()
+        .Where(element => element.Name.LocalName == "dependency")
+        .Where(element => !VersionRange.Parse(element.Attribute("version")?.Value ?? string.Empty).HasUpperBound)
+        .Select(element =>
+            $"{element.Attribute("id")?.Value} {element.Attribute("version")?.Value}, for " +
+            (element.Parent?.Attribute("targetFramework")?.Value ?? "each framework"))
+        .Distinct()
+        .ToList();
 
 // The versions in the nuspec of a package that nuget.org refuses: the version of the package, and each
 // bound of each dependency range. See IsVersionThatNuGetOrgAccepts.
