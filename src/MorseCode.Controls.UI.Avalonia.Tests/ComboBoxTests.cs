@@ -454,6 +454,8 @@ public sealed class ComboBoxTests
             test: static async () =>
             {
                 AnnouncingModel indexModel = new() { Index = 1 };
+                string[] firstItems = ["A", "B"];
+                string[] nextItems = ["C", "B"];
                 ComboBox box = new();
 
                 box.Bind(
@@ -464,12 +466,12 @@ public sealed class ComboBoxTests
                 window.Show();
                 Shown.Settle();
 
-                box.ItemsSource = new[] { "A", "B" };
+                box.ItemsSource = firstItems;
                 Shown.Settle();
 
                 object? itemOfTheFirstList = box.SelectedItem;
 
-                box.ItemsSource = new[] { "C", "B" };
+                box.ItemsSource = nextItems;
                 Shown.Settle();
                 window.Close();
 
@@ -1243,7 +1245,7 @@ public sealed class ComboBoxTests
         public int Index
         {
             get;
-            set
+            init
             {
                 field = value;
                 this.Announce(property: nameof(this.Index));
