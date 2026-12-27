@@ -713,12 +713,7 @@ internal sealed class VirtualListController
 
         int end = Math.Min(val1: this.items.Count, val2: last + 1);
 
-        ItemRange visible =
-            this.view.Viewport.Match(
-                state: (Controller: this, First: Math.Min(val1: first, val2: end), End: end),
-                onSome: static (state, viewport) =>
-                    state.Controller.PositionsThatShow(first: state.First, end: state.End, viewport: viewport).Visible,
-                onNone: static _ => ItemRange.Empty);
+        ItemRange visible = this.PositionsThatShow(first: Math.Min(val1: first, val2: end), end: end).Visible;
 
         return visible.Count > 0 ? Maybe<ItemRange>.Some(value: visible) : Maybe<ItemRange>.None;
     }
@@ -746,11 +741,7 @@ internal sealed class VirtualListController
         int end = Math.Min(val1: count, val2: wantedEnd);
 
         (ItemRange visible, double firstAmount, double lastAmount) =
-            this.view.Viewport.Match(
-                state: (Controller: this, First: containersStart, End: containersEnd),
-                onSome: static (state, viewport) =>
-                    state.Controller.PositionsThatShow(first: state.First, end: state.End, viewport: viewport),
-                onNone: static _ => (Visible: ItemRange.Empty, First: 0.0, Last: 0.0));
+            this.PositionsThatShow(first: containersStart, end: containersEnd);
 
         return new ReportedRange(
             Visible: visible,
@@ -761,6 +752,14 @@ internal sealed class VirtualListController
             Ahead = wantedEnd - end
         };
     }
+
+    // With no viewport, no position shows.
+    private (ItemRange Visible, double First, double Last) PositionsThatShow(int first, int end) =>
+        this.view.Viewport.Match(
+            state: (Controller: this, First: first, End: end),
+            onSome: static (state, viewport) =>
+                state.Controller.PositionsThatShow(first: state.First, end: state.End, viewport: viewport),
+            onNone: static _ => (Visible: ItemRange.Empty, First: 0.0, Last: 0.0));
 
     // Finds the positions with a container that are in the viewport. It also finds how much of the
     // first and of the last of them is in it. The panel can keep a container for a row that a control
