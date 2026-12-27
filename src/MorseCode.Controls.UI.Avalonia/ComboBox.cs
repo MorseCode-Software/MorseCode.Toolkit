@@ -31,8 +31,10 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     </para>
 ///     <para>
 ///         A combo box that binds <see cref="SelectingItemsControl.SelectedValue" />
-///         works as the combo box of Avalonia, also when it binds
-///         <see cref="SelectedItem" /> too. It applies each change when it arrives.
+///         and not <see cref="SelectedItem" /> works as the combo box of Avalonia. It
+///         applies each change when it arrives. A combo box that binds both keeps a
+///         selected item that arrives before its list, but it can write null back
+///         before it selects that item.
 ///     </para>
 ///     <para>
 ///         A selection that the user makes goes back through the binding, as on a
@@ -162,6 +164,7 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         if (change.Property == SelectingItemsControl.SelectedItemProperty && !this.isBatching)
         {
             this.RaiseSelectedItem();
+            this.UpdateSelectionBoxItem();
         }
     }
 
@@ -258,6 +261,10 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     // list that also has the old item, the record can hold that item together with the selected one. A later list that
     // has only the old item would then select it again. A batch gives the base the item, and a list with no batch does
     // not. The base ignores the removal of an item that is not selected.
+    //
+    // The base makes the record when something reads it for the first time, and the record is then empty. When a first
+    // list and its selection apply with no record, the item never goes into it, and the next list clears the selection.
+    // The read of the record here comes before the first list applies, and it must do that for each combo box.
     private void ForgetEarlierItems()
     {
         object? item = this.SelectedItem;
@@ -321,8 +328,9 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     }
 
     // Avalonia ignores a new value of SelectionBoxItem that is equal to the old one. In a batch, the selected item
-    // can change to an equal item with no step between, and the box then continues to show the old object. The new
-    // object can have a different text. A step through no selected item also updates the box, but a binding of
+    // can change to an equal item with no step between, and the box then continues to show the old object. The same
+    // occurs when the selection goes from an item to an equal one in the same list. The new object can have a different
+    // text. A step through no selected item also updates the box, but a binding of
     // SelectedIndex then writes -1 back.
     private void UpdateSelectionBoxItem()
     {

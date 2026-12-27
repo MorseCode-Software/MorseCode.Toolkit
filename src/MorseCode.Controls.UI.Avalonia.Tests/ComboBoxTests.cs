@@ -217,6 +217,78 @@ public sealed class ComboBoxTests
                 await Assert.That(indexes).IsEmpty();
             });
 
+    // The selection goes from an item to an equal one of the same list, with no step between.
+    [Test]
+    [Arguments("Index")]
+    [Arguments("Value")]
+    public Task TheBoxShowsAnEqualItemOfTheSameList(string path) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Person[] items = [new(id: 1, name: "Ann"), new(id: 2, name: "Bob"), new(id: 2, name: "Robert")];
+                AnnouncingModel model = new() { Items = items, Index = 1, Value = items[1] };
+                ComboBox box = new() { DataContext = model };
+
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                box.Bind(
+                    property: path == "Index"
+                        ? SelectingItemsControl.SelectedIndexProperty
+                        : SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: path) { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                window.UpdateLayout();
+                string? textAtTheStart = ShownText(box: box);
+
+                box.SelectedIndex = 2;
+                Shown.Settle();
+                window.UpdateLayout();
+                string? textAfterTheSelection = ShownText(box: box);
+                window.Close();
+
+                await Assert.That(textAtTheStart).IsEqualTo(expected: "Bob");
+                await Assert.That(box.SelectedItem).IsSameReferenceAs(expected: items[2]);
+                await Assert.That(textAfterTheSelection).IsEqualTo(expected: "Robert");
+            });
+
+    // The binding of the list comes before the one of the item. The record of the base must have the first item.
+    [Test]
+    public Task ANewListKeepsTheItemWhenTheValueIsBoundBeforeTheListAndTheItem() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                AnnouncingModel model = new() { Items = ["A", "B"], Item = "B", Value = "B" };
+                ComboBox box = new() { DataContext = model };
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: "Value") { Mode = BindingMode.TwoWay });
+
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                box.Bind(
+                    property: ComboBox.SelectedItemProperty,
+                    binding: new ReflectionBinding(path: "Item") { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                object? itemAtTheStart = box.SelectedItem;
+
+                PostTogether(() => model.Items = ["C", "B"]);
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemAtTheStart).IsEqualTo(expected: "B");
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(model.Item).IsEqualTo(expected: "B");
+                await Assert.That(model.Value).IsEqualTo(expected: "B");
+            });
+
     // Avalonia keeps its own record of the selected items, and an item of an earlier list can stay in it. A
     // later list that has the item again then selects it, although the view model has no selected item.
     [Test]
@@ -1068,7 +1140,7 @@ public sealed class ComboBoxTests
     {
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public IReadOnlyList<string> Items
+        public IReadOnlyList<object> Items
         {
             get;
             set
@@ -1078,7 +1150,7 @@ public sealed class ComboBoxTests
             }
         } = [];
 
-        public string? Item
+        public object? Item
         {
             get;
             set
@@ -1088,13 +1160,23 @@ public sealed class ComboBoxTests
             }
         }
 
-        public string? Value
+        public object? Value
         {
             get;
             set
             {
                 field = value;
                 this.Announce(property: nameof(this.Value));
+            }
+        }
+
+        public int Index
+        {
+            get;
+            set
+            {
+                field = value;
+                this.Announce(property: nameof(this.Index));
             }
         }
 
