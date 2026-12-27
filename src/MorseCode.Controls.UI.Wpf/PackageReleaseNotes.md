@@ -1,5 +1,11 @@
 0.5.1
 
+Changed: the layout of a VirtualizingRowPanel throws a NotSupportedException that names groups when
+its items control shows groups through a GroupStyle. The panel never supported groups, and a list
+with more than one group showed only a part of its items. A list with one group worked, and it now
+throws too. To keep the groups, set a panel of WPF as the ItemsPanel of the list. To keep this
+panel, take the GroupStyle out. Group descriptions with no GroupStyle show one list, and still work.
+
 Fixed: the Tab key stops on a VirtualizingItemsControl. The scroll viewer of the default style is
 now a tab stop, and with the focus on it, the keys of a WPF ScrollViewer scroll the list: the arrow
 keys, Page Up and Page Down, Ctrl+Home and Ctrl+End, and Home and End in a list from left to right.
@@ -17,7 +23,9 @@ shows each row. It made containers for one length of the window only, and the ot
 come. That was a ListBox with ScrollViewer.CanContentScroll set to False, a list with the scroll bar
 of its direction off inside a parent that gives no limit, and an items control whose template has no
 scroll viewer. Such a list now makes a container for each row, as the panel of WPF does there. A
-list that its own scroll viewer scrolls does not change.
+list that its own scroll viewer scrolls does not change. A long list in such a place can take much
+longer to show than before. Give it a limited height, so that it scrolls and makes containers only
+for the rows on the screen.
 
 Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it is when the row
 comes into view. A click on a row taller than the screen scrolled back to the top of that row, and
@@ -33,13 +41,6 @@ VirtualizingItemsControl no longer loses a scroll request that came while the li
 
 Fixed: a VirtualizingItemsControl still shows the rows of its Source after it refuses an
 ItemsSource. An app that caught the exception had a control that showed no rows.
-
-Changed: the layout of a VirtualizingRowPanel throws a NotSupportedException that names groups when
-its items control shows groups through a GroupStyle. The panel never supported groups. A list with
-more than one group showed only a part of its items, and with the fix above it threw an
-ArgumentException of WPF that did not name the cause. A list with one group worked, because the
-group has each item of the list, and it now throws too. Group descriptions with no GroupStyle show
-one list, and still work.
 
 0.5.0
 

@@ -10,13 +10,15 @@ This changes the tab order of a window that has the control. The list is one mor
 its rows. A click on a row that cannot get the focus now moves the focus to the list. The theme
 shows its focus adorner on the list when the focus comes from the keyboard, and a style of the app
 that selects :focus or :focus-within can now match the list. Set Focusable to False on the control
-to get the behavior of 0.3.2.
+to get the behavior of 0.3.2, in which the keys do not scroll the list either.
 
 Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scroll viewer scrolls,
 shows each row. It made containers for one length of the window only, and the other rows could not
 come. That was an ItemsControl with the panel inside a ScrollViewer, and a list with the scroll bar
 of its direction off inside a parent that gives no limit. Such a list now makes a container for each
 row, as the panel of Avalonia does there. A list that its own scroll viewer scrolls does not change.
+A long list in such a place can take much longer to show than before. Give it a limited height, so
+that it scrolls and makes containers only for the rows on the screen.
 
 Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it is when you click
 it or move to it with a key. It scrolled back to the start of the row.
@@ -44,7 +46,7 @@ of placeholders, that panel could show a different part of the list, the control
 of that part, and the two parts changed places at each layout without end. The control now scrolls
 back to the first part. The default panel of the control does not change.
 
-The fix is in MorseCode.Controls.UI, and this package now depends on it at [0.1.1, 0.2.0-0.0).
+The last fix is in MorseCode.Controls.UI, and this package now depends on it at [0.1.1, 0.2.0-0.0).
 
 0.3.2
 
