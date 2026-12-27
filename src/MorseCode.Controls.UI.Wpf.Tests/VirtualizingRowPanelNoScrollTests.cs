@@ -218,6 +218,39 @@ public sealed class VirtualizingRowPanelNoScrollTests
         await Assert.That(containers).IsEqualTo(expected: 60);
     }
 
+    // The scroll viewer around the list shows the row, because the list does not scroll.
+    [Test]
+    public async Task AScrollToARowOfTheListControlThatShowsEachRowScrollsTheScrollViewerAroundIt()
+    {
+        (double offset, double extent) =
+            await ShownVirtual.Run(
+                model: new VirtualModel(total: 60),
+                options: new VirtualOptions
+                {
+                    Prepare = static list =>
+                        ScrollViewer.SetVerticalScrollBarVisibility(
+                            element: list,
+                            verticalScrollBarVisibility: ScrollBarVisibility.Disabled)
+                },
+                test: static shown =>
+                {
+                    ScrollViewer around = new();
+                    shown.Parent.Child = null;
+                    around.Content = shown.List;
+                    shown.Parent.Child = around;
+                    shown.Settle();
+
+                    shown.List.ScrollIntoView(index: 40);
+                    shown.Settle();
+
+                    return (around.VerticalOffset, around.ExtentHeight);
+                });
+
+        // Each row is 20 high, and the screen is 200. The end of row 40 is at 820.
+        await Assert.That(extent).IsEqualTo(expected: 1200);
+        await Assert.That(offset).IsEqualTo(expected: 620);
+    }
+
     private static int ContainersOf(ItemsControl list) =>
         Enumerable.Range(start: 0, count: list.Items.Count)
             .Count(predicate: index => list.ItemContainerGenerator.ContainerFromIndex(index: index) is not null);

@@ -601,7 +601,15 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             this.indexToShow = -1;
         }
 
-        return this.ContainerFromIndex(index: index);
+        Control? container = this.ContainerFromIndex(index: index);
+
+        // No scroll viewer scrolls the panel itself here. The one that shows the panel as one element shows the row.
+        if (this.showsEachRow)
+        {
+            container?.BringIntoView();
+        }
+
+        return container;
     }
 
     // The distance to scroll so that a range shows. The start and the end of the range are from the start of the
