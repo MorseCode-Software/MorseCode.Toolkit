@@ -126,6 +126,8 @@ writes a variable that another names: with `count = 5`, `count += 5`, `count++`,
 and that doesn't compile when `count` has no value before the call. Writing a field of a local or a
 parameter whose type is a struct, such as `point.X = 5`, counts as writing `point`, also through a
 field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't.
+From version 0.1.4, neither does a member that an object initializer, a `with` expression, or an
+anonymous object sets, so `Open(id: list.Count, options: new Options { Count = 1 })` gets the fix.
 Neither does a discard: `out _` isn't a variable. A parameter's name before the colon isn't a use of
 a variable with the same name, so `Skip(value: count++, count: 1)` gets the fix. The fix isn't
 offered either when a directive such as `#if` sits between the arguments, because the directive

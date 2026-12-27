@@ -29,6 +29,7 @@ internal sealed class NamedArgumentOrderCodeFixTests
     private const string Declarations =
         """
         using System;
+        using System.Collections.Generic;
 
         public static class Calls
         {
@@ -53,6 +54,20 @@ internal sealed class NamedArgumentOrderCodeFixTests
             public static int When(int a, bool b) => b ? a : 0;
 
             public static int Bump(ref int a) => a++;
+
+            public static int Configure(object options, int b) => options.GetHashCode() + b;
+        }
+
+        public record Shape(int X)
+        {
+            public int Size { get; init; }
+        }
+
+        public sealed class Options
+        {
+            public int Rows { get; set; }
+
+            public Grid Inner { get; } = new();
         }
 
         public sealed class Grid
@@ -600,6 +615,57 @@ internal sealed class NamedArgumentOrderCodeFixTests
                             newValue: "Pair(a: p.Owner.Rows, b: p.Owner.Rows = 3)"))
                 ],
                 ordering: CollectionOrdering.Matching);
+    }
+
+    // A member of an object initializer or of a with expression belongs to the object that the argument makes. The
+    // name of a member of an anonymous object belongs to it too. None of them writes or reads a variable, thus a
+    // different argument can have the same name. Before, the provider offered no fix for each of these calls.
+    [Test]
+    [Arguments(
+        "Configure(b: grid.Rows, options: new Options { Rows = 1 })",
+        "Configure(options: new Options { Rows = 1 }, b: grid.Rows)")]
+    [Arguments(
+        "Configure(b: Rows++, options: new Options { Rows = 1 })",
+        "Configure(options: new Options { Rows = 1 }, b: Rows++)")]
+    [Arguments(
+        "Configure(b: grid.Rows, options: new Options { Inner = { Rows = 1 } })",
+        "Configure(options: new Options { Inner = { Rows = 1 } }, b: grid.Rows)")]
+    [Arguments(
+        "Configure(b: X, options: shape with { X = 5 })",
+        "Configure(options: shape with { X = 5 }, b: X)")]
+    [Arguments(
+        "Configure(b: Rows++, options: new { Rows = 2 })",
+        "Configure(options: new { Rows = 2 }, b: Rows++)")]
+    public async Task TheNameOfAMemberThatAnInitializerSetsDoesNotStopTheFix(string call, string expected)
+    {
+        string body = $"        int Rows = 1; int X = 2; Shape shape = new(X: X); result = Calls.{call} + Rows;";
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Result))
+            .IsEquivalentTo(
+                expected: [Source(body: body.Replace(oldValue: call, newValue: expected))],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // An initializer can also write a variable. An element of an array or of a collection can be an assignment, and
+    // so can the value that a member gets. An anonymous object can read a variable in the value of a member. The
+    // provider offers no fix when a different argument names that variable.
+    [Test]
+    [Arguments("int y; result = Calls.Configure(b: new[] { y = 5, 2 }.Length, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: new List<int> { (y = 5), 2 }.Count, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: new Options { Rows = (y = 5) }.Rows, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: new Options { Rows = y = 5 }.Rows, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: y = 5, options: new { y });")]
+    [Arguments("int y; result = Calls.Configure(b: y = 5, options: new { Rows = y });")]
+    [Arguments("int y; result = Calls.Configure(b: y = 5, options: new Options { Rows = y });")]
+    public async Task NoFixIsOfferedWhenAnInitializerUsesAVariableThatADifferentArgumentUses(string statements)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: "        " + statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
     }
 
     // A discard is not a variable, thus two of them do not name each other. A name before a colon is the name of a

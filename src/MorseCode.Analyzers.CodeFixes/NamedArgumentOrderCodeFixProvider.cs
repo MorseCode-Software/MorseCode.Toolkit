@@ -203,8 +203,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                || (effects == 1 && evaluations.All(predicate: static evaluation => evaluation != Evaluation.Read));
     }
 
-    // True when the argument declares or writes a variable, and a different argument of the list has its name. A
-    // name before a colon is the name of a parameter or a member, and it reads no variable.
+    // True when the argument declares or writes a variable, and a different argument of the list has its name.
     private static bool SetsANameOfAnother(
         SemanticModel model,
         SyntaxNode argument,
@@ -220,10 +219,24 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                && arguments
                    .Where(predicate: other => other != argument)
                    .SelectMany(selector: static other => other.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                   .Any(
-                       predicate: name =>
-                           name.Parent is not NameColonSyntax && set.Contains(item: name.Identifier.ValueText));
+                   .Any(predicate: name => !NamesAMember(name: name) && set.Contains(item: name.Identifier.ValueText));
     }
+
+    // True for a name that reads no variable. A name before a colon is the name of a parameter or a member. A name
+    // before an equals sign in an anonymous object, or in an initializer, is a member of the object that it makes.
+    private static bool NamesAMember(SyntaxNode name) =>
+        name.Parent is NameColonSyntax or NameEqualsSyntax
+        || (name.Parent is AssignmentExpressionSyntax assignment
+            && assignment.Left == name
+            && SetsAMember(assignment: assignment));
+
+    // True for a member of an object initializer or of a with expression, such as the Count = 1 of
+    // new Options { Count = 1 }. It writes the object that the expression makes, and no variable. An element of an
+    // array or of a collection can also be an assignment, and that one writes a variable.
+    private static bool SetsAMember(SyntaxNode assignment) =>
+        assignment.Parent is InitializerExpressionSyntax initializer
+        && (initializer.IsKind(kind: SyntaxKind.ObjectInitializerExpression)
+            || initializer.IsKind(kind: SyntaxKind.WithInitializerExpression));
 
     // The names of the variables that a node declares or writes. A write is an assignment, a compound
     // assignment, an increment, a decrement, or an argument with out or ref. The check compares only names.
@@ -232,6 +245,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         node switch
         {
             SingleVariableDesignationSyntax designation => [designation.Identifier.ValueText],
+            AssignmentExpressionSyntax assignment when SetsAMember(assignment: assignment) => [],
             AssignmentExpressionSyntax assignment => NamesIn(model: model, target: assignment.Left),
             PrefixUnaryExpressionSyntax prefix
                 when prefix.IsKind(kind: SyntaxKind.PreIncrementExpression)
