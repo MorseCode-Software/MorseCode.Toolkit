@@ -124,6 +124,68 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(rows.All(predicate: static pair => pair.Text == $"Row {pair.Position}")).IsTrue();
             });
 
+    // The same jump with the VirtualizingStackPanel of Avalonia. That panel finds its place from an average
+    // height. The rows that come change the average, and the layout after them shows a different part of
+    // the list at the same offset. A report of that part makes the model drop the rows of the first part,
+    // and the two parts then change places without end. The control must scroll back to the first part.
+    // The model stops a view that reports without end. Each offset is a jump that did not end before.
+    [Test]
+    [Arguments(40, 8420)]
+    [Arguments(40, 16253)]
+    [Arguments(20, 10087)]
+    [Arguments(20, 15702)]
+    public Task AJumpOfTheUserStaysWithThePanelOfAvaloniaWhenTheRowsHaveDifferentHeights(
+        int placeholderHeight,
+        int offset) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = WithThePanelOfAvalonia(model: model, placeholderHeight: placeholderHeight);
+
+                shown.Scroller.Offset = new Vector(x: 0, y: offset);
+                shown.List.UpdateLayout();
+
+                int[] placeholders = [.. shown.Shown().Select(selector: static pair => pair.Position)];
+
+                shown.Settle();
+
+                IReadOnlyList<(int Position, string Text)> rows = shown.Shown();
+
+                await Assert.That(placeholders).IsNotEmpty();
+                await Assert.That(rows).IsNotEmpty();
+                await Assert.That(rows[index: 0].Position).IsGreaterThanOrEqualTo(minimum: placeholders[0]);
+                await Assert.That(rows[index: 0].Position).IsLessThanOrEqualTo(maximum: placeholders.Last());
+                await Assert.That(rows.All(predicate: static pair => pair.Text == $"Row {pair.Position}")).IsTrue();
+            });
+
+    // A request with that panel. The scroll for the request shows placeholders, and the layout after their
+    // rows shows a different part of the list. The control must not report that part. If it does, the model
+    // drops the row of the request, and the control scrolls for the request without end. Each position is
+    // a request that did not end before.
+    [Test]
+    [Arguments(40, 224)]
+    [Arguments(40, 644)]
+    [Arguments(20, 343)]
+    [Arguments(20, 763)]
+    public Task ARequestShowsItsRowWithThePanelOfAvaloniaWhenTheRowsHaveDifferentHeights(
+        int placeholderHeight,
+        int position) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = WithThePanelOfAvalonia(model: model, placeholderHeight: placeholderHeight);
+
+                model.Request(position: position);
+                shown.Settle();
+
+                await TheRowIsOnTheScreen(shown: shown, position: position);
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [position], ordering: CollectionOrdering.Matching);
+            });
+
     // The view model is late, and a request far down a longer list shows placeholders there. The count
     // then drops, and the list goes to its end, where the last position has a placeholder. Avalonia puts
     // the end in its place from the last position back, and the rows are higher than the placeholder.
@@ -779,6 +841,31 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
             new FuncDataTemplate<VirtualRow>(
                 build: static (row, _) => new TextBlock { Text = row.Text, Height = 20 + row.Position % 7 * 12 },
                 supportsRecycling: false);
+
+        shown.Settle();
+
+        return shown;
+    }
+
+    // The VirtualizingStackPanel of Avalonia, with placeholders of one height. Each row is 20 to 60 high,
+    // from its position. The row template builds a view for each row.
+    private static ShownVirtual WithThePanelOfAvalonia(IVirtualItemsSource model, int placeholderHeight)
+    {
+        ShownVirtual shown =
+            ShownVirtual.WithNoPlaceholderTemplate(
+                model: model,
+                rowHeight: 20,
+                panel: static () => new VirtualizingStackPanel());
+
+        shown.List.ItemTemplate =
+            new FuncDataTemplate<VirtualRow>(
+                build: static (row, _) => new TextBlock { Text = row.Text, Height = 20 + row.Position * 4 % 5 * 10 },
+                supportsRecycling: false);
+
+        shown.List.PlaceholderTemplate =
+            new FuncDataTemplate<object>(
+                build: (_, _) => new TextBlock { Text = PlaceholderText, Height = placeholderHeight },
+                supportsRecycling: true);
 
         shown.Settle();
 
