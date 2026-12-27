@@ -38,13 +38,15 @@ ItemsSource. An app that caught the exception had a control that showed the list
 Fixed: when a new list has an item that is equal to the selected one, the closed ComboBox shows the
 new object. It showed the old one, also when its text was different.
 
-Fixed: a ComboBox with SelectedItem and SelectedValue both bound keeps the selected item when a new
-list still has it, on Avalonia 11. The selection was lost. With both bound, the control now applies
-each change when it arrives, as the ComboBox of Avalonia does. When a view model changes the list
-and the selected item together, bind only one of the two.
+Fixed: a ComboBox with SelectedItem and SelectedValue both bound selects the right item when a view
+model changes the list and the two together, in each order. The selection was lost in many cases, on
+Avalonia 11 also when the new list still had the item.
 
 Fixed: an index that is set on a ComboBox before its list, for example in XAML, selects its item
 when the list comes. It selected nothing.
+
+Fixed: a ComboBox with only SelectedIndex bound selects the item of an index that the view model
+sets again after a new list. It selected nothing, and wrote -1 to the view model.
 
 Fixed: a VirtualizingItemsControl with the VirtualizingStackPanel of Avalonia as its ItemsPanel, and
 rows of different heights, stays where the user or a request scrolled it. After rows came in place
