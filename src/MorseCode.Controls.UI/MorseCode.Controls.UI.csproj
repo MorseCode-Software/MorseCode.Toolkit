@@ -2,7 +2,7 @@
 
     <!-- The targets of MorseCode.Controls.ViewModels, which it references. No UI framework is in this project. -->
     <PropertyGroup>
-        <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;netstandard2.0</TargetFrameworks>
         <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>

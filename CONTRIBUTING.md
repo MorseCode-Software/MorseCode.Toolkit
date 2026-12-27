@@ -59,12 +59,14 @@ The samples have solutions of their own and use the published packages. See
 - The tests of the Avalonia controls run in one headless application, `TestApplication`, which
   starts before the first test. A test that touches a control runs through `TestApplication.Run`.
 - `MorseCode.Controls.UI.Avalonia.Tests` runs on net10.0 and net11.0 against Avalonia 12, and on
-  net472, net6.0, and net8.0 against Avalonia 11. The tests that count allocated memory do not run on
-  net472, which has no method for that count.
+  net472 and net8.0 against Avalonia 11. The tests that count allocated memory do not run on net472,
+  which has no method for that count.
 - No library has a net11.0 build. The net11.0 build of a test project runs the build of the library
   that NuGet gives an app on net11.0.
+- An app on .NET 6 or .NET 7 takes the netstandard2.0 build of each library. No test project runs that
+  build.
 - `MorseCode.Controls.ViewModels.NetStandardClient` is a small netstandard2.0 library, and not a test
-  project. `MorseCode.Controls.ViewModels.Tests` runs it with the net6.0, net8.0, and net472 builds
+  project. `MorseCode.Controls.ViewModels.Tests` runs it with the net8.0 and net472 builds
   of the package, as NuGet does for an app that uses a netstandard2.0 library of view models. When
   you add a property with an `init` accessor to a public type of the package, set it there too.
 - Each WPF test makes a `DispatcherThread`, which runs a real dispatcher on a thread of its own.

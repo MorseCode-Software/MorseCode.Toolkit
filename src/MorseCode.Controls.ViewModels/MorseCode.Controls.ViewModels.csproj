@@ -6,7 +6,7 @@
         have each target that its other view models have.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;netstandard2.0</TargetFrameworks>
         <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>
