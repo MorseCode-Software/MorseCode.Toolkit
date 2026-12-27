@@ -1475,8 +1475,9 @@ Task("Verify-Published-Dependencies")
 // For each package here, this check reads each stable version from the feed. Each reference from the
 // assemblies of that version into an assembly of this repository must resolve against the packed
 // assemblies. The check fails for a missing type or member, and for a method that changed between
-// static and instance. It also fails for a type or a member that the published assembly cannot see. It
-// sees signatures only, and not a change of behavior.
+// static and instance. It also fails for a type or a member that the published assembly cannot see, and
+// for a signature with a modifier from a different assembly. See ModifierProblemOf. It sees signatures
+// only, and not a change of behavior.
 //
 // A published type can also implement an interface of this build, or derive from a class of it. It does
 // not refer to a member that this build adds there, and the runtime then refuses to load the type.
@@ -1650,6 +1651,22 @@ sealed class BuiltAssemblyResolver : DefaultAssemblyResolver
         }
 
         return assembly;
+    }
+
+    // The type that an assembly of this build forwards a type to, or null when it has the type itself, or
+    // is not in this build. The module of the forward reads its assemblies with this resolver too.
+    public TypeReference ForwardOf(string assemblyName, string typeName)
+    {
+        if (!this.images.ContainsKey(assemblyName))
+        {
+            return null;
+        }
+
+        var module = this.Resolve(new AssemblyNameReference(assemblyName, null)).MainModule;
+        var forward = module.ExportedTypes.FirstOrDefault(type => type.IsForwarder && type.FullName == typeName);
+        return forward == null
+            ? null
+            : new TypeReference(forward.Namespace, forward.Name, module, forward.Scope);
     }
 
     protected override void Dispose(bool disposing)
@@ -2014,7 +2031,7 @@ string TypeKeyOf(TypeReference type, IReadOnlyList<string> arguments) =>
         ByReferenceType reference => $"{TypeKeyOf(reference.ElementType, arguments)}&",
         PointerType pointer => $"{TypeKeyOf(pointer.ElementType, arguments)}*",
         IModifierType modifier =>
-            $"{TypeKeyOf(modifier.ElementType, arguments)} modifier({modifier.ModifierType.FullName})",
+            $"{TypeKeyOf(modifier.ElementType, arguments)} {ModifierNameOf(modifier)}",
         _ => type.FullName,
     };
 
@@ -2073,7 +2090,10 @@ string ProblemOfMember(MemberReference reference, string friend)
                     return $"missing method {method.FullName}";
                 }
 
-                return VisibilityProblemOf(
+                return ModifierProblemOf(
+                    what: $"method {method.FullName}",
+                    published: TypesInSignatureOf(method),
+                    built: TypesInSignatureOf(methodDefinition)) ?? VisibilityProblemOf(
                     what: $"method {method.FullName}",
                     visibility: VisibilityOf(
                         isPublic: methodDefinition.IsPublic ||
@@ -2090,7 +2110,10 @@ string ProblemOfMember(MemberReference reference, string friend)
                     return $"missing field {field.FullName}";
                 }
 
-                return VisibilityProblemOf(
+                return ModifierProblemOf(
+                    what: $"field {field.FullName}",
+                    published: new[] { field.FieldType },
+                    built: new[] { fieldDefinition.FieldType }) ?? VisibilityProblemOf(
                     what: $"field {field.FullName}",
                     visibility: VisibilityOf(
                         isPublic: fieldDefinition.IsPublic ||
@@ -2108,6 +2131,63 @@ string ProblemOfMember(MemberReference reference, string friend)
     {
         return $"{reference.FullName} does not resolve: {exception.Message}";
     }
+}
+
+IEnumerable<TypeReference> TypesInSignatureOf(MethodReference method) =>
+    method.Parameters.Select(parameter => parameter.ParameterType).Prepend(method.ReturnType);
+
+// The problem of a signature whose modifiers are not the same in the published assembly and in this
+// build, or null. A modifier is a type that the compiler puts in a signature as a mark, such as
+// IsExternalInit for an init accessor. Mono.Cecil finds a member by the names of the types. The runtime
+// compares the types themselves. Thus, when the mark comes from .NET on one side and from a package on
+// the other, the runtime does not find the member, and throws MissingMethodException.
+string ModifierProblemOf(
+    string what,
+    IEnumerable<TypeReference> published,
+    IEnumerable<TypeReference> built)
+{
+    var publishedModifiers = published.SelectMany(ModifiersIn).ToList();
+    var builtModifiers = built.SelectMany(ModifiersIn).ToList();
+    return publishedModifiers.SequenceEqual(builtModifiers)
+        ? null
+        : $"{what} has the modifiers {string.Join(", ", publishedModifiers)} in the published reference, and " +
+          $"{(builtModifiers.Count == 0 ? "none" : string.Join(", ", builtModifiers))} in this build";
+}
+
+// Each modifier in a type, from the outside in, with the assembly that has it.
+IEnumerable<string> ModifiersIn(TypeReference type) =>
+    type switch
+    {
+        IModifierType modifier => ModifiersIn(modifier.ElementType).Prepend(ModifierNameOf(modifier)),
+        GenericInstanceType instance => instance.GenericArguments.SelectMany(ModifiersIn),
+        FunctionPointerType function => function.Parameters
+            .Select(parameter => parameter.ParameterType)
+            .Prepend(function.ReturnType)
+            .SelectMany(ModifiersIn),
+        TypeSpecification specification => ModifiersIn(specification.ElementType),
+        _ => Enumerable.Empty<string>(),
+    };
+
+// A required modifier and an optional one are not the same to the runtime.
+string ModifierNameOf(IModifierType modifier) =>
+    $"{(modifier is RequiredModifierType ? "modreq" : "modopt")} {modifier.ModifierType.FullName} of " +
+    OwnerOf(modifier.ModifierType);
+
+// The assembly that has a type for a user of this build. It follows each type forward in the assemblies
+// of this build. Each assembly of .NET gives the same name, because .NET forwards its types between its
+// own assemblies, and one framework has a type in a different one than the next.
+string OwnerOf(TypeReference type)
+{
+    var name = type.Scope is AssemblyNameReference reference ? reference.Name : type.Module.Assembly.Name.Name;
+    if (name is "mscorlib" or "netstandard" or "System" || name.StartsWith("System.", StringComparison.Ordinal))
+    {
+        return ".NET";
+    }
+
+    var forward = type.Module.AssemblyResolver is BuiltAssemblyResolver resolver
+        ? resolver.ForwardOf(name, type.FullName)
+        : null;
+    return forward == null ? name : OwnerOf(forward);
 }
 
 Visibility VisibilityOf(bool isPublic, bool isInternal) =>

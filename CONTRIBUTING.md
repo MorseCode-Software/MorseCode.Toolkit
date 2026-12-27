@@ -582,9 +582,11 @@ each stable version of each package. It looks up every reference from their asse
 assembly of this repository in the assemblies that the build just packed. The check fails when a
 type or member is gone, changed between static and instance, or can't be seen by the caller. It also
 fails when a published type doesn't implement an abstract member of an interface or a base class
-that the build packed, because .NET then refuses to load the type. The failure names the published
-package, its version, the framework, and the member. CI runs it on every build. To run it on the
-packages that are already in `artifacts`, use:
+that the build packed, because .NET then refuses to load the type. The same goes for a signature
+whose modifier comes from another assembly than before: the setter of an `init` property names
+`IsExternalInit`, which .NET has on some frameworks and the package has on others. The failure names
+the published package, its version, the framework, and the member. CI runs it on every build. To run
+it on the packages that are already in `artifacts`, use:
 
 ```bash
 dotnet cake --target=Verify-Binary-Compatibility --exclusive
