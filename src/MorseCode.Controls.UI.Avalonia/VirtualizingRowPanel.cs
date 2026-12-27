@@ -36,8 +36,9 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         The panel makes containers only for the rows that show.
 ///     </para>
 ///     <para>
-///         In a parent that does not limit its length, the panel is as long as its rows, but not longer than the
-///         window. The panel then scrolls.
+///         In a parent that does not limit its length, the panel is as long as its rows. When the scroll viewer
+///         of the items control scrolls the panel, the panel is not longer than the window, and it scrolls. When
+///         no scroll viewer scrolls the panel, it makes a container for each row.
 ///     </para>
 ///     <para>
 ///         The panel gives a scroll viewer one irregular snap point for each row, in the direction of the list.
@@ -122,6 +123,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     // True when the last measure had no limit in the direction of the list.
     private bool isWithoutLimit;
+
+    // True when the last measure had no limit, and no scroll viewer scrolls the panel in the direction of the list.
+    // A row with no container cannot come then. Thus, each row has a container.
+    private bool showsEachRow;
 
     private EventHandler? scrollInvalidated;
 
@@ -634,9 +639,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         double screen = this.Along(size: availableSize);
 
         this.isWithoutLimit = double.IsInfinity(d: screen);
+        this.showsEachRow = this.isWithoutLimit && !this.IsScrolledAlong();
 
-        // A panel with no limit is as long as its rows, up to the length of the top level. Then, the panel scrolls.
-        if (this.isWithoutLimit)
+        // A panel with no limit is as long as its rows. When a scroll viewer scrolls the panel, the panel is not
+        // longer than the top level. When no scroll viewer does, the screen has no end, and each row is on it.
+        if (this.isWithoutLimit && !this.showsEachRow)
         {
             screen = this.LongestScreen();
         }
@@ -655,13 +662,15 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         if (count > 0)
         {
             (int anchor, double top) =
-                this.indexToShow >= 0 && this.indexToShow < count
-                    ? this.AnchorToShow(items: items, constraint: constraint, screen: screen)
-                    : this.IsAtTheEnd()
-                        ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
-                        : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
-                            ? this.AnchorAfterScroll(screen: screen)
-                            : (this.anchorIndex, this.anchorTop);
+                this.showsEachRow
+                    ? (0, 0.0)
+                    : this.indexToShow >= 0 && this.indexToShow < count
+                        ? this.AnchorToShow(items: items, constraint: constraint, screen: screen)
+                        : this.IsAtTheEnd()
+                            ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
+                            : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
+                                ? this.AnchorAfterScroll(screen: screen)
+                                : (this.anchorIndex, this.anchorTop);
 
             for (int layout = 0; layout < MostLayouts; layout++)
             {
@@ -752,10 +761,18 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             null => this.Along(size: this.viewport)
         };
 
+    // Avalonia scrolls the panel only when the items presenter of the panel is the child of a scroll presenter. That
+    // presenter gives the panel its two permissions only after the first measure of the panel. Thus, the panel reads
+    // them from the presenter.
+    private bool IsScrolledAlong() =>
+        this.GetVisualParent() is ItemsPresenter itemsPresenter
+        && itemsPresenter.GetVisualParent() is ScrollContentPresenter scrollPresenter
+        && (this.IsVertical ? scrollPresenter.CanVerticallyScroll : scrollPresenter.CanHorizontallyScroll);
+
     // A parent that gives no limit does not measure the panel again when only the length of the top level changes.
     private void OnTopLevelPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
     {
-        if (change.Property == TopLevel.ClientSizeProperty && this.isWithoutLimit)
+        if (change.Property == TopLevel.ClientSizeProperty && this.isWithoutLimit && !this.showsEachRow)
         {
             this.InvalidateMeasure();
         }
@@ -838,7 +855,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         double start = this.lengths.PositionOf(index: anchor) - top;
         int first = this.lengths.FirstIndexAt(distance: start);
-        int last = this.lengths.IndexAt(distance: start + screen);
+        int last = this.showsEachRow ? this.lengths.Count - 1 : this.lengths.IndexAt(distance: start + screen);
         List<int> outside = [.. this.measuring.Keys.Where(predicate: index => index < first || index > last)];
 
         foreach (int index in outside)
