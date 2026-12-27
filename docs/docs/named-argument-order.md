@@ -107,7 +107,10 @@ order can change what runs first. The title of the fix says which case you're in
 
 - **Put the arguments in the order of the parameters** when the new order can't change anything: no
   argument has an effect, or one has and every other one is a constant. Reading a variable, a
-  parameter, or a field has no effect. A cast that can throw, such as unboxing with `(int)value`,
+  parameter, or a field has no effect. From version 0.1.4, reading a static field of a type with a
+  static constructor counts as an effect, because the first read runs that constructor. The fix sees
+  a static constructor only in source code, and not in a compiled package. A cast that can throw,
+  such as unboxing with `(int)value`,
   counts as an effect. So does a delegate made from a method of an instance that can be null, such
   as `holder.Get` or `new Func<int>(holder.Get)`: it throws `ArgumentException` when `holder` is
   null, where reading `holder.Value` would throw `NullReferenceException`. A delegate from a static

@@ -70,6 +70,29 @@ internal sealed class NamedArgumentOrderCodeFixTests
             public Grid Inner { get; } = new();
         }
 
+        public static class First
+        {
+            public const int Limit = 3;
+
+            public static readonly int Value;
+
+            public static readonly Grid Shared = new();
+
+            static First() => Value = Calls.Next();
+        }
+
+        public static class Second
+        {
+            public static readonly int Value;
+
+            static Second() => Value = Calls.Next();
+        }
+
+        public static class Plain
+        {
+            public static readonly int Value = 4;
+        }
+
         public sealed class Grid
         {
             public int Rows = 2;
@@ -529,6 +552,26 @@ internal sealed class NamedArgumentOrderCodeFixTests
                     KeepsEvaluationKey, KeepsEvaluationKey
                 ],
                 ordering: CollectionOrdering.Matching);
+    }
+
+    // The first read of a static field runs the static constructor of its type. Thus, that read is an effect, also
+    // through a field of the value. With a second effect or a read, the title says that the order changes. Before,
+    // it said only that the fix puts the arguments in order. A constant does not run the static constructor. A type
+    // that has only initializers sets no time for them, thus a read of its field stays a read.
+    [Test]
+    [Arguments("Pair(b: Second.Value, a: First.Value)", InOrderAndChangesEvaluation)]
+    [Arguments("Pair(b: Second.Value, a: x)", InOrderAndChangesEvaluation)]
+    [Arguments("Pair(b: First.Shared.Rows, a: x)", InOrderAndChangesEvaluation)]
+    [Arguments("Pair(b: Second.Value, a: First.Limit)", InOrder)]
+    [Arguments("Pair(b: First.Limit, a: x)", InOrder)]
+    [Arguments("Pair(b: Plain.Value, a: x)", InOrder)]
+    public async Task AReadOfAStaticFieldIsAnEffectWhenItsTypeHasAStaticConstructor(string call, string title)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: $"        result = Calls.{call};").ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Title))
+            .IsEquivalentTo(expected: [title], ordering: CollectionOrdering.Matching);
     }
 
     // One argument declares a variable, and a different argument names it. A new order can put the use before the
