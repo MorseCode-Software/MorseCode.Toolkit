@@ -34,11 +34,11 @@ The control has a position for every item in the whole list. That gives you a sc
 right length, a scroll area of the right size, and a working `ScrollIntoView`, as with any list.
 
 The control's panel, `VirtualizingRowPanel`, makes containers for the positions that are on screen,
-and not for the whole list. The control watches those containers and reports two ranges in one value: the positions on
-screen, and a wider range that it wants rows for. Your view model turns the wider range into rows
-and hands them back: the rows, and the position of the first one. The control shows each row at its
-position. A position that has no row yet shows the `PlaceholderTemplate` instead, until the rows
-arrive.
+and not for the whole list. The control watches those containers and reports two ranges in one
+value: the positions on screen, and a wider range that it wants rows for. Your view model turns the
+wider range into rows and hands them back: the rows, and the position of the first one. The control
+shows each row at its position. A position that has no row yet shows the `PlaceholderTemplate`
+instead, until the rows arrive.
 
 ```text
  panel realizes containers ──► range ──► view model: Slice, then Map
@@ -549,10 +549,15 @@ the left and the right end of a horizontal list. Set `IsTabStop="False"` on the 
 list out of the tab order. A row view that can take the focus is still a tab stop. In a template of
 your own, set `IsTabStop="{TemplateBinding IsTabStop}"` on the `ScrollViewer` to keep the tab stop.
 
-From version 0.6.0 of the WPF package, the Tab key also goes to the rows that are not on screen, and
-the list scrolls to the row with the focus. The Tab key then leaves the list only after its last row.
-If the rows of a long list have controls that can take the focus, set
-`KeyboardNavigation.TabNavigation="Once"` on the control to go past the list with one press.
+In WPF, the Tab key also goes to the controls in rows that are not on screen, and the list scrolls
+to the row with the focus. The Tab key then leaves the list only after its last row, as long as the
+next row has its view. When the next row still shows the placeholder, the Tab key leaves the list
+there. Shift+Tab into the list goes to the row after the last one on screen, and not to the last row
+of the list.
+
+In a long list, that can be many stops. Set `KeyboardNavigation.TabNavigation="Once"` on the control
+to make the whole list one stop. The Tab key then reaches no control in a row, so use it for a list
+that people read, and not for one that they edit with the keyboard.
 
 ### Do not set `ItemsSource`
 
