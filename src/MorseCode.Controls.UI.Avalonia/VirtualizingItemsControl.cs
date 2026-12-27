@@ -292,6 +292,41 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         this.controller.ScrollIntoView(index: index);
     }
 
+    // Without this method, a call with an item goes to the method of ItemsControl, which scrolls through the base.
+    /// <summary>
+    ///     Scrolls the list so that an item shows. A list that does not show yet scrolls
+    ///     when it shows.
+    /// </summary>
+    /// <param name="item">The item, which is a row of the source.</param>
+    /// <remarks>
+    ///     <para>
+    ///         The method finds the first position whose row is equal to the item, and then
+    ///         does the same as <see cref="ScrollIntoView(int)" />. When no row of the source
+    ///         is equal to the item, the method does nothing. The source has a row only for
+    ///         the positions that it gave to the control. For a different position, call
+    ///         <see cref="ScrollIntoView(int)" />.
+    ///     </para>
+    ///     <para>
+    ///         This method hides <see cref="ItemsControl.ScrollIntoView(object)" />. Thus, call
+    ///         it on a variable of the type <see cref="VirtualizingItemsControl" />.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The call is not on the UI thread.
+    /// </exception>
+    public new void ScrollIntoView(object item)
+    {
+        this.VerifyAccess();
+
+        int index = this.items.IndexOf(value: item);
+
+        // A scroll to no position ends the wait of a request.
+        if (index >= 0)
+        {
+            this.ScrollIntoView(index: index);
+        }
+    }
+
     // The positions that show, and the positions that the control wants rows for. The control reports
     // them to the source.
     internal ReportedRange ReportedRange => this.controller.ReportedRange;

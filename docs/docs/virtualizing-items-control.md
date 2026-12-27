@@ -364,10 +364,14 @@ not been laid out yet, the control scrolls when the list shows. Call it on the U
 call on another thread throws an `InvalidOperationException`. In Avalonia, call it on a variable of
 the type `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls
 once, and does nothing while the list can't scroll. Rows that are higher than their placeholders can
-then leave the position off the screen. Pass the position, and not the item: the overload that takes
-an item comes from `ItemsControl`, and has the same limits. A call while a request is waiting ends
-the wait of the request, as a scroll by the user does: the list stays at the position of
-`ScrollIntoView` and scrolls again for its row, and the control does not report the request.
+then leave the position off the screen. A call while a request is waiting ends the wait of the
+request, as a scroll by the user does: the list stays at the position of `ScrollIntoView` and scrolls
+again for its row, and the control does not report the request.
+
+In Avalonia, you can also pass the item, with `ScrollIntoView(object)`. It goes to the first position
+whose row equals the item, and then does the same as a call with that position. It does nothing when
+no row equals the item, and a request that is waiting then goes on waiting. The control knows only the
+rows that the source gave it, so for a position that isn't loaded, pass the position.
 
 ### Scroll to a key
 

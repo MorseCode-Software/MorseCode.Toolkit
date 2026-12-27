@@ -255,8 +255,9 @@ that](#a-change-that-breaks-a-published-package) holds for them.
   the next edit above the key would take the list from the user, however much later it came.
 - **`CreateVirtualItemsSourceByKey` has its own name.** With a collection keyed by `int`, an
   overload by key and an overload by position would be the same method.
-- `ScrollIntoView(int)` hides the method of `ItemsControl`, because Avalonia does not make that one
-  virtual.
+- `ScrollIntoView(int)` and `ScrollIntoView(object)` hide the methods of `ItemsControl`, because
+  Avalonia does not make those virtual. An item with no row does not get to the controller, because a
+  scroll to no position would end the wait of a request.
 
 ### Containers and row views
 

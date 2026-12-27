@@ -564,6 +564,96 @@ public sealed class VirtualizingItemsControlTests
                 await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 0);
             });
 
+    // The method of ItemsControl that takes an item does nothing for a list that cannot scroll.
+    [Test]
+    [Arguments(CannotScroll.HiddenFromTheStart)]
+    [Arguments(CannotScroll.Hidden)]
+    public Task ScrollIntoViewOfAnItemOfAHiddenListScrollsWhenTheListShows(CannotScroll state) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                GivenRowsModel model = AllRows(count: 1000);
+
+                using ShownVirtual shown =
+                    state == CannotScroll.HiddenFromTheStart
+                        ? ShownVirtual.HiddenAtTheStart(model: model, buffer: 0)
+                        : new ShownVirtual(model: model, buffer: 0);
+
+                shown.List.IsVisible = false;
+                shown.Settle();
+                shown.List.ScrollIntoView(item: new VirtualRow(Position: 500));
+                shown.Settle();
+                shown.List.IsVisible = true;
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 9820);
+            });
+
+    // The list has the row two times.
+    [Test]
+    public Task ScrollIntoViewOfAnItemGoesToItsFirstPosition() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualRow twice = new(Position: 1000);
+                GivenRowsModel model = new();
+
+                model.Give(
+                    value: new VirtualRows(
+                        TotalCount: 1000,
+                        Offset: 0,
+                        Items:
+                        [
+                            .. Enumerable.Range(start: 0, count: 1000)
+                                .Select(
+                                    selector: position =>
+                                        position is 300 or 600 ? twice : new VirtualRow(Position: position))
+                        ]));
+
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                shown.List.ScrollIntoView(item: twice);
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 5820);
+            });
+
+    // Row 500 is in the list, but the source did not give it. For the control, that is the same as an item that is
+    // not in the list. A call for no position ends the wait of a request, and this call must not.
+    [Test]
+    [Arguments(500)]
+    [Arguments(5000)]
+    public Task ScrollIntoViewOfAnItemWithNoRowDoesNothingAndKeepsTheRequestThatWaits(int position) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                shown.List.IsVisible = false;
+                model.Request(position: 700);
+                shown.Settle();
+
+                shown.List.ScrollIntoView(item: new VirtualRow(Position: position));
+                shown.List.IsVisible = true;
+                shown.Settle();
+
+                await Assert.That(Texts(shown: shown)).Contains(expected: "Row 700");
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [700], ordering: CollectionOrdering.Matching);
+            });
+
+    [Test]
+    public Task ScrollIntoViewOfAnItemOnAnotherThreadThrows() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualizingItemsControl list = new() { Source = AllRows(count: 1000) };
+
+                await Assert.That(
+                        () => Task.Run(action: () => list.ScrollIntoView(item: new VirtualRow(Position: 500))))
+                    .Throws<InvalidOperationException>();
+            });
+
     // The newer of a request and a call of ScrollIntoView wins, also while the list does not show. Each row
     // is there, thus only the hidden list makes the two wait.
     [Test]
