@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using MorseCode.Controls.UI.Tests;
+using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -18,6 +22,9 @@ namespace MorseCode.Controls.UI.Wpf.Tests;
 /// </summary>
 public sealed class VirtualizingItemsControlScrollTests
 {
+    // The position that rows above it can push off the screen.
+    private const int HeldPosition = 103;
+
     [Test]
     public async Task ARequestMadeBeforeTheControlIsBoundScrollsAndIsCleared()
     {
@@ -524,5 +531,187 @@ public sealed class VirtualizingItemsControlScrollTests
 
         await Assert.That(model.ScrollReports)
             .IsEquivalentTo(expected: [500, 500], ordering: CollectionOrdering.Matching);
+    }
+
+    // The position has its row, and the positions above it on the screen have placeholders. Their rows are higher and push
+    // the position off the screen. The control reports the request when it shows the row, and not again later.
+    [Test]
+    [MatrixDataSource]
+    public async Task ARowStaysOnTheScreenWhenHigherRowsComeAboveIt(
+        [Matrix(true, false)] bool isRequest,
+        [Matrix(true, false)] bool isPanelOfWpf,
+        [Matrix(200, 400)] int screenHeight)
+    {
+        VirtualModel model = new(total: 1000);
+
+        (double before, int placeholdersBefore, int reportsBefore, double after, int placeholdersAfter) =
+            await ShownVirtual.Run(
+                model: model,
+                options: OptionsWithHigherRowsAbove(isPanelOfWpf: isPanelOfWpf),
+                test: shown =>
+                {
+                    ShowWithPlaceholdersAbove(model: model, shown: shown, screenHeight: screenHeight);
+                    AskForTheHeldPosition(model: model, shown: shown, isRequest: isRequest);
+
+                    double top = TopOf(shown: shown, position: HeldPosition);
+                    int placeholders = PlaceholdersOf(shown: shown);
+                    int reports = model.ScrollReports.Count;
+
+                    model.Release();
+                    shown.Settle();
+
+                    return (top, placeholders, reports, TopOf(shown: shown, position: HeldPosition),
+                        PlaceholdersOf(shown: shown));
+                });
+
+        await Assert.That(before).IsBetween(minimum: 0, maximum: screenHeight - 20);
+        await Assert.That(placeholdersBefore).IsGreaterThan(minimum: 0);
+        await Assert.That(placeholdersAfter).IsEqualTo(expected: 0);
+        await Assert.That(after).IsBetween(minimum: 0, maximum: screenHeight - 20);
+        await Assert.That(reportsBefore).IsEqualTo(expected: isRequest ? 1 : 0);
+        await Assert.That(model.ScrollReports.Count).IsEqualTo(expected: reportsBefore);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AListThatTheUserScrolledStaysWhenHigherRowsCome(bool isRequest)
+    {
+        VirtualModel model = new(total: 1000);
+
+        double offset =
+            await ShownVirtual.Run(
+                model: model,
+                options: OptionsWithHigherRowsAbove(isPanelOfWpf: false),
+                test: shown =>
+                {
+                    ShowWithPlaceholdersAbove(model: model, shown: shown, screenHeight: 200);
+                    AskForTheHeldPosition(model: model, shown: shown, isRequest: isRequest);
+                    shown.ScrollTo(offset: 200);
+                    model.Release();
+                    shown.Settle();
+
+                    return shown.Scroller.VerticalOffset;
+                });
+
+        await Assert.That(offset).IsEqualTo(expected: 200);
+    }
+
+    // The control showed the held position and then went to position 700 for a new request, which the view model
+    // withdraws. The rows that come then do not bring back the held position.
+    [Test]
+    public async Task ARequestThatIsWithdrawnLeavesNoEarlierPosition()
+    {
+        GivenRowsModel model = new();
+
+        (double topOfTheFirst, double topOfTheSecond) =
+            await ShownVirtual.Run(
+                model: model,
+                test: shown =>
+                {
+                    Give(first: 100, count: 20);
+                    model.Request(value: RequestFor(position: HeldPosition, number: 0));
+                    shown.Settle();
+
+                    double first = TopOf(shown: shown, position: HeldPosition);
+
+                    model.Request(value: RequestFor(position: 700, number: 1));
+                    shown.Settle();
+                    model.Request(value: Maybe<ScrollRequest>.None);
+                    Give(first: 680, count: 40);
+
+                    return (first, TopOf(shown: shown, position: 700));
+
+                    void Give(int first, int count)
+                    {
+                        model.Give(
+                            value: new VirtualRows(
+                                TotalCount: 1000,
+                                Offset: first,
+                                Items:
+                                [
+                                    .. Enumerable.Range(start: first, count: count)
+                                        .Select(selector: static position => new VirtualRow(Position: position))
+                                ]));
+
+                        shown.Settle();
+                    }
+                });
+
+        await Assert.That(topOfTheFirst).IsBetween(minimum: 0, maximum: 180);
+        await Assert.That(topOfTheSecond).IsBetween(minimum: 0, maximum: 180);
+
+        return;
+
+        static Maybe<ScrollRequest> RequestFor(int position, long number) =>
+            Maybe<ScrollRequest>.Some(value: new ScrollRequest(Position: position, Number: number, Attempt: 0));
+    }
+
+    // The rows before position 100 are 60 high, and the others are 20.
+    private static VirtualOptions OptionsWithHigherRowsAbove(bool isPanelOfWpf) =>
+        new()
+        {
+            Panel =
+                isPanelOfWpf
+                    ? Maybe<Func<ItemsPanelTemplate>>.Some(
+                        value: static () => ShownVirtual.PanelTemplate<VirtualizingStackPanel>())
+                    : Maybe<Func<ItemsPanelTemplate>>.None,
+            Prepare =
+                static list =>
+                {
+                    FrameworkElementFactory view = new(type: typeof(RowText));
+
+                    view.SetBinding(
+                        dp: FrameworkElement.HeightProperty,
+                        binding: new Binding(path: nameof(VirtualRow.Position)) { Converter = new HeightOfPosition() });
+
+                    list.ItemTemplate = new DataTemplate { VisualTree = view };
+                }
+        };
+
+    // The rows from position 100 are there, and the list is at its start. The model gives no row until its release.
+    private static void ShowWithPlaceholdersAbove(VirtualModel model, ShownVirtual shown, int screenHeight)
+    {
+        shown.Parent.Height = screenHeight;
+        shown.Settle();
+        shown.List.ScrollIntoView(index: 300);
+        shown.Settle();
+        shown.List.ScrollIntoView(index: 100);
+        shown.Settle();
+        model.Hold();
+        shown.ScrollTo(offset: 0);
+    }
+
+    private static void AskForTheHeldPosition(VirtualModel model, ShownVirtual shown, bool isRequest)
+    {
+        if (isRequest)
+        {
+            model.Request(position: HeldPosition);
+        }
+        else
+        {
+            shown.List.ScrollIntoView(index: HeldPosition);
+        }
+
+        shown.Settle();
+    }
+
+    // The start of the position from the start of the screen of the list, or NaN for a position with no container.
+    private static double TopOf(ShownVirtual shown, int position) =>
+        shown.List.ItemContainerGenerator.ContainerFromIndex(index: position) is FrameworkElement row
+            ? row.TranslatePoint(point: default, relativeTo: shown.List).Y
+            : double.NaN;
+
+    private static int PlaceholdersOf(ShownVirtual shown) =>
+        shown.Texts.Count(predicate: static text => text == ShownVirtual.Placeholder);
+
+    // ReSharper disable once InheritdocConsiderUsage - The summary of IValueConverter does not say what this one gives.
+    private sealed class HeightOfPosition : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            value is < 100 ? 60.0 : 20.0;
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            throw new NotSupportedException();
     }
 }

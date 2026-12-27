@@ -55,6 +55,5 @@ internal sealed class GivenRowsModel : IVirtualItemsSource
     ///     control handled.
     /// </summary>
     /// <param name="value">The request, or none.</param>
-    // ReSharper disable once UnusedMember.Global - The tests of the two frameworks share this file, and only those of Avalonia use this method.
     public void Request(Maybe<ScrollRequest> value) => this.requestCellSink.Send(value: value);
 }
