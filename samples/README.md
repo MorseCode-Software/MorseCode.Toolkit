@@ -56,6 +56,13 @@ The [sample application page](../docs/docs/sample-app.md) explains what to read 
   button, with the pointer events of Avalonia, scrolls the list hundreds of thousands of positions
   to the row that the view model asked for, and builds only the rows it lands on.
 
-No test starts the WPF app. The samples workflow only builds and inspects it.
+`samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Wpf.Tests` runs the WPF app with its real
+window, which shows for a moment. It runs only on Windows, as in the samples workflow. It checks the
+rows and the header at the start, clicks the button, checks the row that the jump reaches, and checks
+that the app disposes the view model when it exits. On another system, name the first test project:
+
+```bash
+dotnet test --project samples/Workbench/MorseCode.Toolkit.Samples.Workbench.Tests
+```
 
 A change under `src/` does not affect a sample until someone changes the version that it pins.

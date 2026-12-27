@@ -17,6 +17,7 @@
     -->
     <ItemGroup>
         <InternalsVisibleTo Include="MorseCode.Toolkit.Samples.Workbench.Tests"/>
+        <InternalsVisibleTo Include="MorseCode.Toolkit.Samples.Workbench.Wpf.Tests"/>
     </ItemGroup>
 
     <ItemGroup>
