@@ -4151,7 +4151,7 @@ internal sealed class ContinuationAnalyzerTests
                 keySelector: static rule => rule.Id,
                 elementSelector: static rule => rule.DefaultSeverity);
 
-        await Assert.That(severities.Keys.OrderBy(keySelector: static id => id))
+        await Assert.That(severities.Keys.OrderBy(keySelector: static id => id, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(
                 expected: ["MC1001", "MC1002", "MC1003", "MC1004", "MC1005", "MC1006", "MC1007"],
                 ordering: CollectionOrdering.Matching);
