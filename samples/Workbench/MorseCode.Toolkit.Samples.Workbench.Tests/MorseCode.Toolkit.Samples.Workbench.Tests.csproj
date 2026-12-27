@@ -28,6 +28,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\MorseCode.Toolkit.Samples.Workbench\MorseCode.Toolkit.Samples.Workbench.csproj"/>
+        <ProjectReference Include="..\MorseCode.Toolkit.Samples.Workbench.ViewModels\MorseCode.Toolkit.Samples.Workbench.ViewModels.csproj"/>
     </ItemGroup>
 
 </Project>

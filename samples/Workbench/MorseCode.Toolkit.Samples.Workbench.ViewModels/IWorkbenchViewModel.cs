@@ -8,7 +8,7 @@ namespace MorseCode.Toolkit.Samples.Workbench;
 ///     What the main window shows: a long list, and the counts of the row view models.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage - The summary of IViewModel does not say what the main window shows.
-internal interface IWorkbenchViewModel : IViewModel
+public interface IWorkbenchViewModel : IViewModel
 {
     /// <summary>
     ///     Gets the number of positions in the whole list.
