@@ -11,6 +11,7 @@ using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -70,7 +71,9 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     </para>
 ///     <para>
 ///         For a row template that uses its view again, the control keeps the view of a row that
-///         leaves the screen. It gives the view to the next row that comes on the screen.
+///         leaves the screen. It gives the view to the next row that comes on the screen. With no
+///         row template, it does this for each template that Avalonia finds for a row, and a row
+///         gets only a view that a row of its type used.
 ///         <see cref="RecyclesRowViews" /> stops this.
 ///     </para>
 ///     <para>
@@ -128,14 +131,16 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // Follows the source, decides when to scroll, and reports the positions that show.
     private readonly VirtualListController controller;
 
-    // The row views that left a container, for the next row that comes on the screen. A view goes in
-    // only when it leaves a container, and one comes out when a container gets a row. Thus, the
-    // control keeps no more views than the panel has containers with no row view. It needs no limit.
-    private readonly Stack<Control> rowViews = new();
-
     // The template that makes the template of each presenter in place of the row template, or null
     // when the control does not keep row views.
     private RowViewTemplate? rowViewTemplate;
+
+    // The same for each template that Avalonia finds for a row, when the control has no row template. One template
+    // can match rows of different types, as a view locator does, and it does not always look at the view that it
+    // gets. Thus, each type of row has its own views. An entry goes with its template, so a change of the
+    // DataTemplates of an app leaves no views here.
+    private ConditionalWeakTable<IRecyclingDataTemplate, Dictionary<Type, RowViewTemplate>> foundRowViewTemplates =
+        new();
 
     // The scroll viewer that the control watches for a scroll of the user.
     private ScrollViewer? scroller;
@@ -312,7 +317,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     internal ReportedRange ReportedRange => this.controller.ReportedRange;
 
     // The row views that the control keeps now. A test reads them.
-    internal IReadOnlyCollection<Control> KeptRowViews => this.rowViews;
+    internal IReadOnlyCollection<Control> KeptRowViews => this.rowViewTemplate?.Kept ?? [];
 
     private IDataTemplate EffectivePlaceholderTemplate => this.PlaceholderTemplate ?? DefaultPlaceholderTemplate;
 
@@ -331,13 +336,22 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // for the presenter, which gives the row template a view to use again. Only a row template that
     // uses its view again can use such a view. A template that does not says that each row needs a
     // view of its own.
-    private IDataTemplate? RowTemplateFor(ContentPresenter presenter)
+    private IDataTemplate? RowTemplateFor(ContentPresenter presenter, object? row)
     {
         IDataTemplate? itemTemplate = this.EffectiveItemTemplate;
 
+        if (itemTemplate is null && this.RecyclesRowViews)
+        {
+            this.rowViewTemplate = null;
+
+            return row is null ? null : this.FoundRowViewTemplateFor(row: row)?.For(presenter: presenter);
+        }
+
+        this.foundRowViewTemplates =
+            new ConditionalWeakTable<IRecyclingDataTemplate, Dictionary<Type, RowViewTemplate>>();
+
         if (!this.RecyclesRowViews || itemTemplate is not IRecyclingDataTemplate rowTemplate)
         {
-            this.rowViews.Clear();
             this.rowViewTemplate = null;
 
             return itemTemplate;
@@ -347,11 +361,31 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         if (this.rowViewTemplate is null
             || !ReferenceEquals(objA: this.rowViewTemplate.RowTemplate, objB: rowTemplate))
         {
-            this.rowViews.Clear();
-            this.rowViewTemplate = new RowViewTemplate(owner: this, rowTemplate: rowTemplate);
+            this.rowViewTemplate = new RowViewTemplate(rowTemplate: rowTemplate);
         }
 
         return this.rowViewTemplate.For(presenter: presenter);
+    }
+
+    // The template of the control for the template that Avalonia finds for the row. A template that does not use its
+    // view again, or no template, is for the presenter to find.
+    private RowViewTemplate? FoundRowViewTemplateFor(object row)
+    {
+        if (this.FindDataTemplate(data: row) is not IRecyclingDataTemplate found)
+        {
+            return null;
+        }
+
+        Dictionary<Type, RowViewTemplate> byType =
+            this.foundRowViewTemplates.GetValue(key: found, createValueCallback: static _ => []);
+
+        if (!byType.TryGetValue(key: row.GetType(), value: out RowViewTemplate? template))
+        {
+            template = new RowViewTemplate(rowTemplate: found);
+            byType.Add(key: row.GetType(), value: template);
+        }
+
+        return template;
     }
 
     // The template that shows a row: ItemTemplate, or a template for DisplayMemberBinding. The base makes
@@ -417,6 +451,26 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
             // Each container gets its template again, as it does for a new row template.
             this.areContainersChanging = true;
             this.RefreshContainers();
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToLogicalTree(e: e);
+
+        if (this.EffectiveItemTemplate is not null)
+        {
+            return;
+        }
+
+        // The new parents can have other templates. A row with the same template keeps its view.
+        foreach (ContentPresenter presenter in this.GetRealizedContainers().OfType<ContentPresenter>())
+        {
+            if (presenter.Content is { } row and not RowPlaceholder and not Control)
+            {
+                presenter.ContentTemplate = this.RowTemplateFor(presenter: presenter, row: row);
+            }
         }
     }
 
@@ -487,7 +541,9 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         {
             case ContentPresenter presenter:
                 presenter.ContentTemplate =
-                    isPlaceholder ? this.EffectivePlaceholderTemplate : this.RowTemplateFor(presenter: presenter);
+                    isPlaceholder
+                        ? this.EffectivePlaceholderTemplate
+                        : this.RowTemplateFor(presenter: presenter, row: item);
 
                 break;
             case ContentControl control:
@@ -502,12 +558,12 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     {
         // The template of the control builds nothing for no content. Thus, the row view leaves the
         // presenter when the base clears the content, and no template builds a view for null.
-        if (container is ContentPresenter keeper && this.HasRowViewTemplate(presenter: keeper))
+        if (container is ContentPresenter keeper && this.RowViewTemplateOf(presenter: keeper) is { } template)
         {
             Control? rowView = keeper.Child;
 
             base.ClearContainerForItemOverride(container: container);
-            this.Keep(rowView: rowView);
+            template.Keep(rowView: rowView);
 
             return;
         }
@@ -597,12 +653,9 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
 
         // A row view that a placeholder replaces leaves its presenter here, with no clear of the
         // container.
-        Control? leaving =
-            itemChange.After is RowPlaceholder
-            && container is ContentPresenter keeper
-            && this.HasRowViewTemplate(presenter: keeper)
-                ? keeper.Child
-                : null;
+        ContentPresenter? keeper = container as ContentPresenter;
+        RowViewTemplate? templateBefore = keeper is null ? null : this.RowViewTemplateOf(presenter: keeper);
+        Control? leaving = itemChange.After is RowPlaceholder ? keeper?.Child : null;
 
         // The presenter builds its view at each of the two changes. The placeholder template accepts
         // each item, and a row template with bindings accepts only a row. Thus, the order is the one in
@@ -615,44 +668,43 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         else
         {
             IDataTemplate? rowTemplate =
-                container is ContentPresenter presenter
-                    ? this.RowTemplateFor(presenter: presenter)
+                keeper is not null
+                    ? this.RowTemplateFor(presenter: keeper, row: itemChange.After)
                     : this.EffectiveItemTemplate;
+
+            // The row has a different template from the row before. With the content first, the presenter builds a
+            // view for the new row with a template that it finds itself, and then a second one. With no content, it
+            // builds nothing, and the view of the row before can go to a different row.
+            if (templateBefore is not null
+                && this.EffectiveItemTemplate is null
+                && !ReferenceEquals(objA: rowTemplate, objB: keeper?.ContentTemplate))
+            {
+                leaving = keeper?.Child;
+                container.SetCurrentValue(property: content, value: null);
+                container.SetValue(property: contentTemplate, value: rowTemplate);
+            }
 
             container.SetCurrentValue(property: content, value: itemChange.After);
             container.SetValue(property: contentTemplate, value: rowTemplate);
         }
 
         container.DataContext = itemChange.After;
-        this.Keep(rowView: leaving);
+        templateBefore?.Keep(rowView: leaving);
 
         return true;
     }
 
-    // True when the presenter shows its row through the template of the control, from which the
-    // control can keep the row view.
-    private bool HasRowViewTemplate(ContentPresenter presenter) =>
-        presenter.ContentTemplate is PresenterTemplate template
-        && ReferenceEquals(objA: template.RowViewTemplate, objB: this.rowViewTemplate);
-
-    // Keeps a row view that left its presenter. A view that has a parent is in use: the row template
-    // gave the same view to the next content of the presenter. A presenter of the control can also show
-    // a view of a different template, for an item that the row template does not match. Only a view
-    // that the row template built can go to a row.
-    private void Keep(Control? rowView)
-    {
-        if (rowView is null
-            || rowView.Parent is not null
-            || rowView.GetVisualParent() is not null
-            || this.rowViewTemplate?.Built(view: rowView) != true)
-        {
-            return;
-        }
-
-        this.rowViews.Push(item: rowView);
-    }
-
-    private Control? TakeKeptRowView() => this.rowViews.Count > 0 ? this.rowViews.Pop() : null;
+    // The template of the control through which the presenter shows its row, and from which the control can keep the
+    // row view. It is null for a template from before a change of the row template.
+    private RowViewTemplate? RowViewTemplateOf(ContentPresenter presenter) =>
+        presenter.ContentTemplate is PresenterTemplate { RowViewTemplate: { } template }
+        && (ReferenceEquals(objA: template, objB: this.rowViewTemplate)
+            || (this.foundRowViewTemplates.TryGetValue(
+                    key: template.RowTemplate,
+                    value: out Dictionary<Type, RowViewTemplate>? byType)
+                && byType.ContainsValue(value: template)))
+            ? template
+            : null;
 
     // True when the scroll viewer of the list shows the container of the position in full, or shows nothing else.
     bool IVirtualListView.IsOnTheScreen(int position)
@@ -937,14 +989,12 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // Gives the row template a kept view when the presenter gives it no view. The row template decides
     // what it does with the view, as it does for a presenter. Each presenter gets a template of its own
     // from this template.
-    private sealed class RowViewTemplate(in VirtualizingItemsControl owner, in IRecyclingDataTemplate rowTemplate)
-        : IRecyclingDataTemplate
+    private sealed class RowViewTemplate(in IRecyclingDataTemplate rowTemplate) : IRecyclingDataTemplate
     {
-        private readonly VirtualizingItemsControl owner = owner;
-
-        // The table keeps no presenter alive, and the template of a presenter refers to its presenter.
-        // No code removes an entry. The entry goes when the garbage collector frees its presenter.
-        private readonly ConditionalWeakTable<ContentPresenter, PresenterTemplate> presenterTemplates = new();
+        // The row views that left a container, for the next row of this template that comes on the screen. A view goes
+        // in only when it leaves a container, and one comes out when a container gets a row. Thus, this keeps no more
+        // views than the panel had containers. It needs no limit.
+        private readonly Stack<Control> kept = new();
 
         // The views that the row template gave this template. The table keeps no view alive, and a view
         // of an earlier row template is not in it. No code removes an entry. The entry goes when the
@@ -970,7 +1020,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
                 return null;
             }
 
-            Control? view = this.RowTemplate.Build(data: data, existing: existing ?? this.owner.TakeKeptRowView());
+            Control? view = this.RowTemplate.Build(data: data, existing: existing ?? this.TakeKept());
 
             if (view is not null)
             {
@@ -980,18 +1030,31 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
             return view;
         }
 
+        public IReadOnlyCollection<Control> Kept => this.kept;
+
         public bool Built(Control view) => this.builtViews.TryGetValue(key: view, value: out _);
 
-        public PresenterTemplate For(ContentPresenter presenter)
+        // Keeps a row view that left its presenter. A view that has a parent is in use: the row template
+        // gave the same view to the next content of the presenter. A presenter of the control can also show
+        // a view of a different template, for an item that the row template does not match. Only a view
+        // that the row template built can go to a row.
+        public void Keep(Control? rowView)
         {
-            if (!this.presenterTemplates.TryGetValue(key: presenter, value: out PresenterTemplate? template))
+            if (rowView is { Parent: null } && rowView.GetVisualParent() is null && this.Built(view: rowView))
             {
-                template = new PresenterTemplate(rowViewTemplate: this, presenter: presenter);
-                this.presenterTemplates.Add(key: presenter, value: template);
+                this.kept.Push(item: rowView);
             }
-
-            return template;
         }
+
+        private Control? TakeKept() => this.kept.Count > 0 ? this.kept.Pop() : null;
+
+        // Only the presenter keeps its template. A table here, with the presenter as the key, would keep this template
+        // and its views alive as long as the presenter, because the template of the presenter refers to this one.
+        public PresenterTemplate For(ContentPresenter presenter) =>
+            presenter.ContentTemplate is PresenterTemplate template
+            && ReferenceEquals(objA: template.RowViewTemplate, objB: this)
+                ? template
+                : new PresenterTemplate(rowViewTemplate: this, presenter: presenter);
     }
 
     // The template of one presenter. A presenter of Avalonia 12 that joins the tree again gives its

@@ -90,7 +90,7 @@ StreamSink<int> scrollToStreamSink = Stream.CreateSink<int>();
 
 IVirtualItemsSource source = output.CreateVirtualItemsSource(
     collection: collection,
-    project: key => new RowViewModel(key, /* bindables built from collection.StateCell(key) */),
+    project: key => RowViewModel.Create(bindingScheduler, collection.StateCell(key)),
     onEvicted: static row => row.Dispose(),
     scrollRequestsStream: scrollToStreamSink);
 
@@ -98,6 +98,34 @@ IBindableAction<int> scrollToAction = output.BindableFactory.CreateBindableActio
 ```
 
 Expose `source` on your view model interface.
+
+A row is a view model of its own, with an `output` of its own. Give it a `Create` method that calls
+`ViewModelBase.CreateBase`, and make its bindable values there:
+
+```csharp
+public sealed class RowViewModel : ViewModelBase, IRowViewModel
+{
+    private RowViewModel(ViewModelBase viewModelBase, IOneWayBindableValue<string> title)
+        : base(viewModelBase) =>
+        this.Title = title;
+
+    public IOneWayBindableValue<string> Title { get; }
+
+    public static RowViewModel Create(IBindingScheduler bindingScheduler, Cell<Maybe<Order>> orderCell) =>
+        ViewModelBase.CreateBase(bindingScheduler, (output, construct) =>
+        {
+            Cell<string> titleCell = orderCell.Map(static maybeOrder =>
+                maybeOrder.Match(onSome: static order => order.Title, onNone: static () => ""));
+            IOneWayBindableValue<string> title = output.BindableFactory.CreateOneWay(titleCell);
+
+            return construct.Construct(viewModelBase => new RowViewModel(viewModelBase, title));
+        });
+}
+```
+
+Don't use the `output` of the list inside `project`. The list asks for its rows after its view model
+is complete, and that `output` then throws an `InvalidOperationException`. The
+[sample application](sample-app.md) has a complete list with such rows.
 
 `Map` builds a row for a key the first time the key is inside the slice. It keeps the row for a
 key that has left until more than `retainedBeyondTheView` keys have left (512 by default), and
@@ -132,7 +160,7 @@ carries the type of your rows, and your view model can read the report and the r
 ```csharp
 IVirtualItemsSource<RowViewModel> source = output.CreateVirtualItemsSource(
     collection: collection,
-    project: key => new RowViewModel(key),
+    project: key => RowViewModel.Create(bindingScheduler, collection.StateCell(key)),
     scrollRequestsStream: scrollToStreamSink);
 
 Cell<IReadOnlyList<RowViewModel>> onScreenCell = source.VisibleRowsCell;
@@ -310,7 +338,8 @@ comes in one transaction with a clear or a report, the request wins.
 Code runs the action with `scrollToAction.Execute(position)`, and a view binds a `Command` to it as it
 does to any `ICommand`.
 
-The scroll brings the position into view, as `ScrollIntoView` does.
+The scroll brings the position into view, as `ScrollIntoView` does. With the default panel, it
+scrolls only the list itself, and not a `ScrollViewer` around the control.
 
 These rules hold for every request:
 
@@ -335,9 +364,10 @@ not been laid out yet, the control scrolls when the list shows. Call it on the U
 call on another thread throws an `InvalidOperationException`. In Avalonia, call it on a variable of
 the type `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls
 once, and does nothing while the list can't scroll. Rows that are higher than their placeholders can
-then leave the position off the screen. A call while a request is waiting ends the wait of the
-request, as a scroll by the user does: the list stays at the position of `ScrollIntoView` and
-scrolls again for its row, and the control does not report the request.
+then leave the position off the screen. Pass the position, and not the item: the overload that takes
+an item comes from `ItemsControl`, and has the same limits. A call while a request is waiting ends
+the wait of the request, as a scroll by the user does: the list stays at the position of
+`ScrollIntoView` and scrolls again for its row, and the control does not report the request.
 
 ### Scroll to a key
 
@@ -351,7 +381,7 @@ StreamSink<OrderId> scrollToStreamSink = Stream.CreateSink<OrderId>();
 
 IVirtualItemsSource source = output.CreateVirtualItemsSourceByKey(
     collection: collection,
-    project: key => new RowViewModel(key, /* ... */),
+    project: key => RowViewModel.Create(bindingScheduler, collection.StateCell(key)),
     onEvicted: static row => row.Dispose(),
     scrollRequestsStream: scrollToStreamSink);
 ```
@@ -407,10 +437,17 @@ and a `FuncDataTemplate` created with `supportsRecycling: true`. If the row temp
 an item, for example a typed template and an item of another type, Avalonia shows that item with a
 template it finds itself, and the control doesn't give that view to another row.
 
+In Avalonia, a list with no `ItemTemplate` and no `DisplayMemberBinding` shows each row with the
+template that Avalonia finds for its type, for example in the `DataTemplates` of the window. The
+control reuses those views too, when the template reuses its view. A row only gets a view that a row
+of the same type used.
+
 A view that another row used keeps any state that isn't bound: a selection in a text box, the scroll
 position of an inner list, or a running animation. If a row view has state like that and you can't
 bind it, set `RecyclesRowViews` to `False`. Every row that scrolls in then gets a new view. In WPF,
 this property sets the `VirtualizingPanel.VirtualizationMode` of the control, so don't set that one.
+With a panel of WPF in `ItemsPanel`, such as `VirtualizingStackPanel`, set `RecyclesRowViews` before
+the list shows. That panel throws an `InvalidOperationException` when the property changes later.
 
 For performance, keep the row view small: put few controls in it.
 

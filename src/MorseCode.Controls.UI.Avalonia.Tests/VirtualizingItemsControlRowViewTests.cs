@@ -10,6 +10,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
@@ -288,6 +289,123 @@ public sealed class VirtualizingItemsControlRowViewTests
                     .IsEquivalentTo(
                         expected: Rows(first: 100, count: RowsOnTheScreen),
                         ordering: CollectionOrdering.Matching);
+            });
+
+    // With no row template, Avalonia finds a template by the type of each row. The rows are of two types. The first
+    // steps make the containers that the panel keeps beyond the screen, and each of them needs a view.
+    [Test]
+    public Task AScrollBuildsNoRowViewForTemplatesThatAvaloniaFinds() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownTypes shown = new(ViewFor<EvenRow>(), ViewFor<OddRow>());
+                shown.ScrollTo(row: 30);
+                shown.ScrollTo(row: 0);
+                shown.Built.Clear();
+                bool isCorrect = true;
+
+                for (int row = 3; row < 300; row += 3)
+                {
+                    shown.ScrollTo(row: row);
+                    isCorrect &= shown.EachRowHasAViewOfItsType();
+                }
+
+                await Assert.That(isCorrect).IsTrue();
+                await Assert.That(shown.Built.Count).IsEqualTo(expected: 0);
+            });
+
+    // The template says that each row needs a view of its own, or the app says it for the list.
+    [Test]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    public Task ATemplateThatAvaloniaFindsBuildsAViewForEachRowWhenItMust(
+        bool templateRecycles,
+        bool listRecycles) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownTypes shown = new(ViewFor<object>(supportsRecycling: templateRecycles));
+                shown.List.RecyclesRowViews = listRecycles;
+                shown.Settle();
+                shown.Built.Clear();
+                shown.ScrollTo(row: 100);
+
+                await Assert.That(shown.EachRowHasAViewOfItsType()).IsTrue();
+                await Assert.That(shown.Built.Count).IsGreaterThanOrEqualTo(minimum: RowsOnTheScreen);
+            });
+
+    // The template matches rows of all types, as a view locator does, and gives back each view that it gets. A row
+    // must not get the view of a row of a different type, also when a row changes its type in place.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task ATemplateForRowsOfAllTypesGetsOnlyAViewOfTheSameType(bool changesInPlace) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                using ShownTypes shown = new(ViewFor<object>());
+
+                if (changesInPlace)
+                {
+                    shown.ExchangeTheTypes();
+                }
+                else
+                {
+                    shown.GiveRunsOfOneType();
+                    shown.ScrollTo(row: 20);
+                    shown.ScrollTo(row: 45);
+                }
+
+                await Assert.That(shown.EachRowHasAViewOfItsType()).IsTrue();
+            });
+
+    // A row takes the view that the row before it left. For the first row, there is none in the first two exchanges.
+    // After that, the list has a view of each type left.
+    [Test]
+    public Task ARowThatChangesItsTypeInPlaceBuildsNoViewWhenTheListHasOne() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownTypes shown = new(ViewFor<EvenRow>(), ViewFor<OddRow>());
+                shown.ExchangeTheTypes();
+                shown.ExchangeTheTypes();
+                shown.Built.Clear();
+                shown.ExchangeTheTypes();
+
+                await Assert.That(shown.EachRowHasAViewOfItsType()).IsTrue();
+                await Assert.That(shown.Built.Count).IsEqualTo(expected: 0);
+            });
+
+    // A row on the screen keeps its view, as in Avalonia. Each row that comes gets the new template. The control does
+    // not keep the views of the template from before alive.
+    [Test]
+    public Task AChangeOfTheTemplatesGivesEachRowThatComesTheNewTemplate() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownTypes shown = new(ViewFor<object>());
+                shown.ScrollTo(row: 100);
+                List<WeakReference<Control>> before = [.. shown.Built];
+                shown.Templates.Clear();
+                shown.Add(template: ViewFor<object>(name: "new"));
+                shown.ScrollTo(row: 200);
+
+                await Assert.That(shown.ViewNames()).IsEquivalentTo(expected: ["new"]);
+                await Assert.That(await CollectAll(views: before)).IsTrue();
+            });
+
+    [Test]
+    public Task AListThatMovesToADifferentParentUsesTheTemplatesOfThatParent() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownTypes shown = new(ViewFor<object>(name: "first"));
+                IReadOnlyCollection<string> before = shown.ViewNames();
+                shown.MoveToAParentWith(ViewFor<object>(name: "second"));
+
+                await Assert.That(before).IsEquivalentTo(expected: ["first"]);
+                await Assert.That(shown.ViewNames()).IsEquivalentTo(expected: ["second"]);
+                await Assert.That(shown.EachRowHasAViewOfItsType()).IsTrue();
             });
 
     // The control marks each view of the row template in a weak table. Here the row template builds a
@@ -685,5 +803,132 @@ public sealed class VirtualizingItemsControlRowViewTests
 
             return this.inner.Build(data: data, existing: existing);
         }
+    }
+
+    private sealed class EvenRow;
+
+    private sealed class OddRow;
+
+    // A template that Avalonia finds for the rows of a type. The tag of a view is the type of the row that it was built
+    // for, and its name is the name of the template.
+    private static Func<ShownTypes, IDataTemplate> ViewFor<T>(bool supportsRecycling = true, string? name = null) =>
+        shown =>
+            new FuncDataTemplate<T>(
+                build: (row, _) =>
+                {
+                    TextBlock view = new() { Height = RowHeight, Name = name, Tag = row?.GetType() };
+                    shown.Built.Add(item: new WeakReference<Control>(target: view));
+
+                    return view;
+                },
+                supportsRecycling: supportsRecycling);
+
+    // A list with no row template, whose parent has the templates. It has 1,000 rows, and the window shows ten.
+    private sealed class ShownTypes : IDisposable
+    {
+        private readonly GivenRowsModel model = new();
+        private readonly Window window;
+        private Border parent;
+        private bool isExchanged;
+
+        public ShownTypes(params Func<ShownTypes, IDataTemplate>[] templates)
+        {
+            this.Give(isEven: static number => number % 2 == 0);
+            this.List = new VirtualizingItemsControl { Source = this.model };
+            this.parent = this.ParentWith(templates: templates);
+
+            this.window =
+                new Window { Content = this.parent, Width = 300, Height = RowsOnTheScreen * RowHeight };
+
+            this.window.Show();
+            this.Settle();
+        }
+
+        public VirtualizingItemsControl List { get; }
+
+        // Each view that a template built.
+        public List<WeakReference<Control>> Built { get; } = [];
+
+        public DataTemplates Templates => this.parent.DataTemplates;
+
+        private IEnumerable<ContentPresenter> Presenters =>
+            this.List.GetRealizedContainers()
+                .OfType<ContentPresenter>()
+                .Where(predicate: static presenter => presenter is { IsVisible: true, Content: EvenRow or OddRow });
+
+        public void Add(Func<ShownTypes, IDataTemplate> template) => this.Templates.Add(item: template(arg: this));
+
+        public void ScrollTo(int row)
+        {
+            this.List.GetVisualDescendants().OfType<ScrollViewer>().First().Offset =
+                new Vector(x: 0, y: row * RowHeight);
+
+            this.Settle();
+        }
+
+        // Each position gets a row of the other type.
+        public void ExchangeTheTypes()
+        {
+            this.isExchanged = !this.isExchanged;
+            this.Give(isEven: number => number % 2 == 0 != this.isExchanged);
+            this.Settle();
+        }
+
+        // 30 rows of one type, and then 30 of the other.
+        public void GiveRunsOfOneType()
+        {
+            this.Give(isEven: static number => number / 30 % 2 == 0);
+            this.Settle();
+        }
+
+        public void MoveToAParentWith(params Func<ShownTypes, IDataTemplate>[] templates)
+        {
+            this.parent.Child = null;
+            this.parent = this.ParentWith(templates: templates);
+            this.window.Content = this.parent;
+            this.Settle();
+        }
+
+        public bool EachRowHasAViewOfItsType() =>
+            this.Presenters.All(
+                predicate: static presenter =>
+                    ReferenceEquals(objA: presenter.Child?.Tag, objB: presenter.Content?.GetType())
+                    && ReferenceEquals(objA: presenter.Child?.DataContext, objB: presenter.Content));
+
+        public IReadOnlyCollection<string> ViewNames() =>
+        [
+            .. this.Presenters.Select(selector: static presenter => presenter.Child?.Name ?? "none").Distinct()
+        ];
+
+        public void Settle()
+        {
+            for (int pass = 0; pass < 4; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                this.window.UpdateLayout();
+            }
+        }
+
+        public void Dispose() => this.window.Close();
+
+        private Border ParentWith(IEnumerable<Func<ShownTypes, IDataTemplate>> templates)
+        {
+            Border made = new() { Child = this.List };
+            made.DataTemplates.AddRange(items: templates.Select(selector: template => template(arg: this)));
+
+            return made;
+        }
+
+        private void Give(Func<int, bool> isEven) =>
+            this.model.Give(
+                value: new VirtualRows(
+                    TotalCount: 1000,
+                    Offset: 0,
+                    Items:
+                    [
+                        .. Enumerable.Range(start: 0, count: 1000)
+                            .Select<int, object>(
+                                selector: number => isEven(arg: number) ? new EvenRow() : new OddRow())
+                    ]));
     }
 }

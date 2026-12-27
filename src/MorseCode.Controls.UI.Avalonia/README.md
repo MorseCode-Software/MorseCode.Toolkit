@@ -15,6 +15,8 @@ Reference it from the project that holds your views. It holds:
   `Maybe<T>`, one-way and two-way, turning the control's `null` into `None` and back.
 - `VirtualizingItemsControl`, which shows a long list and builds the view model of a row only when
   the row is on screen. The view model builds what it binds to with MorseCode.Controls.ViewModels.
+- `VirtualizingRowPanel`, the panel of that control, which also works in an `ItemsControl` or a
+  `ListBox` whose rows have different heights.
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread.
 
