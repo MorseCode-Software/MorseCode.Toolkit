@@ -142,6 +142,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // The part of the panel that the visuals above it show, as the last event gave it. None before the first event.
     private (double Start, double Length)? shownPart;
 
+    // The part of the page that showed the end of the panel after a jump, with its start from that end. The part can go
+    // on after the end, with the content below the list. It is there from the jump until the page follows the layout.
+    private (double Start, double Length)? jumpToTheEnd;
+
     // The start of that part after the last measure. The scroll viewer of the page moves the page to it, because the
     // rows are the anchors of that scroll viewer.
     private double pageStart;
@@ -182,7 +186,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         // The page does not follow the rows at its start, at its end, or after a jump to other rows. No event comes
         // then, because the page did not move.
-        this.LayoutUpdated += (_, _) => this.GoToTheShownPart();
+        this.LayoutUpdated += (_, _) => this.FollowThePage();
     }
 
     /// <summary>
@@ -460,6 +464,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         // The posted call can come after the panel is in another tree. It then finds nothing to do, or it comes early
         // for the jumps there, and that does no harm.
         this.jumps = 0;
+        this.jumpToTheEnd = null;
         this.lengths.ReleaseEstimate();
     }
 
@@ -783,7 +788,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             (int anchor, double top) =
                 this.indexToShow >= 0 && this.indexToShow < count
                     ? this.AnchorToShow(items: items, constraint: constraint, screen: screen)
-                    : this.IsAtTheEnd()
+                    : this.IsAtTheEnd() || (this.followsThePage && this.jumpToTheEnd is not null)
                         ? this.AnchorAtTheEnd(items: items, constraint: constraint, screen: screen)
                         : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
                             ? this.AnchorAfterScroll(screen: screen)
@@ -1162,6 +1167,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             return;
         }
 
+        this.jumpToTheEnd ??= this.JumpToTheEnd();
         this.GoToTheShownPart();
 
         if (Math.Abs(value: length - lengthBefore) >= 0.5)
@@ -1220,6 +1226,62 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         this.departed.Clear();
     }
 
+    private void FollowThePage()
+    {
+        if (this.followsThePage && this.IsMeasureValid && this.jumpToTheEnd is { } shown)
+        {
+            this.FollowTheEnd(shown: shown);
+
+            return;
+        }
+
+        this.GoToTheShownPart();
+    }
+
+    // The end of the panel is an estimate when the page jumps there, and the rows at the end change it. The panel then
+    // puts its last row at that place, and the page follows the end. After a small scroll, a row from before is still
+    // on the page, and that row keeps its place.
+    // The part that shows ends at the end of the items control. The scroll viewer also knows the content below it.
+    private (double Start, double Length)? JumpToTheEnd()
+    {
+        if (this.FindPage() is not { } presenter || presenter.TransformToVisual(to: this) is not { } transform)
+        {
+            return null;
+        }
+
+        Rect part = new Rect(size: presenter.Bounds.Size).TransformToAABB(matrix: transform);
+        double panel = this.Along(size: this.Bounds.Size);
+        double start = this.IsVertical ? part.Y : part.X;
+        double length = this.Along(size: part.Size);
+
+        bool showsTheEnd = start < panel && start + length >= panel - 0.5;
+
+        bool keepsARow =
+            this.realized.Count > 0
+            && start < this.lengths.PositionOf(index: this.LastRealizedIndex + 1)
+            && start + length > this.lengths.PositionOf(index: this.firstRealized);
+
+        return showsTheEnd && !keepsARow ? (Start: start - panel, Length: length) : null;
+    }
+
+    // Moves the page to the end of the panel, which is at another place after the layout.
+    private void FollowTheEnd((double Start, double Length) shown)
+    {
+        this.jumpToTheEnd = null;
+
+        double start = this.Along(size: this.Bounds.Size) + shown.Start;
+
+        // A request of the panel would go on to the page around this one when this one is at that place already.
+        this.FindPage()?.BringDescendantIntoView(
+            target: this,
+            targetRect: this.IsVertical
+                ? new Rect(x: 0, y: start, width: 1, height: shown.Length)
+                : new Rect(x: start, y: 0, width: shown.Length, height: 1));
+
+        // The page can have a limit before that place. The layout after this one then finds the part that shows.
+        this.InvalidateArrange();
+    }
+
     // Makes the rows of the part that the page shows, when the last measure made the rows of another part.
     private void GoToTheShownPart()
     {
@@ -1240,14 +1302,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // list that gets higher then moves the rows, and the user continues to see it.
     private void SetAnchorsOfThePage()
     {
-        IScrollAnchorProvider? provider =
-            this.followsThePage && this.pageStart > 0.0
-                ? this.GetVisualAncestors()
-                    .OfType<ScrollContentPresenter>()
-                    .FirstOrDefault(
-                        predicate: presenter =>
-                            this.IsVertical ? presenter.CanVerticallyScroll : presenter.CanHorizontallyScroll)
-                : null;
+        IScrollAnchorProvider? provider = this.followsThePage && this.pageStart > 0.0 ? this.FindPage() : null;
 
         if (provider != this.page)
         {
@@ -1286,6 +1341,13 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             }
         }
     }
+
+    private ScrollContentPresenter? FindPage() =>
+        this.GetVisualAncestors()
+            .OfType<ScrollContentPresenter>()
+            .FirstOrDefault(
+                predicate: presenter =>
+                    this.IsVertical ? presenter.CanVerticallyScroll : presenter.CanHorizontallyScroll);
 
     // A container that gets another row moves, and the page does not follow it.
     private void ForgetAnchorOfThePage(Control container)

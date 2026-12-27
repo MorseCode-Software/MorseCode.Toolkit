@@ -365,6 +365,13 @@ direction of the list. The nearest one can be the presenter of the list itself, 
 While the start of the list shows, no row is above the screen, and the panel registers none. Otherwise an
 expander above the list would leave the screen when the user opens it.
 
+A jump to the end of the page goes to the end of an estimate, and the rows there change it. No row from
+before the jump is on the page then, so nothing anchors it. The panel therefore puts its last row at
+the end of the part that shows, and asks the page to follow that end after the layout. It asks for the
+whole part, with the content below the list, because the end of the page and the end of the list can
+be different places. When a row from before is still on the page, the scroll was a small one, and that
+row keeps its place.
+
 Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
 estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes
 by the height of the placeholders themselves. A placeholder with no height looks like many short

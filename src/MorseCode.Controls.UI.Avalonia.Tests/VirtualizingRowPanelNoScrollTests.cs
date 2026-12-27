@@ -472,6 +472,187 @@ public sealed class VirtualizingRowPanelNoScrollTests
                 await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
             });
 
+    // The rows that did not show have an estimate. The jump goes to the end of the page, and the page must be at its
+    // end after it, with the last row above the content below the list.
+    [Test]
+    [MatrixDataSource]
+    public Task AJumpToTheEndOfThePageShowsTheEndOfTheList(
+        [Matrix("20 to 60", "chat", "filter", "cards")] string rows,
+        [Matrix(300, 20000)] int count,
+        [Matrix(0, 150, 900)] double below) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                List<string> wrong = [];
+
+                for (int seed = 0; seed < 8; seed++)
+                {
+                    Random random = new(Seed: seed);
+
+                    double[] heights =
+                    [
+                        .. Enumerable.Range(start: 0, count: count)
+                            .Select(
+                                selector: row => rows switch
+                                {
+                                    "20 to 60" => random.Next(minValue: 20, maxValue: 60),
+                                    "chat" => random.Next(maxValue: 10) == 0
+                                        ? random.Next(minValue: 100, maxValue: 600)
+                                        : 30.0,
+                                    "filter" => random.Next(maxValue: 10) == 0
+                                        ? random.Next(minValue: 30, maxValue: 70)
+                                        : 0.0,
+                                    _ => row % 2 == 0 ? 0.0 : random.Next(minValue: 200, maxValue: 600)
+                                })
+                    ];
+
+                    Page page = Page.Show(above: seed * 90, heights: heights, below: below);
+
+                    page.ScrollTo(offset: page.Viewer.Extent.Height);
+
+                    double end = page.List.Bounds.Bottom - page.Viewer.Offset.Y;
+                    int last = Array.FindLastIndex(array: heights, match: static height => height > 0);
+
+                    double endOfTheLast =
+                        page.Rows().TryGetValue(key: last, value: out double top)
+                            ? top + heights[last]
+                            : double.NaN;
+
+                    page.Close();
+
+                    if (Math.Abs(value: end - (ScreenHeight - below)) > 1.1
+                        || (below < ScreenHeight && !(Math.Abs(value: endOfTheLast - end) <= 1.1)))
+                    {
+                        wrong.Add(
+                            item: $"seed {seed}: the list ends at {end}, and row {last} at {endOfTheLast}");
+                    }
+                }
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
+    // The page with the list is in another page, and only a part of it shows. A jump in the inner page is not for the
+    // outer one.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AJumpToTheEndOfAPageDoesNotMoveThePageAroundIt(bool hasEvenRows) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                List<string> wrong = [];
+
+                for (int seed = 0; seed < 8; seed++)
+                {
+                    Random random = new(Seed: seed);
+
+                    double[] heights =
+                    [
+                        .. Enumerable.Range(start: 0, count: 300)
+                            .Select(selector: _ => hasEvenRows ? 30.0 : random.Next(minValue: 20, maxValue: 60))
+                    ];
+
+                    ItemsControl list =
+                        new()
+                        {
+                            ItemsSource = Enumerable.Range(start: 0, count: heights.Length).ToList(),
+                            ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel()),
+                            ItemTemplate =
+                                new FuncDataTemplate<int>(
+                                    build: (row, _) => new Border { Height = heights[row] })
+                        };
+
+                    ScrollViewer inner = new() { Height = 300, Content = new StackPanel { Children = { list } } };
+
+                    ScrollViewer outer =
+                        new()
+                        {
+                            Content = new StackPanel
+                            {
+                                Children = { new Border { Height = 250 }, inner, new Border { Height = 900 } }
+                            }
+                        };
+
+                    Window window = Show(content: outer);
+
+                    inner.Offset = new Vector(x: 0, y: inner.Extent.Height);
+                    Settle(window: window);
+
+                    double toTheEnd = inner.Extent.Height - inner.Viewport.Height - inner.Offset.Y;
+
+                    if (outer.Offset.Y > 0 || toTheEnd > 1.1)
+                    {
+                        wrong.Add(
+                            item: $"seed {seed}: outer page at {outer.Offset.Y}, inner {toTheEnd} before its end");
+                    }
+
+                    window.Close();
+                }
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(100)]
+    public Task AJumpToTheEndOfThePageShowsTheEndOfAListFromLeftToRight(double after) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                List<double> ends = [];
+
+                for (int seed = 0; seed < 8; seed++)
+                {
+                    Random random = new(Seed: seed);
+
+                    double[] widths =
+                    [
+                        .. Enumerable.Range(start: 0, count: 500)
+                            .Select(
+                                selector: _ => random.Next(maxValue: 10) == 0
+                                    ? random.Next(minValue: 100, maxValue: 280)
+                                    : 30.0)
+                    ];
+
+                    ItemsControl list =
+                        new()
+                        {
+                            ItemsSource = Enumerable.Range(start: 0, count: widths.Length).ToList(),
+                            ItemsPanel =
+                                new FuncTemplate<Panel?>(
+                                    func: static () =>
+                                        new VirtualizingRowPanel { Orientation = Orientation.Horizontal }),
+                            ItemTemplate =
+                                new FuncDataTemplate<int>(
+                                    build: (row, _) => new Border { Width = widths[row], Height = 20 })
+                        };
+
+                    ScrollViewer page =
+                        new()
+                        {
+                            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                            Content = new StackPanel
+                            {
+                                Orientation = Orientation.Horizontal,
+                                Children = { list, new Border { Width = after } }
+                            }
+                        };
+
+                    Window window = Show(content: page);
+
+                    page.Offset = new Vector(x: page.Extent.Width, y: 0);
+                    Settle(window: window);
+
+                    Point? start =
+                        list.ContainerFromIndex(index: 499)?.TranslatePoint(point: default, relativeTo: page);
+
+                    ends.Add(item: start is { } point ? point.X + widths[499] : double.NaN);
+                    window.Close();
+                }
+
+                await Assert.That(ends.All(predicate: end => Math.Abs(value: end - (300 - after)) <= 1.1)).IsTrue();
+            });
+
     // A filter gives each row no height, and then its height again.
     [Test]
     public Task AListWhoseRowsAreHiddenAndShownAgainIsAsLongAsBefore() =>
@@ -787,7 +968,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
         private readonly IReadOnlyList<double> heights;
         private readonly Window window;
 
-        private Page(double above, IReadOnlyList<double> heights)
+        private Page(double above, IReadOnlyList<double> heights, double below)
         {
             this.heights = heights;
             this.Items = [.. Enumerable.Range(start: 0, count: heights.Count)];
@@ -806,7 +987,7 @@ public sealed class VirtualizingRowPanelNoScrollTests
             this.Viewer =
                 new ScrollViewer
                 {
-                    Content = new StackPanel { Children = { this.Above, this.List, new Border { Height = 900 } } }
+                    Content = new StackPanel { Children = { this.Above, this.List, new Border { Height = below } } }
                 };
 
             this.window = VirtualizingRowPanelNoScrollTests.Show(content: this.Viewer);
@@ -821,9 +1002,12 @@ public sealed class VirtualizingRowPanelNoScrollTests
         internal ScrollViewer Viewer { get; }
 
         internal static Page Show(double above) =>
-            new(above: above, heights: [.. Enumerable.Range(start: 0, count: 1000).Select(selector: UsualHeightOf)]);
+            Show(
+                above: above,
+                heights: [.. Enumerable.Range(start: 0, count: 1000).Select(selector: UsualHeightOf)]);
 
-        internal static Page Show(double above, IReadOnlyList<double> heights) => new(above: above, heights: heights);
+        internal static Page Show(double above, IReadOnlyList<double> heights, double below = 900) =>
+            new(above: above, heights: heights, below: below);
 
         internal double HeightOf(int row) =>
             this.changedHeights.TryGetValue(key: row, value: out double height)
