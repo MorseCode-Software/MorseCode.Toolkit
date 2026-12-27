@@ -1,3 +1,29 @@
+0.1.4
+
+Fixed: MC0001 offered no fix for a call where one argument sets a member of a new object and another
+argument uses the same name, such as Open(id: list.Count, options: new Options { Count = 1 }). It
+took the member for a variable. Such a call now gets the fix, for an object initializer, a with
+expression, and an anonymous object.
+
+Fixed: the fix of MC0001 could move the read of a variable before the call of a local function that
+gives the variable its value, as in int x; Two(b: Set(), a: x), and the result did not compile
+(CS0165). The fix is now not offered when one argument writes a variable that another one uses, also
+when the write or the use is in a local function that the argument calls or passes to a delegate.
+
+Changed: the fix of MC0001 counts the read of a static field as an effect when the type of the field
+has a static constructor, because the first read runs that constructor. The title of the fix then
+says that it changes the order in which the arguments run, and a fix of all reports with the other
+title leaves the call alone. Before, the fix could change which of two static constructors ran first
+under the title that says nothing changes. The fix sees a static constructor only in source code,
+and not in a compiled package.
+
+Fixed: for a foreach over a dynamic sequence, such as foreach (string text in d), the message of
+MC0002 said to filter the sequence with OfType. That call throws RuntimeBinderException, because
+OfType is an extension method. The message now says to change the code so that the conversion is not
+necessary, also for a sequence with dynamic elements.
+
+No rule reports more or less than it did with 0.1.3.
+
 0.1.3
 
 Fixed: MC0003 reported the primary constructor parameter of an attribute, such as
