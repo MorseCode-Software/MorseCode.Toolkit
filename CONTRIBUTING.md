@@ -578,13 +578,13 @@ new member and keep the old one as a forwarder to it, with a comment that names 
 packages that call it.
 
 The build enforces the rule. After the pack, `Verify-Binary-Compatibility` downloads from nuget.org
-each stable version of each package that shares its breaking version with the next release. It looks
-up every reference from their assemblies into an assembly of this repository in the assemblies that
-the build just packed. The check fails when a type or member is gone, changed between static and
-instance, or can't be seen by the caller. It also fails when a published type doesn't implement an
-abstract member of an interface or a base class that the build packed, because .NET then refuses to
-load the type. The failure names the published package, its version, the framework, and the member.
-CI runs it on every build. To run it on the packages that are already in `artifacts`, use:
+each stable version of each package. It looks up every reference from their assemblies into an
+assembly of this repository in the assemblies that the build just packed. The check fails when a
+type or member is gone, changed between static and instance, or can't be seen by the caller. It also
+fails when a published type doesn't implement an abstract member of an interface or a base class
+that the build packed, because .NET then refuses to load the type. The failure names the published
+package, its version, the framework, and the member. CI runs it on every build. To run it on the
+packages that are already in `artifacts`, use:
 
 ```bash
 dotnet cake --target=Verify-Binary-Compatibility --exclusive
@@ -596,7 +596,9 @@ dotnet cake --target=Verify-Binary-Compatibility --exclusive
 - The next release is the higher of the packed version and the version on the first line of the
   package's `PackageReleaseNotes.md`. So to make a breaking change, start the section of the next
   breaking version in the notes of the package that changes. NuGet doesn't pair a published package
-  with a dependency outside its range, and the check then doesn't either.
+  with a dependency outside its range, and the check then doesn't either. The check also leaves out
+  a range that goes past a breaking version, as the one of `MorseCode.Mvvm` 0.1.0 does, when the
+  next release is after that breaking version.
 - It compares a published assembly with the one that NuGet gives a user on the same framework. That
   can be a build for another framework: the .NET 10 build of the Avalonia package uses the .NET 8
   build of `MorseCode.Controls.ViewModels`.

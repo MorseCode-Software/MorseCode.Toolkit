@@ -1472,29 +1472,33 @@ Task("Verify-Published-Dependencies")
 // The build here compiles all projects together, thus no compile error shows the problem either. An
 // internal member that a package reaches through InternalsVisibleTo has the same problem.
 //
-// For each package here, this check reads from the feed each stable version that has the breaking part
-// of the next release of the package. See BreakingPartOf. Each reference from the assemblies of that
-// version into an assembly of this repository must resolve against the packed assemblies. The check
-// fails for a missing type or member, and for a method that changed between static and instance. It
-// also fails for a type or a member that the published assembly cannot see. It sees signatures only,
-// and not a change of behavior.
+// For each package here, this check reads each stable version from the feed. Each reference from the
+// assemblies of that version into an assembly of this repository must resolve against the packed
+// assemblies. The check fails for a missing type or member, and for a method that changed between
+// static and instance. It also fails for a type or a member that the published assembly cannot see. It
+// sees signatures only, and not a change of behavior.
 //
 // A published type can also implement an interface of this build, or derive from a class of it. It does
-// not refer to a member that this build adds there, and the runtime then refuses to load the type. Thus,
-// each abstract member of such an interface or class must have an implementation. See MembersToImplement.
+// not refer to a member that this build adds there, and the runtime then refuses to load the type.
+// Thus, each abstract member of such an interface or class must have an implementation. See
+// MembersToImplement.
 //
-// It reads each stable version, and not only the newest, because each one can go on this build. A
-// prerelease makes no such promise, thus the check does not read it. The versions are those that the
-// feed lists and those that have a tag. For some hours after a release, some servers of nuget.org give
-// a list without the new version, as seen on 2026-12-25. The file of that version is there.
+// It reads each stable version, and not only the newest, because each one can go on this build. The
+// next release of the package itself does not matter: when it starts a breaking version, the versions
+// before it still accept the next patch of each package under them. A prerelease makes no such promise,
+// thus the check does not read it. The versions are those that the feed lists and those that have a
+// tag. For some hours after a release, some servers of nuget.org give a list without the new version,
+// as seen on 2026-12-25. The file of that version is there.
 //
 // The next release of a package is the higher of the packed version and the first line of its
 // PackageReleaseNotes.md. A build with no tag packs each package with the version of its last tag.
 // Thus, a new section in the notes tells the check that the work for a breaking version started.
 //
 // The range of a published package can exclude the next release of a dependency. NuGet then does not
-// pair the two, and the check does not either. The check compares a dependency that the package gets
-// only through a different package.
+// pair the two, and the check does not either. MorseCode.Mvvm 0.1.0 has a range that goes past the next
+// breaking version. A breaking version can remove a member, thus the check does not pair these two. See
+// AcceptsWithoutABreak. The check compares a dependency that the package gets only through a different
+// package.
 //
 // The packages here do not all have the same frameworks. Thus, for each framework of a published
 // package, the check takes the assembly that NuGet takes for a user on that framework. A user on a
@@ -1524,19 +1528,17 @@ Task("Verify-Binary-Compatibility")
 
     foreach (var package in built)
     {
-        var breakingPart = BreakingPartOf(package.NextRelease);
         var listed = (await FeedVersionsOf(client, flatContainer, package.Id)).Select(NuGetVersion.Parse).ToHashSet();
         var versions = listed
             .Union(TaggedVersionsOf(package.TagPrefix))
-            .Where(version => !version.IsPrerelease && BreakingPartOf(version) == breakingPart)
+            .Where(version => !version.IsPrerelease)
             .OrderBy(version => version)
             .ToList();
 
         Information(
-            "{0}: the next release is {1}. Stable versions of {2}.x: {3}.",
+            "{0}: the next release is {1}. Stable versions: {2}.",
             package.Id,
             package.NextRelease,
-            breakingPart,
             versions.Count == 0 ? "none" : string.Join(", ", versions));
 
         foreach (var version in versions)
@@ -1667,6 +1669,13 @@ enum Visibility
 string BreakingPartOf(NuGetVersion version) =>
     version.Major == 0 ? $"0.{version.Minor}" : $"{version.Major}";
 
+// True when a range has a version, and no breaking version is between the start of the range and that
+// version.
+bool AcceptsWithoutABreak(VersionRange range, NuGetVersion version) =>
+    range.Satisfies(version) &&
+    range.MinVersion != null &&
+    BreakingPartOf(range.MinVersion) == BreakingPartOf(version);
+
 // The versions that the release tags of a package name.
 List<NuGetVersion> TaggedVersionsOf(string tagPrefix) =>
     GitLines(
@@ -1783,22 +1792,27 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
                  .Where(IsAssemblyOfThisRepository)
                  .OrderBy(name => name, StringComparer.Ordinal))
     {
+        // The range comes first. A breaking version can also stop the support of a framework.
+        var owner = built.FirstOrDefault(package => package.Assemblies.Any(assembly =>
+            string.Equals(assembly.Name, name, StringComparison.OrdinalIgnoreCase)));
+        var accepted = owner == null ? new List<VersionRange>() : ranges[owner.Id].Distinct().ToList();
+        if (accepted.Count > 0 && !accepted.Any(range => AcceptsWithoutABreak(range, owner.NextRelease)))
+        {
+            var reason = accepted.Any(range => range.Satisfies(owner.NextRelease))
+                ? "a later breaking version than the start of"
+                : "outside";
+            skippedPackages.Add($"{owner.Id} {owner.NextRelease}, {reason} {string.Join(" and ", accepted)}");
+            continue;
+        }
+
         if (!paired.TryGetValue(name, out var pair))
         {
             failures.Add($"{subject}: no package of this build gives {name}.dll to {published.Framework}.");
             continue;
         }
 
-        var target = $"{pair.Package.Id} {pair.Package.NextRelease}";
-        var accepted = ranges[pair.Package.Id].Distinct().ToList();
-        if (accepted.Count > 0 && !accepted.Any(range => range.Satisfies(pair.Package.NextRelease)))
-        {
-            skippedPackages.Add($"{target}, outside {string.Join(" and ", accepted)}");
-            continue;
-        }
-
         checkedNames.Add(name);
-        checkedPackages.Add($"{target} {pair.Assembly.Framework}");
+        checkedPackages.Add($"{pair.Package.Id} {pair.Package.NextRelease} {pair.Assembly.Framework}");
     }
 
     bool IsChecked(IMetadataScope scope) =>
