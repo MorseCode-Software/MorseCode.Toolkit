@@ -70,6 +70,7 @@
         <Compile Include="VirtualizingItemsControlTests.cs"/>
         <Compile Include="VirtualizingRowPanelGroupTests.cs"/>
         <Compile Include="VirtualizingRowPanelNoScrollTests.cs"/>
+        <Compile Include="VirtualizingRowPanelOwnContainerTests.cs"/>
         <Compile Include="VirtualizingRowPanelTests.cs"/>
         <Compile Include="VirtualOptions.cs"/>
         <Compile Include="WpfTestLimit.cs"/>

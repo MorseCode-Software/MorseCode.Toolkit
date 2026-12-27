@@ -11,6 +11,11 @@ Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it
 comes into view. A click on a row taller than the screen scrolled back to the top of that row, and
 in a list with rows wider than the screen, each arrow key scrolled back to the left.
 
+Fixed: a VirtualizingRowPanel shows a list whose items are their own containers, such as a ListBox of
+ListBoxItem or an ItemsControl of elements. After a shown item was replaced, each later layout threw
+an ArgumentOutOfRangeException. With the VirtualizationMode Recycling, a row could also show a
+different item, and items of different types gave an InvalidOperationException.
+
 Changed: the layout of a VirtualizingRowPanel throws a NotSupportedException that names groups when
 its items control shows groups through a GroupStyle. The panel never supported groups. A list with
 more than one group showed only a part of its items, and with the fix above it threw an
