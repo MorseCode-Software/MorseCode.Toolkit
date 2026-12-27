@@ -407,6 +407,11 @@ and a `FuncDataTemplate` created with `supportsRecycling: true`. If the row temp
 an item, for example a typed template and an item of another type, Avalonia shows that item with a
 template it finds itself, and the control doesn't give that view to another row.
 
+In Avalonia, a list with no `ItemTemplate` and no `DisplayMemberBinding` shows each row with the
+template that Avalonia finds for its type, for example in the `DataTemplates` of the window. The
+control reuses those views too, when the template reuses its view. A row only gets a view that a row
+of the same type used.
+
 A view that another row used keeps any state that isn't bound: a selection in a text box, the scroll
 position of an inner list, or a running animation. If a row view has state like that and you can't
 bind it, set `RecyclesRowViews` to `False`. Every row that scrolls in then gets a new view. In WPF,

@@ -278,6 +278,16 @@ row, so a scroll builds no views. It keeps a view only for a container that is a
 which is the container it makes, and only a view that the row template built. When the control
 returns to a visual tree, each row on screen still has its view, so the return builds none either.
 
+With no row template, the control looks for the template of a row as Avalonia does, and keeps the views
+of each template on their own. It also keeps them by the type of the row. A view locator matches every
+row, and one that gives back any view it gets would otherwise show a row with the view of another type.
+A row that changes its type in place first gets no content, because the presenter would otherwise build
+a view with a template that it finds itself. When the list gets a new parent, the control looks again.
+
+The template of a presenter is only in its `ContentTemplate`. A `ConditionalWeakTable` with the
+presenter as its key would leak: the template of the presenter refers to the table, so the table, its
+row template, and the kept views would live as long as the presenter.
+
 The view that is handed over still has to be attached, styled, and measured before the frame can
 draw, so the cost grows with what is in a row, and with how many rows arrive in a frame. A row that
 changes while it stays on screen costs less than one that scrolls in, because its view never leaves
