@@ -16,7 +16,10 @@ Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scrol
 shows each row. It made containers for one length of the window only, and the other rows could not
 come. That was an ItemsControl with the panel inside a ScrollViewer, and a list with the scroll bar
 of its direction off inside a parent that gives no limit. Such a list now makes a container for each
-row, as the panel of Avalonia does there. A list that its own scroll viewer scrolls does not change.
+row, as a StackPanel does. ScrollIntoView on such a list scrolls the scroll viewer around it. A list
+that its own scroll viewer scrolls does not change. A long list in such a place can take much longer
+to show than before. Give it a limited height, so that it scrolls and makes containers only for the
+rows on the screen.
 
 0.3.2
 

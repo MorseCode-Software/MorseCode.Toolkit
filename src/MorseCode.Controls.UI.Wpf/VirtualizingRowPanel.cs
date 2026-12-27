@@ -312,6 +312,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         {
             this.indexToShow = -1;
         }
+
+        // No scroll viewer scrolls the panel itself here. The one that shows the panel as one element shows the row.
+        if (this.showsEachRow)
+        {
+            (this.owner?.ItemContainerGenerator.ContainerFromIndex(index: index) as FrameworkElement)?.BringIntoView();
+        }
     }
 
     /// <inheritdoc />
