@@ -949,6 +949,63 @@ public sealed class VirtualizingRowPanelTests
             .Within(tolerance: Tolerance);
     }
 
+    // A click on a row brings it into view. A row that covers the whole screen shows as much as it can.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ARowThatCoversTheScreenStaysInItsPlaceWhenItComesIntoView(bool isWithPosition)
+    {
+        (double before, double after) =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static index => index == 50 ? 500 : 40),
+                test: list =>
+                {
+                    list.ScrollIntoView(index: 50);
+                    list.ScrollTo(offset: list.Scroller.VerticalOffset + 150);
+                    double offset = list.Scroller.VerticalOffset;
+
+                    if (isWithPosition)
+                    {
+                        list.ScrollIntoView(index: 50);
+                    }
+                    else
+                    {
+                        list.Rows.Single().Container.BringIntoView();
+                        list.Settle();
+                    }
+
+                    return (offset, list.Scroller.VerticalOffset);
+                });
+
+        await Assert.That(after).IsEqualTo(expected: before);
+    }
+
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    public async Task AKeyThatSelectsTheNextRowDoesNotScrollAcrossRowsWiderThanTheScreen()
+    {
+        (double before, double after, int selected) =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static _ => 40),
+                options: new ListOptions { Across = 600 },
+                test: static list =>
+                {
+                    list.List.SelectedIndex = 1;
+                    list.Focus(index: 1);
+                    list.Scroller.ScrollToHorizontalOffset(offset: 100);
+                    list.Settle();
+                    double offset = list.Scroller.HorizontalOffset;
+                    list.Press(key: Key.Down);
+
+                    return (offset, list.Scroller.HorizontalOffset, list.List.SelectedIndex);
+                });
+
+        await Assert.That(before).IsEqualTo(expected: 100);
+        await Assert.That(selected).IsEqualTo(expected: 2);
+        await Assert.That(after).IsEqualTo(expected: before);
+    }
+
     [Test]
     [Arguments(-1)]
     [Arguments(100)]

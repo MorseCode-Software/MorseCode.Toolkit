@@ -376,13 +376,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     }
 
     // The distance to scroll so that a range shows. The start and the end of the range are from the start of the
-    // screen. A range that is longer than the screen shows from its start.
+    // screen. A range that covers the screen already shows as much as it can, and stays. A different range that is
+    // longer than the screen shows from its start.
     private static double Distance(double start, double end, double length) =>
-        start < 0 || end - start > length
-            ? start
-            : end > length
-                ? end - length
-                : 0.0;
+        start <= 0 && end >= length
+            ? 0.0
+            : start < 0 || end - start > length
+                ? start
+                : end > length
+                    ? end - length
+                    : 0.0;
 
     // A user can set the wheel to scroll by a page. The number of lines is then -1.
     private static double WheelLength(double page) =>
