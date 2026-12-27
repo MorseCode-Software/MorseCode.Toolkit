@@ -144,6 +144,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // The scroll viewer that scrolls the panel with the page.
     private IScrollAnchorProvider? page;
 
+    // The rows with no length that got the estimate again after they left the page. A row gets it one time until it has
+    // a length. Without that limit, the panel gets longer, the page shows the row, and it has no length again, without
+    // end.
+    private readonly HashSet<int> estimatedAgain = [];
+
     // The containers that are the anchors of the page.
     private readonly HashSet<Control> anchors = [];
 
@@ -486,6 +491,9 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     {
         base.OnItemsChanged(items: items, e: e);
         this.InvalidateMeasure();
+
+        // A change can move each row to a different position.
+        this.estimatedAgain.Clear();
 
         switch (e.Action)
         {
@@ -921,8 +929,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     }
 
     // A row with no length at the end of the part that shows. The page can end there, and no scroll can then show more.
+    // The two ends are sums of different numbers, thus they can differ by less than a pixel. A row with no length that
+    // has a container keeps it. Its content can be loading, and it would start again in another container.
     private bool IsAtTheEndOfTheShownPart(int index, double edge, double screen) =>
-        this.followsThePage && edge <= screen && this.lengths.LengthOf(index: index) <= 0.0;
+        this.followsThePage
+        && this.lengths.LengthOf(index: index) <= 0.0
+        && (edge <= screen + 0.01 || this.measuring.ContainsKey(key: index));
 
     // Measures the container of a position, and keeps its length.
     private double MeasureRow(IReadOnlyList<object?> items, int index, Size constraint)
@@ -951,6 +963,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         double lengthAfter = this.lengths.LengthOf(index: index);
 
+        if (lengthAfter > 0.0)
+        {
+            this.estimatedAgain.Remove(item: index);
+        }
+
         // A new length moves the rows after it. A new estimate moves each row that the panel did not measure.
         if (!lengthAfter.Equals(obj: lengthBefore) || !this.lengths.Estimate.Equals(obj: estimateBefore))
         {
@@ -968,6 +985,14 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         double start = this.lengths.PositionOf(index: anchor) - top;
         int first = this.lengths.FirstIndexAt(distance: start);
         int last = this.lengths.IndexAt(distance: start + screen);
+
+        while (this.followsThePage
+               && last + 1 < this.lengths.Count
+               && this.lengths.LengthOf(index: last + 1) <= 0.0)
+        {
+            last++;
+        }
+
         List<int> outside = [.. this.measuring.Keys.Where(predicate: index => index < first || index > last)];
 
         foreach (int index in outside)
@@ -1002,24 +1027,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // The scroll area is then too long for a row that never gets a length. A layout can show again a row that left in
     // the layout before it. Thus, the panel does this after the last layout of the measure. The result is the distance
     // that the anchor moves.
-    // A panel that follows the page keeps the length. With the estimate, the panel gets longer, the page shows the row
-    // again, and it has no length again, without end.
     private double ForgetRowsWithNoLength(int anchor)
     {
-        if (this.followsThePage)
-        {
-            this.departed.Clear();
-
-            return 0.0;
-        }
-
         double start = this.lengths.PositionOf(index: anchor);
 
         foreach (int index in this.departed.Where(
                      predicate: index =>
                          (index < this.firstRealized || index > this.LastRealizedIndex)
                          && this.lengths.IsMeasured(index: index)
-                         && this.lengths.LengthOf(index: index) <= 0.0))
+                         && this.lengths.LengthOf(index: index) <= 0.0
+                         && (!this.followsThePage || this.estimatedAgain.Add(item: index))))
         {
             this.lengths.Forget(index: index);
             this.ChangeSnapPoints();

@@ -16,6 +16,9 @@ using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
+#if NET10_0_OR_GREATER
+using Avalonia.Headless;
+#endif
 
 namespace MorseCode.Controls.UI.Avalonia.Tests;
 
@@ -378,6 +381,129 @@ public sealed class VirtualizingRowPanelNoScrollTests
                 await Assert.That(rows.Values.Max() - rows.Values.Min()).IsEqualTo(expected: 160);
             });
 
+    // Each picture loads when its row has a container. A row with no height that left the screen must not count as 0 in
+    // the length of the list, because the end of the page is then never the end of the list.
+    [Test]
+    [Arguments(0)]
+    [Arguments(200)]
+    public Task AListOfPicturesThatLoadIsAsLongAsItsRows(double above) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Page page = Page.Show(above: above, heights: [.. Enumerable.Repeat(element: 0.0, count: 300)]);
+
+                page.LoadPictures(height: 30);
+
+                double length = page.List.Bounds.Height;
+                int scrollsToTheEnd = 0;
+
+                while (scrollsToTheEnd < 20 && !page.Rows().ContainsKey(key: 299))
+                {
+                    page.ScrollTo(offset: page.Above.Height + page.List.Bounds.Height - ScreenHeight);
+                    page.LoadPictures(height: 30);
+                    scrollsToTheEnd++;
+                }
+
+                page.Close();
+
+                await Assert.That(length).IsGreaterThan(minimum: 300 * 30 * 0.8);
+                await Assert.That(scrollsToTheEnd).IsLessThanOrEqualTo(maximum: 4);
+            });
+
+    // A filter gives each row no height, and then its height again.
+    [Test]
+    public Task AListWhoseRowsAreHiddenAndShownAgainIsAsLongAsBefore() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Page page = Page.Show(above: 100, heights: [.. Enumerable.Repeat(element: 30.0, count: 300)]);
+
+                page.ScrollTo(offset: 3000);
+                page.SetHeights(height: 0);
+
+                double hidden = page.List.Bounds.Height;
+
+                page.SetHeights(height: 30);
+
+                double length = page.List.Bounds.Height;
+
+                page.Close();
+
+                await Assert.That(hidden).IsLessThan(maximum: 300 * 30);
+                await Assert.That(length).IsGreaterThan(minimum: 300 * 30 * 0.8);
+            });
+
+    // The end of the row before the last one and the end of the part that shows are the same place, but they are sums of
+    // different numbers. At some scales and with content above the list, the two sums are not equal.
+    [Test]
+    [Arguments(1.0)]
+#if NET10_0_OR_GREATER
+    // Avalonia.Headless of Avalonia 11 has no method for the scale.
+    [Arguments(1.25)]
+    [Arguments(1.5)]
+#endif
+    public Task ALastRowThatGetsItsHeightLaterShows(double scale) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                List<string> wrong = [];
+
+                for (int step = 0; step < 60; step++)
+                {
+                    int count = 2 + step % 7;
+
+                    Page page =
+                        Page.Show(
+                            above: step * 3.7,
+                            heights:
+                            [
+                                .. Enumerable.Range(start: 0, count: count - 1)
+                                    .Select(selector: static row => 11.3 + row * 2.9),
+                                0
+                            ]);
+
+#if NET10_0_OR_GREATER
+                    page.SetScale(scale: scale);
+#endif
+                    page.SetHeight(row: count - 1, height: 40);
+                    page.Settle();
+
+                    if (!page.Rows().ContainsKey(key: count - 1))
+                    {
+                        wrong.Add(item: $"scale {scale}, step {step}: row {count - 1} did not come");
+                    }
+
+                    page.Close();
+                }
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
+    // A picture that loads starts again when its row gets another container.
+    [Test]
+    public Task RowsWithNoHeightKeepTheirContainersWhenARowBeforeThemGetsHigher() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Page page = Page.Show(above: 0, heights: [20, 0, 0, 0, 0, 0, 0, 0]);
+                int prepared = 0;
+
+                page.List.ContainerPrepared += (_, _) => prepared++;
+
+                for (int height = 30; height <= 90; height += 10)
+                {
+                    page.SetHeight(row: 0, height: height);
+                    page.Settle();
+                }
+
+                int containers = page.List.GetRealizedContainers().Count();
+
+                page.Close();
+
+                await Assert.That(prepared).IsEqualTo(expected: 0);
+                await Assert.That(containers).IsEqualTo(expected: 8);
+            });
+
     // The list is off the page and has no rows. With a limit of its height, it scrolls itself, and it is as long as
     // before. The rows then use the containers again in another order.
     [Test]
@@ -657,7 +783,63 @@ public sealed class VirtualizingRowPanelNoScrollTests
             }
         }
 
+        // Gives each row another height, also the rows with no container.
+        internal void SetHeights(double height)
+        {
+            for (int row = 0; row < this.heights.Count; row++)
+            {
+                this.changedHeights[key: row] = height;
+            }
+
+            for (int pass = 0; pass < 20; pass++)
+            {
+                foreach (Border border in this.RowViews())
+                {
+                    border.Height = height;
+                }
+
+                this.Settle();
+            }
+        }
+
+        // Gives a height to each row that has a container and no height, until no such row is left.
+        internal void LoadPictures(double height)
+        {
+            for (int pass = 0; pass < 40; pass++)
+            {
+                List<int> loading =
+                [
+                    .. this.RowViews()
+                        .SelectMany(
+                            selector: static border => border is { Height: <= 0, Tag: int row } ? new[] { row } : [])
+                ];
+
+                if (loading.Count == 0)
+                {
+                    return;
+                }
+
+                foreach (int row in loading)
+                {
+                    this.SetHeight(row: row, height: height);
+                }
+
+                this.Settle();
+            }
+        }
+
+        private List<Border> RowViews() =>
+            [.. this.List.GetVisualDescendants().OfType<Border>().Where(predicate: static border => border.Tag is int)];
+
         private static double UsualHeightOf(int row) => 15 + row * 7919 % 60;
+
+#if NET10_0_OR_GREATER
+        internal void SetScale(double scale)
+        {
+            this.window.SetRenderScaling(scaling: scale);
+            this.Settle();
+        }
+#endif
 
         internal void Settle() => VirtualizingRowPanelNoScrollTests.Settle(window: this.window);
 
