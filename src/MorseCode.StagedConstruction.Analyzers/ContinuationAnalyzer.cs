@@ -578,24 +578,21 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // MC1001 and MC1002, for each call to Construct or Advance on the handle. MC1005, for each call to
+    // MC1001 and MC1002, for each call to Construct, Advance, or Select on the handle. MC1005, for each call to
     // Construct or Select on the handle.
     private static IEnumerable<Diagnostic> Calls(Continuation continuation) =>
         from call in continuation.Operations.OfType<IInvocationOperation>()
-        let givesResult =
-            continuation.Symbols.IsConstruct(method: call.TargetMethod)
-            || continuation.Symbols.IsAdvance(method: call.TargetMethod)
         let getsBaseValues =
             continuation.Symbols.IsConstruct(method: call.TargetMethod)
             || continuation.Symbols.IsSelect(method: call.TargetMethod)
-        where givesResult || getsBaseValues
+        where getsBaseValues || continuation.Symbols.IsAdvance(method: call.TargetMethod)
         where continuation.IsHandle(operation: call.Instance)
         from diagnostic in
-            (givesResult ? Result(continuation: continuation, call: call) : [])
-            .Concat(second: getsBaseValues ? BaseValues(call: call) : [])
+            Result(continuation: continuation, call: call)
+                .Concat(second: getsBaseValues ? BaseValues(call: call) : [])
         select diagnostic;
 
-    // MC1001 and MC1002, for the Constructed that the call gives.
+    // MC1001 and MC1002, for the Constructed that the call gives, or for the handle that a Select gives.
     private static IEnumerable<Diagnostic> Result(Continuation continuation, IInvocationOperation call) =>
         ResultUser(call: call) switch
         {
@@ -614,7 +611,13 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                 Diagnostic.Create(
                     descriptor: ContinuationRules.ResultNotUsed,
                     location: OperationTree.NameLocation(operation: call),
-                    messageArgs: [call.TargetMethod.Name])
+                    messageArgs:
+                    [
+                        call.TargetMethod.Name,
+                        continuation.Symbols.IsSelect(method: call.TargetMethod)
+                            ? "call Construct on that result, because Select has used the handle"
+                            : "return it from the continuation"
+                    ])
             ],
             _ => []
         };
@@ -765,6 +768,9 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             // A comparison, a type test, and a nameof do not move the handle.
             IBinaryOperation or IIsTypeOperation or INameOfOperation => null,
             ISimpleAssignmentOperation { Target: IDiscardOperation } => null,
+
+            // A Select that is the whole statement drops its handle. MC1002 reports it.
+            IExpressionStatementOperation => null,
 
             // NewValues reports an assignment to the parameter of the handle.
             ISimpleAssignmentOperation assignment

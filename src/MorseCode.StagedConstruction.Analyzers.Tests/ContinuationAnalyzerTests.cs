@@ -1025,6 +1025,71 @@ internal sealed class ContinuationAnalyzerTests
             .IsEqualTo(expected: "The result of the call to Construct is not used: return it from the continuation");
     }
 
+    // MC1002. A Select uses the handle, thus only the handle that it gives can make the result. When the code does
+    // not keep that handle, each later call on the first one throws. In a chain, the report is on the last Select.
+    // MC1007 does not name the handle too, because MC1002 says what is wrong.
+    [Test]
+    public async Task ASelectThatIsNotUsedIsReported()
+    {
+        const string select = "Select(selector: static values => values)";
+        const string rest = $"return construct.Construct({Samples.Make});";
+
+        string[] samples =
+        [
+            $"construct.{select}; {rest}",
+            $"_ = construct.{select}; {rest}",
+            $"construct.{select}.{select}; {rest}",
+            $"(Use.Flag ? construct : construct.{select}).{select}; {rest}",
+            $"Constructor<Values> next = construct; next.{select}; return next.Construct({Samples.Make});",
+            $"Transaction.RunVoid(() => construct.{select}); {rest}"
+        ];
+
+        foreach (string statements in samples)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(Ids(found: found))
+                .IsEquivalentTo(expected: ["MC1002"], ordering: CollectionOrdering.Matching)
+                .Because(message: statements);
+
+            await Assert.That(Covered(found: found))
+                .IsEquivalentTo(expected: ["Select"], ordering: CollectionOrdering.Matching)
+                .Because(message: statements);
+
+            await Assert.That(found[0].GetMessage())
+                .IsEqualTo(
+                    expected: "The result of the call to Select is not used: call Construct on that result, "
+                              + "because Select has used the handle");
+        }
+    }
+
+    // A Select whose result goes to a call, a variable, or a subsequent step is used. A Select on a different handle
+    // does not use the handle of the continuation.
+    [Test]
+    public async Task ASelectThatIsUsedIsNotReported()
+    {
+        const string select = "Select(selector: static values => values)";
+
+        string[] samples =
+        [
+            $"return construct.{select}.Construct({Samples.Make});",
+            $"return construct.{select}.{select}.Construct({Samples.Make});",
+            $"Constructor<Values> next = construct.{select}; return next.Construct({Samples.Make});",
+            $"Constructor<Values> next; next = construct.{select}; return next.Construct({Samples.Make});",
+            $"_ = Constructor.From(values: new Values()).{select}; return construct.Construct({Samples.Make});",
+            $"Constructor.From(values: new Values()).{select}; return construct.Construct({Samples.Make});"
+        ];
+
+        foreach (string statements in samples)
+        {
+            IReadOnlyList<Diagnostic> found =
+                await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
+
+            await Assert.That(found).IsEmpty().Because(message: statements);
+        }
+    }
+
     // MC1003. A null on one path, and a continuation that is only a null. The second one does not use
     // its handle either, which is MC1006.
     [Test]

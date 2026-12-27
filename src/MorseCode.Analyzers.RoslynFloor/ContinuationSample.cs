@@ -424,6 +424,15 @@ internal static class ContinuationSample
                         return Done.Of(value: new Thing(values: new Values()));
                     });
 
+            public static Thing SelectNotUsed() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        construct./* at: MC1002 "the call to Select" */ Select(selector: static values => values);
+
+                        return construct.Construct(constructor: static values => new Thing(values: values));
+                    });
+
             public static Thing ValueReadFromACoalescingOnTheHandle() =>
                 Base.Create(
                     continuation: static (output, construct) =>

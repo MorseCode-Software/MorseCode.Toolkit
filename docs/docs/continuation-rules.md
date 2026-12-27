@@ -87,6 +87,22 @@ result that isn't kept can't be made again.
 
 It reports a statement that is only the call, and an assignment of the call to a discard.
 
+`Select` uses the handle too, and gives a new one that has to make the result. From version 0.3.1 of
+`MorseCode.StagedConstruction`, a `Select` on the handle whose result isn't used is reported in the
+same two places, because the next call on the first handle throws:
+
+```csharp
+(output, construct) =>
+{
+    _ = construct.Select(viewModelBase => new Values(viewModelBase));   // MC1002
+
+    return construct.Construct(viewModelBase => new ClockViewModel(viewModelBase));
+}
+```
+
+Call `Construct` on what `Select` returns:
+`construct.Select(...).Construct(values => new ClockViewModel(values))`.
+
 ## MC1003
 
 **The continuation returns null.** `null!` and `default!` both get past the compiler, and neither
@@ -323,6 +339,8 @@ return Finish(construct);
 - What a helper method, a field, or a type of your own does with the handle once it has it. MC1007
   marks where that happens.
 - A handle of your own type whose `ConstructCore` changes the value on its way back.
+- A second use of a handle, such as two calls to `Construct` on it. The second call throws
+  `InvalidOperationException`.
 
 `ViewModelBase.CreateBase` still checks the value at run time, so a mistake the rules miss there
 fails the first time the view model is constructed. See [View models](view-models.md).
