@@ -211,9 +211,13 @@ and WPF both use them:
   event for each position, and its count goes with each event.
 - `RowLengths` knows where each row starts.
 
-The types are internal, and the package names the UI packages as its friend assemblies. So a change
-to one of their members can break a published UI package, and [the rule for
-that](#a-change-that-breaks-a-published-package) holds for them.
+The types are internal, and the package names the UI packages as its friend assemblies. Each UI
+package depends on the one version of `MorseCode.Controls.UI` that it was built against, so a new
+version of it can't reach a UI package that is already published. The pack fails when a friend
+depends on a range. `MorseCode.Controls.UI.Avalonia` 0.3.2 and `MorseCode.Controls.UI.Wpf` 0.5.0 do
+depend on a range, `[0.1.0, 0.2.0-0.0)`. So [the rule for a change that breaks a published
+package](#a-change-that-breaks-a-published-package) holds for these types too, until
+`MorseCode.Controls.UI` has a version outside that range.
 
 ### The source
 
@@ -555,7 +559,8 @@ This is how the repository produces them.
   bound ends in `-0.0`, because NuGet sorts 0.4.0-rc.1 before 0.4.0, and a range that ends at 0.4.0
   would take that prerelease with no warning. `src/Directory.Build.props` writes the ranges and
   gives the rest of the reasoning. A SodaFlow major therefore needs a release of each package here
-  that depends on it, even when nothing here changes.
+  that depends on it, even when nothing here changes. The one dependency with no range is the one on
+  `MorseCode.Controls.UI`, which is an exact version.
 - **The packages before 0.3.0** end their ranges at the next breaking version itself, so they do
   take one of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
   `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The one exception is `MorseCode.Mvvm` 0.1.0,

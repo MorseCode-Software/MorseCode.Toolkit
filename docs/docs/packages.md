@@ -162,6 +162,11 @@ It targets `net472`, `net8.0-windows`, and `net10.0-windows`.
 The code that the packages for the UI frameworks share. It has no public API, so don't reference it
 yourself. NuGet installs it with `MorseCode.Controls.UI.Avalonia` and `MorseCode.Controls.UI.Wpf`.
 
+Each of the two depends on one exact version of it. A project that uses both needs versions of them
+that name the same one, or the restore fails with NU1107. Update both to their newest version. Don't
+add the reference to `MorseCode.Controls.UI` that the error suggests: one of the two then runs with
+a version that it can fail on.
+
 ## MorseCode.Analyzers
 
 ```bash
@@ -199,7 +204,8 @@ same mark on its .NET 8 build.
 ## Version ranges
 
 A package of this repository states its dependency on another package of this repository, and its
-dependency on a SodaFlow package, as a range that ends before the next breaking version.
+dependency on a SodaFlow package, as a range that ends before the next breaking version. The
+exception is [MorseCode.Controls.UI](#morsecodecontrolsui), where it is one exact version.
 `MorseCode.Mvvm` depends on `MorseCode.StagedConstruction` this way, `MorseCode.Controls.ViewModels`
 on `MorseCode.Mvvm`, `MorseCode.Controls.UI.Avalonia` on `MorseCode.Controls.ViewModels` and
 `MorseCode.Controls.UI`, and `MorseCode.Controls.UI.Wpf` on `MorseCode.Controls.UI`.

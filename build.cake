@@ -208,6 +208,17 @@ Task("Pack")
             MSBuildSettings = WarningsAsErrors(),
         });
 
+    var friendsWithARange = FriendsWithARange(PackagesByPrefix());
+    if (friendsWithARange.Count > 0)
+    {
+        throw new Exception(
+            "These packages call internal members of a package, and accept more than one version of it:" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, friendsWithARange) + Environment.NewLine +
+            "A different version can have different internal members. AddUpperBoundToProjectReferenceVersions in " +
+            "src/Directory.Build.props writes the exact version.");
+    }
+
     var refused = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
@@ -277,6 +288,27 @@ Task("Verify-Roslyn-Floor")
             });
     }
 });
+
+// The packages that InternalsVisibleTo of a different package names, and whose dependency on that package
+// is not one exact version. The projects say who is a friend, and the packed files say the version.
+List<string> FriendsWithARange(Dictionary<string, (string Id, FilePath Project)> packages) =>
+    packages.Values
+        .SelectMany(owner => XDocument.Load(owner.Project.FullPath)
+            .Descendants("InternalsVisibleTo")
+            .Select(friend => friend.Attribute("Include")?.Value)
+            .Where(friend => packages.Values.Any(package => package.Id == friend))
+            .Select(friend => (Owner: owner.Id, Friend: PackageFileOf(friend))))
+        .SelectMany(pair => NuspecOf(pair.Friend)
+            .Descendants()
+            .Where(element => element.Name.LocalName == "dependency" && element.Attribute("id")?.Value == pair.Owner)
+            .Select(element => element.Attribute("version")?.Value ?? string.Empty)
+            .Distinct()
+            .Where(range => !IsOneVersion(VersionRange.Parse(range)))
+            .Select(range => $"  {pair.Friend.GetFilename()}: {pair.Owner} {range}"))
+        .ToList();
+
+bool IsOneVersion(VersionRange range) =>
+    range.IsMinInclusive && range.IsMaxInclusive && range.MinVersion != null && range.MinVersion == range.MaxVersion;
 
 // The dependencies of a stable package whose range starts at a prerelease. NuGet reports them with
 // NU5104, and the pack made that warning an error. NU5104 also reports a range that ends at a
