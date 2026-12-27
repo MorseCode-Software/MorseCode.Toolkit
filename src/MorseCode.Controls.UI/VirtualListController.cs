@@ -22,6 +22,10 @@ internal sealed class VirtualListController
     // The most scrolls for a position that no scroll puts on the screen.
     private const int MostMissedScrolls = 3;
 
+    // The most scrolls back to a position that rows pushed off the screen. Each scroll brings some of the higher rows,
+    // and the next one comes nearer. A panel of Avalonia needs about ten for a screen of low placeholders and high rows.
+    private const int MostScrollsBack = 12;
+
     private readonly IVirtualListView view;
 
     // The list that the control gives to its framework.
@@ -56,6 +60,20 @@ internal sealed class VirtualListController
     // when its row is before the start of the panel, and when the list cannot scroll yet. The control
     // scrolls to it again as for a request, but it has nothing to report.
     private Maybe<int> positionToShow = Maybe<int>.None;
+
+    // The position that the last scroll put on the screen, if a placeholder was before it there. The control is done
+    // with the scroll then. But the row of that placeholder can be higher, and it then pushes the position off the
+    // screen. When that occurs, the control scrolls to the position again. A row that never comes changes nothing.
+    // IsInView is true when nothing hid a part of the position.
+    private Maybe<(int Position, bool IsInView)> positionToHold = Maybe<(int Position, bool IsInView)>.None;
+
+    // True from rows that came to the screen while there is a position to hold until the control looks at its place.
+    private bool isHoldPending;
+
+    // The number of scrolls back to that position. The source drops the rows that a push took off the screen, and a
+    // panel that estimates its place can show placeholders for them after the scroll back. Their rows then push the
+    // position away again, without end. MostScrollsBack is the limit.
+    private int scrollsBack;
 
     // The position that the last scrolls did not put on the screen, and the number of those scrolls.
     private (int Position, int Count) missedScrolls;
@@ -256,8 +274,14 @@ internal sealed class VirtualListController
             this.view.InvalidatePanel();
         }
 
-        this.positionToShow =
-            mustWait || isBeforeThePanel ? Maybe<int>.Some(value: index) : Maybe<int>.None;
+        if (mustWait || isBeforeThePanel)
+        {
+            this.positionToShow = Maybe<int>.Some(value: index);
+        }
+        else if (index >= 0 && index < this.items.Count)
+        {
+            this.HoldPosition(position: index);
+        }
     }
 
     /// <summary>
@@ -315,6 +339,7 @@ internal sealed class VirtualListController
         {
             // An edit can move each row to a different position.
             this.placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.None;
+            this.ReleasePosition();
 
             // The count is the limit of each range that the control reports. Thus, a new count can
             // change the ranges before a container changes. The row of a new position can then come
@@ -328,6 +353,9 @@ internal sealed class VirtualListController
             {
                 this.placeToKeep = this.PlaceThatShows().Map(f: static positions => (positions, 0));
             }
+
+            // The changed container brings a layout, and the control looks at the place of the position after it.
+            this.isHoldPending = this.positionToHold.HasValue();
 
             if (this.isLeftAtTheEnd && this.view.IsAtTheEnd)
             {
@@ -363,6 +391,7 @@ internal sealed class VirtualListController
         if (this.WaitingRequest().HasValue())
         {
             this.positionToShow = Maybe<int>.None;
+            this.ReleasePosition();
         }
 
         this.RequestWaitingScroll();
@@ -375,8 +404,8 @@ internal sealed class VirtualListController
         this.isScrollPending = false;
 
         // The control scrolls for one thing at a time: a request of the source, then the position of
-        // ScrollIntoView, then the end of the list. With two that wait, each scroll takes the position
-        // of the other off the screen, and the scrolls do not stop.
+        // ScrollIntoView, then a position that rows pushed away, then the end of the list. With two that wait, each
+        // scroll takes the position of the other off the screen, and the scrolls do not stop.
         this.WaitingRequest()
             .MatchVoid(
                 state: this,
@@ -385,7 +414,11 @@ internal sealed class VirtualListController
                     controller.positionToShow.MatchVoid(
                         state: controller,
                         onSome: static (controller, position) => controller.ApplyOwnScroll(position: position),
-                        onNone: static controller => controller.ApplyEndPin()));
+                        onNone: static controller =>
+                        {
+                            controller.ApplyHold();
+                            controller.ApplyEndPin();
+                        }));
     }
 
     private void Apply(ScrollRequest request)
@@ -412,6 +445,57 @@ internal sealed class VirtualListController
         {
             this.positionToShow = Maybe<int>.None;
         }
+    }
+
+    // Scrolls to the position again when the rows that came pushed it off the screen. A position that is still there
+    // needs no scroll.
+    private void ApplyHold()
+    {
+        if (!this.isHoldPending || this.view.IsContainerLayoutPending)
+        {
+            return;
+        }
+
+        this.isHoldPending = false;
+
+        this.positionToHold.MatchSome(onSome: this.ScrollBackTo);
+    }
+
+    // The source can have dropped the row of the position while the position was off the screen. The control does not
+    // wait for that row as for a new scroll, because that wait has no limit for the rows that push the position away.
+    private void ScrollBackTo((int Position, bool IsInView) held)
+    {
+        if (this.view.IsOnTheScreen(position: held.Position)
+            && (!held.IsInView || this.IsInView(position: held.Position)))
+        {
+            this.HoldPosition(position: held.Position);
+
+            return;
+        }
+
+        if (this.scrollsBack >= MostScrollsBack || !this.CanScrollTo(position: held.Position))
+        {
+            this.ReleasePosition();
+
+            return;
+        }
+
+        this.scrollsBack++;
+        this.isEndPinned = false;
+        this.isLeftAtTheEnd = false;
+        this.ScrollTo(position: held.Position);
+
+        if (this.view.IsOnTheScreen(position: held.Position)
+            && !this.view.IsBeforeThePanel(position: held.Position))
+        {
+            this.HoldPosition(position: held.Position);
+
+            return;
+        }
+
+        // The scroll missed the position. The layout after a new measure brings the next one.
+        this.isHoldPending = true;
+        this.view.InvalidatePanel();
     }
 
     // The rule for the end acts one time for the rows that came. Thus, the user can scroll away after it.
@@ -466,6 +550,7 @@ internal sealed class VirtualListController
             }
 
             this.missedScrolls = default;
+            this.HoldPosition(position: position);
 
             return true;
         }
@@ -481,6 +566,50 @@ internal sealed class VirtualListController
 
         return !this.IsInTheRange(position: position) && this.StopsAfterAMiss(position: position);
     }
+
+    // Keeps the position while it has a placeholder, or while one is before it on the screen. A row that comes below
+    // the position does not move it.
+    private void HoldPosition(int position) =>
+        this.positionToHold =
+            this.HasPlaceholderUpTo(position: position)
+                ? Maybe<(int Position, bool IsInView)>.Some(value: (position, this.IsInView(position: position)))
+                : Maybe<(int Position, bool IsInView)>.None;
+
+    private void ReleasePosition()
+    {
+        this.positionToHold = Maybe<(int Position, bool IsInView)>.None;
+        this.isHoldPending = false;
+        this.scrollsBack = 0;
+    }
+
+    private bool HasPlaceholderUpTo(int position) =>
+        this.PlaceThatShows()
+            .Match(
+                state: (Controller: this, Position: position),
+                onSome: static (state, visible) =>
+                {
+                    int end = Math.Min(val1: visible.First + visible.Count, val2: state.Position + 1);
+
+                    for (int index = visible.First; index < end; index++)
+                    {
+                        if (state.Controller.items[index: index] is RowPlaceholder)
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                },
+                onNone: static _ => false);
+
+    // True when nothing hides a part of the position. A scroll viewer around the list can hide it too.
+    private bool IsInView(int position) =>
+        this.view.HasContainer(position: position)
+        && this.view.Viewport.Match(
+            state: (Controller: this, Position: position),
+            onSome: static (state, viewport) =>
+                state.Controller.AmountAt(position: state.Position, viewport: viewport) >= 1.0,
+            onNone: static _ => false);
 
     // Scrolls for a position that waits. That scroll is newer than the place that the control keeps.
     private void ScrollTo(int position)
@@ -544,7 +673,7 @@ internal sealed class VirtualListController
                             onSome: static (controller, position) =>
                                 position >= controller.items.Count
                                 || controller.CanApplyScrollTo(position: position),
-                            onNone: static controller => controller.isEndPinned));
+                            onNone: static controller => controller.isEndPinned || controller.isHoldPending));
 
         if (canApply)
         {
@@ -573,6 +702,7 @@ internal sealed class VirtualListController
     private void StopOwnScrolls()
     {
         this.positionToShow = Maybe<int>.None;
+        this.ReleasePosition();
         this.placeToKeep = Maybe<(ItemRange Positions, int Scrolls)>.None;
         this.isEndPinned = false;
         this.isLeftAtTheEnd = false;

@@ -52,6 +52,11 @@ with it, a control of your own has to keep the rules on this page.
   another size and move the position off the screen, so scroll again after the row is there and
   laid out, and report then. While you wait for the row, scroll again only if the position has
   left the screen, and not at every layout.
+- A position whose row is there can have placeholders above it on the screen. Report the request, and
+  remember the position. When rows arrive and push it off the screen, scroll back to it, and don't
+  report it again. Forget the position at a scroll by the user, a newer request, or a change of the
+  count. Limit the number of scrolls back: a source can drop the rows that the push took off the
+  screen, and the same rows then arrive again.
 - Stop waiting for a request when the user scrolls, and do not report it then. Tell a scroll by the
   user from the moves of the layout: a change of the offset that comes with a change of the extent
   or the viewport, or after a change of a container, is not the user's. The request stays in the
