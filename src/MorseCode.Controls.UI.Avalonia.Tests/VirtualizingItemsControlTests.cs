@@ -284,6 +284,43 @@ public sealed class VirtualizingItemsControlTests
                 await Assert.That(() => list.ItemsSource = Source).Throws<InvalidOperationException>();
             });
 
+    // An app can catch the exception. The list then shows the rows of its source in their place, and it scrolls. A
+    // null list is not the list of the control either.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AListThatRefusedAnItemsSourceContinuesToShowItsSource(bool isNull) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                model.Request(position: 300);
+                shown.Settle();
+                List<string> textsBefore = Texts(shown: shown);
+
+                await Assert.That(() => shown.List.ItemsSource = isNull ? null : Source)
+                    .Throws<InvalidOperationException>();
+
+                shown.Settle();
+
+                await Assert.That(shown.List.ItemCount).IsEqualTo(expected: 1000);
+
+                await Assert.That(Texts(shown: shown))
+                    .IsEquivalentTo(expected: textsBefore, ordering: CollectionOrdering.Matching);
+
+                shown.List.ScrollIntoView(index: 500);
+                shown.Settle();
+
+                await Assert.That(Texts(shown: shown)).Contains(expected: "Row 500");
+
+                model.Request(position: 700);
+                shown.Settle();
+
+                await Assert.That(Texts(shown: shown)).Contains(expected: "Row 700");
+                await Assert.That(model.CurrentRequest).IsEqualTo(expected: Maybe<int>.None);
+            });
+
     // The view model made the request before the control was bound. The control keeps nothing of its
     // own. The binding gives it the request when it binds, and it scrolls at the Loaded event.
     [Test]
