@@ -600,13 +600,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     }
 
     // The distance to scroll so that a range shows. The start and the end of the range are from the start of the
-    // screen. A range that is longer than the screen shows from its start.
+    // screen. A range that is longer than the screen shows from its start, but one that covers the screen already shows
+    // all that the screen can hold, and stays.
     private static double Distance(double start, double end, double length) =>
-        start < 0 || end - start > length
-            ? start
-            : end > length
-                ? end - length
-                : 0.0;
+        start <= 0 && end >= length
+            ? 0.0
+            : start < 0 || end - start > length
+                ? start
+                : end > length
+                    ? end - length
+                    : 0.0;
 
     private static NotSupportedException IrregularSnapPoints() =>
         new(message: "The rows of the panel have different lengths. Thus, its snap points are never regular.");

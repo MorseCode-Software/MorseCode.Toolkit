@@ -919,6 +919,62 @@ public sealed class VirtualizingRowPanelTests
                 await Assert.That(shown.Offset).IsEqualTo(expected: offset);
             });
 
+    // Row 50 starts above the screen and ends below it, thus it has no part to bring into view. A click gives it the
+    // focus and selects it, and each of the two brings it into view.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task ARowThatCoversTheScreenStaysInItsPlace(bool isClick) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                double[] lengths = [.. Rows(count: 100).Select(selector: static (row, i) => i == 50 ? 600.0 : row)];
+                using ShownPanel shown = ShownPanel.InAListBox(lengths: lengths);
+                shown.ScrollIntoView(index: 50);
+                double offset = shown.Offset + 150;
+                shown.ScrollTo(offset: offset);
+
+                if (isClick)
+                {
+                    shown.Click();
+                }
+                else
+                {
+                    shown.ScrollIntoView(index: 50);
+                }
+
+                await Assert.That(shown.Offset).IsEqualTo(expected: offset);
+            });
+
+    // Each row is wider than the screen. A key selects the row after it, and the list does not go back to its left.
+    [Test]
+    public Task AKeyKeepsTheOffsetAcrossAListWithRowsThatAreWiderThanTheScreen() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownPanel shown = ShownPanel.InAListBox(lengths: Rows(count: 100));
+
+                shown.Items.SetValue(
+                    property: ScrollViewer.HorizontalScrollBarVisibilityProperty,
+                    value: ScrollBarVisibility.Auto);
+
+                shown.Settle();
+
+                foreach (int index in shown.Realized())
+                {
+                    shown.Widen(index: index, width: 900);
+                }
+
+                shown.Click();
+                shown.SetOffsetWithNoLayout(offset: new Vector(x: 200, y: 0));
+                shown.Settle();
+                double leftAtTheStart = shown.LeftOf(index: 1);
+                shown.PressDown();
+
+                await Assert.That(leftAtTheStart).IsEqualTo(expected: -200);
+                await Assert.That(shown.LeftOf(index: 1)).IsEqualTo(expected: -200);
+            });
+
     // The content of each row loads one time, after the layout that makes the row, as a picture. In the first layout,
     // no row has a length, and each row starts at 0. The list still shows its first rows when the rows get their
     // lengths, and a scroll gets to each other row.
@@ -1400,6 +1456,20 @@ public sealed class VirtualizingRowPanelTests
                 ?? new Point(x: double.NaN, y: double.NaN);
 
             return this.orientation == Orientation.Vertical ? point.Y : point.X;
+        }
+
+        public void Click()
+        {
+            Point point = new(x: 50, y: 50);
+            this.window.MouseDown(point: point, button: MouseButton.Left);
+            this.window.MouseUp(point: point, button: MouseButton.Left);
+            this.Settle();
+        }
+
+        public void PressDown()
+        {
+            this.window.KeyPressQwerty(physicalKey: PhysicalKey.ArrowDown, modifiers: RawInputModifiers.None);
+            this.Settle();
         }
 
         // Changes the length of a row that has a container, and keeps the container.
