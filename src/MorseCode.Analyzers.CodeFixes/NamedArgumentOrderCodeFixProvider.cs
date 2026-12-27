@@ -393,16 +393,10 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                 Stronger(first: Evaluation.Read, second: EvaluationOf(operation: instance)),
             ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation =>
                 Evaluation.Read,
-            // The first read of a static field runs the static constructor of its type, which can do anything. A type
-            // with only initializers has a static constructor that the compiler declares. C# sets no time for it, thus
-            // no order of the arguments keeps that time.
-            IFieldReferenceOperation { Instance: null } reference =>
-                reference.Field.ContainingType.StaticConstructors.Any(
-                    predicate: static constructor => !constructor.IsImplicitlyDeclared)
-                    ? Evaluation.Effect
-                    : Evaluation.Read,
-            IFieldReferenceOperation { Instance: { } instance } =>
-                Stronger(first: Evaluation.Read, second: EvaluationOf(operation: instance)),
+            IFieldReferenceOperation reference =>
+                reference.Instance is { } instance
+                    ? Stronger(first: Evaluation.Read, second: EvaluationOf(operation: instance))
+                    : EvaluationOfStatic(field: reference.Field),
             // An implicit conversion, and a conversion with as, cannot throw. An explicit conversion can: an unbox, a
             // cast to a derived type, or a numeric conversion of a value that does not fit. Thus, it is an effect.
             IConversionOperation { OperatorMethod: null } conversion
@@ -411,6 +405,14 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
             _ => Evaluation.Effect
         };
     }
+
+    // The first read of a static field runs the static constructor of its type, which can do anything. A type with only
+    // initializers has a static constructor that the compiler declares. C# sets no time for it, thus no order of the
+    // arguments keeps that time.
+    private static Evaluation EvaluationOfStatic(ISymbol field) =>
+        field.ContainingType.StaticConstructors.Any(predicate: static constructor => !constructor.IsImplicitlyDeclared)
+            ? Evaluation.Effect
+            : Evaluation.Read;
 
     private static Evaluation Stronger(Evaluation first, Evaluation second) => first > second ? first : second;
 
