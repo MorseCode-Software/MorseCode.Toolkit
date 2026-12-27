@@ -10,6 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JetBrains.Annotations;
 
@@ -66,6 +67,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     // The most layouts of the rows in one measure. A layout can move the offset to the end or to the start of the list.
     // The panel then lays out the rows again from there.
     private const int MostLayouts = 4;
+
+    // The most jumps to another part of the list in one frame while a new row changes the estimate. With fewer, a jump
+    // to the end of a list with uneven rows shows the last row less often.
+    private const int MostJumps = 8;
 
     // The most scrolls of the page for one call of ScrollIntoView. Each scroll can show rows with other lengths than
     // the estimate, and they can move the row again.
@@ -143,6 +148,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     // The scroll viewer that scrolls the panel with the page.
     private IScrollAnchorProvider? page;
+
+    // The number of times that the rows of the last measure were not those of the part that the page shows, since the
+    // estimate changed with each row for the last time. A posted call sets it back.
+    private int jumps;
+    private bool isReleasePending;
 
     // The rows with no length that got the estimate again after they left the page. A row gets it one time until it has
     // a length. Without that limit, the panel gets longer, the page shows the row, and it has no length again, without
@@ -446,6 +456,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         this.topLevel = null;
         this.ForgetAnchorsOfThePage();
         this.shownPart = null;
+
+        // The posted call can come after the panel is in another tree. It then finds nothing to do, or it comes early
+        // for the jumps there, and that does no harm.
+        this.jumps = 0;
+        this.lengths.ReleaseEstimate();
     }
 
     /// <inheritdoc />
@@ -1155,6 +1170,43 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         }
     }
 
+    // Counts the times that the page and the rows did not agree. A new row changes the estimate, and in a long list
+    // that moves each position far. The page then shows other rows, and they change the estimate again. Avalonia throws when
+    // one frame has more than about 150 layouts, also when they would end. Thus, the estimate stays as it is after some
+    // of them. It changes again after the frame, when the rows on the screen are the anchors of the page and keep their
+    // place.
+    private void CountJump()
+    {
+        if (!this.isReleasePending)
+        {
+            this.isReleasePending = true;
+#if !NET10_0_OR_GREATER
+            Dispatcher.UIThread.Post(action: this.ReleaseEstimate, priority: DispatcherPriority.Background);
+#else
+            this.Dispatcher.Post(action: this.ReleaseEstimate, priority: DispatcherPriority.Background);
+#endif
+        }
+
+        this.jumps++;
+
+        if (this.jumps > MostJumps)
+        {
+            this.lengths.HoldEstimate();
+        }
+    }
+
+    private void ReleaseEstimate()
+    {
+        this.isReleasePending = false;
+        this.jumps = 0;
+
+        if (this.lengths.ReleaseEstimate())
+        {
+            this.ChangeSnapPoints();
+            this.InvalidateMeasure();
+        }
+    }
+
     // The list is off the page. It keeps its length, and has no rows.
     private void LeaveThePage()
     {
@@ -1175,6 +1227,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
             && this.shownPart is { Length: > 0.0 } shown
             && Math.Abs(value: shown.Start - this.pageStart) >= 1.0)
         {
+            this.CountJump();
             this.pageStart = shown.Start;
             this.isOffsetFromOutside = true;
             this.InvalidateMeasure();

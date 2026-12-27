@@ -49,6 +49,46 @@ public sealed class RowLengthsTests
         await TheSame(lengths: lengths, model: model);
     }
 
+    // A held estimate does not follow the rows that the panel measures. The measured rows still have their own lengths.
+    [Test]
+    public async Task AHeldEstimateStaysUntilItsRelease()
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: 1000);
+        lengths.Set(index: 0, length: 40);
+        lengths.HoldEstimate();
+        lengths.Set(index: 1, length: 100);
+        lengths.HoldEstimate();
+
+        await Assert.That(lengths.Estimate).IsEqualTo(expected: 40);
+        await Assert.That(lengths.LengthOf(index: 1)).IsEqualTo(expected: 100);
+        await Assert.That(lengths.PositionOf(index: 10)).IsEqualTo(expected: 40 + 100 + 8 * 40);
+        await Assert.That(lengths.IndexAt(distance: 40 + 100 + 8 * 40)).IsEqualTo(expected: 10);
+        await Assert.That(lengths.ReleaseEstimate()).IsTrue();
+        await Assert.That(lengths.Estimate).IsEqualTo(expected: 70);
+        await Assert.That(lengths.PositionOf(index: 10)).IsEqualTo(expected: 40 + 100 + 8 * 70);
+        await Assert.That(lengths.ReleaseEstimate()).IsFalse();
+    }
+
+    // A new list starts with the average of the last one, and not with an estimate that was held.
+    [Test]
+    public async Task AResetEndsTheHoldOfTheEstimate()
+    {
+        RowLengths lengths = new(firstEstimate: FirstEstimate);
+        lengths.Reset(count: 10);
+        lengths.Set(index: 0, length: 40);
+        lengths.HoldEstimate();
+        lengths.Set(index: 1, length: 100);
+        lengths.Reset(count: 20);
+
+        await Assert.That(lengths.Estimate).IsEqualTo(expected: 70);
+
+        lengths.Set(index: 0, length: 10);
+
+        await Assert.That(lengths.Estimate).IsEqualTo(expected: 10);
+        await Assert.That(lengths.ReleaseEstimate()).IsFalse();
+    }
+
     // The distance at the start of a position finds the position. Each distance in the position also finds it.
     [Test]
     [Arguments(7)]

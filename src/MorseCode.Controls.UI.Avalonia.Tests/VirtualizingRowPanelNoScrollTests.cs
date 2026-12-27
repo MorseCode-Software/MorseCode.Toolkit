@@ -410,6 +410,68 @@ public sealed class VirtualizingRowPanelNoScrollTests
                 await Assert.That(scrollsToTheEnd).IsLessThanOrEqualTo(maximum: 4);
             });
 
+    // Each new row changes the average height, and that moves the positions of a long list far. Avalonia throws when
+    // one frame has more than about 150 layouts.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public Task AJumpInALongListWithUnevenRowsNeedsFewLayouts(bool leavesTheTree) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Random random = new(Seed: 1);
+
+                Page page =
+                    Page.Show(
+                        above: 100,
+                        heights:
+                        [
+                            .. Enumerable.Range(start: 0, count: 50000)
+                                .Select(
+                                    selector: row => row % 2 == 0
+                                        ? 0.0
+                                        : random.Next(minValue: 200, maxValue: 600))
+                        ]);
+
+                int layouts = 0;
+                int most = 0;
+                List<string> wrong = [];
+
+                page.Viewer.LayoutUpdated += (_, _) => layouts++;
+
+                for (int jump = 0; jump < 10; jump++)
+                {
+                    int layoutsBefore = layouts;
+
+                    page.Viewer.Offset =
+                        new Vector(
+                            x: 0,
+                            y: jump % 2 == 0
+                                ? page.Above.Height + page.List.Bounds.Height - ScreenHeight
+                                : Math.Floor(d: random.NextDouble() * page.List.Bounds.Height));
+
+                    if (leavesTheTree && jump % 3 == 0)
+                    {
+                        page.LeaveTheTreeAndReturn();
+                    }
+
+                    Dispatcher.UIThread.RunJobs();
+                    most = Math.Max(val1: most, val2: layouts - layoutsBefore);
+                    page.Settle();
+
+                    // A list that gets shorter can leave the page, which then shows the content below it.
+                    if (page.Rows().Count == 0 && page.List.Bounds.Bottom > page.Viewer.Offset.Y + 1)
+                    {
+                        wrong.Add(item: $"jump {jump} shows no row");
+                    }
+                }
+
+                page.Close();
+
+                await Assert.That(most).IsLessThanOrEqualTo(maximum: 20);
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
     // A filter gives each row no height, and then its height again.
     [Test]
     public Task AListWhoseRowsAreHiddenAndShownAgainIsAsLongAsBefore() =>
@@ -781,6 +843,13 @@ public sealed class VirtualizingRowPanelNoScrollTests
             {
                 border.Height = height;
             }
+        }
+
+        internal void LeaveTheTreeAndReturn()
+        {
+            this.window.Content = null;
+            this.window.UpdateLayout();
+            this.window.Content = this.Viewer;
         }
 
         // Gives each row another height, also the rows with no container.
