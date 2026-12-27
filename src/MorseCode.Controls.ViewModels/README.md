@@ -10,8 +10,8 @@ dotnet add package MorseCode.Controls.ViewModels
 Reference it from the project that holds your view models. `CreateVirtualItemsSource` and
 `CreateVirtualItemsSourceByKey` build the object that `VirtualizingItemsControl` binds to, from a
 SodaFlow `ReactiveCollection`, from a list, or from rows the view model makes itself.
-MorseCode.Controls.UI.Avalonia depends on this package, so a project of views gets it without
-asking.
+MorseCode.Controls.UI.Avalonia and MorseCode.Controls.UI.Wpf depend on this package, so a project of
+views gets it without asking.
 
 ## Documentation
 

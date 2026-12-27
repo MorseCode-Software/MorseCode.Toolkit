@@ -237,6 +237,11 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     ///         This property sets <see cref="VirtualizingPanel.VirtualizationModeProperty" /> of the
     ///         control. Do not set that property.
     ///     </para>
+    ///     <para>
+    ///         With a panel of WPF, such as <see cref="VirtualizingStackPanel" />, set this property before
+    ///         the list shows. The panel throws an <see cref="InvalidOperationException" /> when the value
+    ///         changes later.
+    ///     </para>
     /// </remarks>
     public bool RecyclesRowViews
     {

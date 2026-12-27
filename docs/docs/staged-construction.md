@@ -76,7 +76,9 @@ one: see [Continuation rules](continuation-rules.md).
   There is no `this` to read.
 - **The order of the work is set by the types.** A subclass cannot reach the constructor before the
   base finishes, when the base keeps the constructor of its values private. The handle is then the
-  only source of the values.
+  only source of the values. In the example above, `AnimalValues` has a public constructor, so other
+  code can make the values too. To prevent that, use the base itself as its values type and give it a
+  private constructor, as `ViewModelBase` does.
 - **A continuation cannot skip the constructor by mistake.** It must return a
   `Constructed<TResult>`, and only `Construct` makes one, so a `Create` method that forgets the call
   does not compile. The compiler does accept `null!`, and the result of a handle made with
