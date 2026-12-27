@@ -144,8 +144,9 @@ binding writes `null` to the view model in between when the new list doesn't hav
 
 The control applies the list together with `SelectedItem`. A combo box that binds `SelectedValue`
 instead behaves as the framework's does: each change applies as it arrives, and the binding can
-write `null` when the list changes. In Avalonia, that is also so for a combo box that binds both. Bind
-only `SelectedItem` when the view model changes the list and the selection together.
+write `null` when the list changes. Bind `SelectedItem` when the view model changes the list and the
+selection together. A combo box in Avalonia that binds both ends with the right item, also when the item
+arrives before its list, but it can write `null` to the view model in between.
 
 The control doesn't apply the list together with `SelectedIndex` either. In Avalonia, a two-way
 binding of `SelectedIndex` can write `-1` when the list changes, and when the new index arrives before

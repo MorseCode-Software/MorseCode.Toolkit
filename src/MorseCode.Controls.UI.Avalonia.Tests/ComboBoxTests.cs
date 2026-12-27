@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -614,6 +615,102 @@ public sealed class ComboBoxTests
                 await Assert.That(valueModel.Selected).IsEqualTo(expected: "B");
             });
 
+    // The item waits for its list also when SelectedValue has a binding.
+    [Test]
+    [Arguments(BindingMode.TwoWay, true)]
+    [Arguments(BindingMode.TwoWay, false)]
+    [Arguments(BindingMode.OneWayToSource, true)]
+    [Arguments(BindingMode.OneWayToSource, false)]
+    public Task AnItemBeforeItsListIsKeptWhenTheItemAndTheValueAreBound(BindingMode valueMode, bool isListEmpty) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: isListEmpty ? [] : ["A"], selected: "A");
+                SelectionModel valueModel = new(items: [], selected: "A");
+                using Shown shown = ShownWithValue(model: model, valueModel: valueModel, valueMode: valueMode);
+
+                model.Post(Change.Selected(value: "B"), Change.Items("C", "B"));
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(model.Selected).IsEqualTo(expected: "B");
+                await Assert.That(valueModel.Selected).IsEqualTo(expected: "B");
+            });
+
+    // The value must not end the wait of the item.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AnItemAndAValueBeforeTheirListAreKept(bool isItemFirst) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A"], selected: "A");
+                SelectionModel valueModel = new(items: [], selected: "A");
+
+                using Shown shown =
+                    ShownWithValue(model: model, valueModel: valueModel, valueMode: BindingMode.TwoWay);
+
+                PostTogether(
+                    isItemFirst
+                        ? () => model.SetSelected(value: "B")
+                        : () => valueModel.SetSelected(value: "B"),
+                    isItemFirst
+                        ? () => valueModel.SetSelected(value: "B")
+                        : () => model.SetSelected(value: "B"),
+                    () => model.SetItems(items: ["C", "B"]));
+
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "B");
+                await Assert.That(model.Selected).IsEqualTo(expected: "B");
+                await Assert.That(valueModel.Selected).IsEqualTo(expected: "B");
+            });
+
+    // The base keeps a record of the items that it selected. After the first change, that record has both items. That
+    // needs a view model that also announces the values that the view writes, and an old item at another index.
+    [Test]
+    public Task AnItemThatWasSelectedEarlierIsNotSelectedAgainWhenTheItemAndTheValueAreBound() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                AnnouncingModel model = new() { Items = ["A", "B"], Item = "B", Value = "B" };
+                ComboBox box = new() { DataContext = model };
+
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                box.Bind(
+                    property: ComboBox.SelectedItemProperty,
+                    binding: new ReflectionBinding(path: "Item") { Mode = BindingMode.TwoWay });
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: "Value") { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                PostTogether(
+                    () => model.Item = "C",
+                    () => model.Value = "C",
+                    () => model.Items = ["C", "D", "B"]);
+
+                Shown.Settle();
+
+                object? itemBefore = box.SelectedItem;
+
+                PostTogether(() => model.Items = ["A", "B"]);
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemBefore).IsEqualTo(expected: "C");
+                await Assert.That(box.SelectedItem).IsNull();
+                await Assert.That(model.Item).IsNull();
+                await Assert.That(model.Value).IsNull();
+            });
+
     // Code sets the item, and no binding of SelectedValue is there. The item then waits for its list.
     [Test]
     public Task AnItemThatCodeSetsBeforeItsListIsKeptWithASelectedValueBinding() =>
@@ -888,6 +985,69 @@ public sealed class ComboBoxTests
         public override int GetHashCode() => this.id;
 
         public override string ToString() => this.Name;
+    }
+
+    private static Shown ShownWithValue(SelectionModel model, SelectionModel valueModel, BindingMode valueMode)
+    {
+        Shown shown = Shown.InCode(model: model);
+
+        shown.Box.Bind(
+            property: SelectingItemsControl.SelectedValueProperty,
+            binding: new ReflectionBinding(path: "Selected") { Source = valueModel, Mode = valueMode });
+
+        Shown.Settle();
+
+        return shown;
+    }
+
+    // Makes changes of two models in one item of the dispatcher.
+    private static void PostTogether(params IReadOnlyList<Action> changes) =>
+        Dispatcher.UIThread.Post(
+            action: () =>
+            {
+                foreach (Action change in changes)
+                {
+                    change();
+                }
+            });
+
+    // ReSharper disable once InheritdocConsiderUsage - A nested model of the tests has no documentation.
+    private sealed class AnnouncingModel : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public IReadOnlyList<string> Items
+        {
+            get;
+            set
+            {
+                field = value;
+                this.Announce(property: nameof(this.Items));
+            }
+        } = [];
+
+        public string? Item
+        {
+            get;
+            set
+            {
+                field = value;
+                this.Announce(property: nameof(this.Item));
+            }
+        }
+
+        public string? Value
+        {
+            get;
+            set
+            {
+                field = value;
+                this.Announce(property: nameof(this.Value));
+            }
+        }
+
+        private void Announce(string property) =>
+            this.PropertyChanged?.Invoke(sender: this, e: new PropertyChangedEventArgs(propertyName: property));
     }
 
     private sealed class VersionModel

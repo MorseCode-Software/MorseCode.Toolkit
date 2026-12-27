@@ -464,11 +464,15 @@ The batch also always gives the base a selected item, the one it has if no other
 the base selects from its own record of selected items, which can hold an item from an earlier list.
 
 A combo box that selects by `SelectedValue` starts no batch. `EndInit()` clears `SelectedValue` when it
-applies the list, and it loses a value that arrived during the batch. That holds for a combo box that
-binds both, too. The binding of `SelectedItem` gives each value back to the control, also in the middle
-of a change of the base's selection. A batch that started there would end at the next change of
-`SelectedValue`, still inside that change. Avalonia 11 then throws, and the binding hides the exception,
-so the selection would be lost with no sign.
+applies the list, and it loses a value that arrived during the batch.
+
+In a combo box that binds both, an item that the view model sets starts a batch, because it can arrive
+before its list. A value that the binding of `SelectedItem` gives back in the middle of a change does
+not. A batch that started there would run into the rest of that change. Avalonia 11 then throws, and the
+binding hides the exception, so the selection would be lost with no sign. A new list starts no batch
+there, so nothing gives the base the item. The base's record can then hold the old item together with
+the selected one, and a later list that has only the old one would select it. The control therefore
+takes each other item out of the record before the list applies.
 
 A combo box that selects by `SelectedItem` can still have a view that reads `SelectedValue`. The base
 finds that value again only when the selected item changes, so a new list that still has the item
