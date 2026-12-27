@@ -61,6 +61,11 @@ namespace MorseCode.Controls.UI.Wpf;
 ///         The control keeps the view of a row that leaves the screen. It gives the view to the next
 ///         row that comes on the screen. <see cref="RecyclesRowViews" /> stops this.
 ///     </para>
+///     <para>
+///         In the default style, the scroll viewer of the control is a tab stop. Thus, the Tab key
+///         stops on the list, and the keys of the scroll viewer then scroll the list. To remove the
+///         list from the tab order, set <see cref="Control.IsTabStop" /> to <see langword="false" />.
+///     </para>
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The summary of ItemsControl does not say what this control reports.
