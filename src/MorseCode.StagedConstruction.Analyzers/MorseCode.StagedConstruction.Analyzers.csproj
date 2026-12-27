@@ -19,8 +19,12 @@
         nobody installs a second package. The rules are about the API of that one library, which is
         why they are not in MorseCode.Analyzers: that package holds conventions of style, and a
         project chooses it.
+
+        The dll has the version of the package that carries it, thus the tag prefix is the one of that
+        package. This project has no PackageId, and build.cake maps a prefix only to a project with one.
     -->
     <PropertyGroup>
+        <MinVerTagPrefix>morsecode-stagedconstruction-</MinVerTagPrefix>
         <AssemblyName>MorseCode.StagedConstruction.Analyzers</AssemblyName>
         <RootNamespace>MorseCode.StagedConstruction.Analyzers</RootNamespace>
         <IsPackable>false</IsPackable>
