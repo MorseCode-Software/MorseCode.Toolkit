@@ -4,6 +4,10 @@ title: VirtualizingItemsControl
 
 # VirtualizingItemsControl
 
+> [!NOTE]
+> This page describes version 0.3.3 of `MorseCode.Controls.UI.Avalonia` and version 0.5.1 of
+> `MorseCode.Controls.UI.Wpf`, which are not yet on nuget.org.
+
 `VirtualizingItemsControl` shows a long list whose rows are heavy to build. The control works out
 which rows are on screen and tells your view model, and the view model builds a row only for those
 positions. A row that nobody has scrolled to is never built.

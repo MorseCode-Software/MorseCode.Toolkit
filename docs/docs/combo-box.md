@@ -4,6 +4,9 @@ title: ComboBox
 
 # ComboBox
 
+> [!NOTE]
+> This page describes version 0.3.3 of `MorseCode.Controls.UI.Avalonia`, which is not yet on nuget.org.
+
 This `ComboBox` replaces the one of your UI framework in views that bind to view models on SodaFlow.
 Use it everywhere you would use the framework's. It is a drop-in replacement: the same properties,
 bindings, theme, and template, with changes that make it behave correctly when its values come from a
