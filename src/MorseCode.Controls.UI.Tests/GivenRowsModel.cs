@@ -15,6 +15,9 @@ internal sealed class GivenRowsModel : IVirtualItemsSource
 {
     private readonly CellSink<VirtualRows> rowsCellSink = Cell.CreateSink(initialValue: VirtualRows.Empty);
 
+    private readonly CellSink<Maybe<ScrollRequest>> requestCellSink =
+        Cell.CreateSink(initialValue: Maybe<ScrollRequest>.None);
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="GivenRowsModel" /> class, with no rows.
     /// </summary>
@@ -23,7 +26,7 @@ internal sealed class GivenRowsModel : IVirtualItemsSource
         BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate);
 
         this.Rows = factory.CreateOneWay(cell: this.rowsCellSink);
-        this.ScrollRequest = factory.CreateOneWay(cell: Cell.Constant(value: Maybe<ScrollRequest>.None));
+        this.ScrollRequest = factory.CreateOneWay(cell: this.requestCellSink);
 
         this.RangeReported = factory.CreateBindableAction(firingsStreamSink: Stream.CreateSink<ReportedRange>());
         this.ScrollHandled = factory.CreateBindableAction(firingsStreamSink: Stream.CreateSink<ScrollRequest>());
@@ -46,4 +49,12 @@ internal sealed class GivenRowsModel : IVirtualItemsSource
     /// </summary>
     /// <param name="value">The rows, with the number of positions in the whole list.</param>
     public void Give(VirtualRows value) => this.rowsCellSink.Send(value: value);
+
+    /// <summary>
+    ///     Gives a scroll request to the control, or takes the last one away. The model keeps a request that the
+    ///     control handled.
+    /// </summary>
+    /// <param name="value">The request, or none.</param>
+    // ReSharper disable once UnusedMember.Global - The tests of the two frameworks share this file, and only those of Avalonia use this method.
+    public void Request(Maybe<ScrollRequest> value) => this.requestCellSink.Send(value: value);
 }

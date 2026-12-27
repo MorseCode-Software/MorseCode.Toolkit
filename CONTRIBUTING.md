@@ -253,6 +253,11 @@ that](#a-change-that-breaks-a-published-package) holds for them.
 - **The control remembers the number of the request that the user left.** The source doesn't know
   that the user scrolled away, so it goes on moving the request with its key. Without the number,
   the next edit above the key would take the list from the user, however much later it came.
+- **A request is reported when its row shows, and not when the rows above it are there too.** A source
+  may never give one of those rows, and a report that waited for it would never come. So the control
+  reports at once, remembers the position, and scrolls back when a row pushes it away. It uses a limit
+  of its own for that. Each scroll back loads some of the higher rows and lands nearer, so it needs
+  more tries than a scroll that a panel misses.
 - **`CreateVirtualItemsSourceByKey` has its own name.** With a collection keyed by `int`, an
   overload by key and an overload by position would be the same method.
 - `ScrollIntoView(int)` hides the method of `ItemsControl`, because Avalonia does not make that one

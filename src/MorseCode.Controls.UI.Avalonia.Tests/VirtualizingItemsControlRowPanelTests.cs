@@ -69,6 +69,197 @@ public sealed class VirtualizingItemsControlRowPanelTests
                     .IsEquivalentTo(expected: isRequest ? positions : [], ordering: CollectionOrdering.Matching);
             });
 
+    // The position has its row, and the positions above it on the screen have placeholders. Their rows are higher and
+    // push the position off the screen. The control reports the request when it shows the row, and not again later.
+    [Test]
+    [MatrixDataSource]
+    public Task ARowStaysOnTheScreenWhenHigherRowsComeAboveIt(
+        [Matrix(true, false)] bool isRequest,
+        [Matrix(true, false)] bool isPanelOfAvalonia,
+        [Matrix(200, 400)] int screenHeight) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+
+                using ShownVirtual shown =
+                    ShowWithPlaceholdersAbove(
+                        model: model,
+                        isPanelOfAvalonia: isPanelOfAvalonia,
+                        screenHeight: screenHeight);
+
+                Ask(model: model, shown: shown, isRequest: isRequest);
+
+                double topBefore = TopOf(shown: shown, position: 103);
+                int placeholdersBefore = PlaceholdersOf(shown: shown);
+                int reportsBefore = model.ScrollReports.Count;
+
+                model.Release();
+                shown.Settle();
+
+                await Assert.That(topBefore).IsBetween(minimum: 0, maximum: screenHeight - RowHeight);
+                await Assert.That(placeholdersBefore).IsGreaterThan(minimum: 0);
+                await Assert.That(PlaceholdersOf(shown: shown)).IsEqualTo(expected: 0);
+
+                await Assert.That(TopOf(shown: shown, position: 103))
+                    .IsBetween(minimum: 0, maximum: screenHeight - RowHeight);
+
+                await Assert.That(reportsBefore).IsEqualTo(expected: isRequest ? 1 : 0);
+                await Assert.That(model.ScrollReports.Count).IsEqualTo(expected: reportsBefore);
+            });
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AListThatTheUserScrolledStaysWhenHigherRowsCome(bool isRequest) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = ShowWithPlaceholdersAbove(model: model, isPanelOfAvalonia: false);
+
+                Ask(model: model, shown: shown, isRequest: isRequest);
+                shown.Scroller.Offset = new Vector(x: 0, y: 200);
+                shown.Settle();
+                model.Release();
+                shown.Settle();
+
+                await Assert.That(shown.Scroller.Offset.Y).IsEqualTo(expected: 200);
+                await Assert.That(TopOf(shown: shown, position: 103)).IsNaN();
+            });
+
+    // The control showed position 103 and then went to position 700 for a new request, which the view model withdraws.
+    // The rows that come then do not bring back position 103.
+    [Test]
+    public Task ARequestThatIsWithdrawnLeavesNoEarlierPosition() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                GivenRowsModel model = new();
+                using ShownVirtual shown = new(model: model, buffer: 0);
+
+                Give(first: 100, count: 20);
+                model.Request(value: RequestFor(position: 103, number: 0));
+                shown.Settle();
+
+                double topOfTheFirst = TopOf(shown: shown, position: 103);
+
+                model.Request(value: RequestFor(position: 700, number: 1));
+                shown.Settle();
+                model.Request(value: Maybe<ScrollRequest>.None);
+                Give(first: 680, count: 40);
+
+                await Assert.That(topOfTheFirst).IsBetween(minimum: 0, maximum: ScreenHeight - RowHeight);
+
+                await Assert.That(TopOf(shown: shown, position: 700))
+                    .IsBetween(minimum: 0, maximum: ScreenHeight - RowHeight);
+
+                return;
+
+                void Give(int first, int count)
+                {
+                    model.Give(
+                        value: new VirtualRows(
+                            TotalCount: 1000,
+                            Offset: first,
+                            Items:
+                            [
+                                .. Enumerable.Range(start: first, count: count)
+                                    .Select(selector: static position => new VirtualRow(Position: position))
+                            ]));
+
+                    shown.Settle();
+                }
+
+                static Maybe<ScrollRequest> RequestFor(int position, long number) =>
+                    Maybe<ScrollRequest>.Some(
+                        value: new ScrollRequest(Position: position, Number: number, Attempt: 0));
+            });
+
+    // On a page, the panel of Avalonia 12 estimates the place of the position again after each scroll. The rows above it
+    // are then placeholders again, and their rows push it away again. The model throws after 200 reports.
+    [Test]
+    public Task TheScrollsBackToAPositionHaveAnEnd() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+
+                VirtualizingItemsControl list =
+                    new(bufferFor: static _ => 0)
+                    {
+                        Source = model,
+                        ItemTemplate = RowTemplate(heightOf: static position => position < 100 ? 60 : RowHeight),
+                        ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingStackPanel())
+                    };
+
+                ScrollViewer.SetVerticalScrollBarVisibility(control: list, value: ScrollBarVisibility.Disabled);
+
+                ScrollViewer page = new() { Content = new StackPanel { Children = { list } } };
+                using ShownIn shown = new(content: page, height: 400);
+
+                list.ScrollIntoView(index: 300);
+                shown.Settle();
+                list.ScrollIntoView(index: 100);
+                shown.Settle();
+                model.Hold();
+                page.Offset = default;
+                shown.Settle();
+                list.ScrollIntoView(index: 101);
+                shown.Settle();
+                model.Release();
+                shown.Settle();
+
+                int reports = model.Writes.Count;
+
+                shown.Settle();
+
+                await Assert.That(model.Writes.Count).IsEqualTo(expected: reports);
+            });
+
+    // An edit can move each row to a different position. The control then has no position to go back to.
+    [Test]
+    public Task AListWithANewCountDoesNotGoBackToThePosition() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = ShowWithPlaceholdersAbove(model: model, isPanelOfAvalonia: false);
+
+                Ask(model: model, shown: shown, isRequest: true);
+                model.Resize(total: 900);
+                shown.Settle();
+                model.Release();
+                shown.Settle();
+
+                double top = TopOf(shown: shown, position: 103);
+
+                await Assert.That(top is >= 0 and <= ScreenHeight - RowHeight).IsFalse();
+                await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [103]);
+            });
+
+    // A newer scroll replaces the position.
+    [Test]
+    public Task ANewerScrollReplacesThePositionThatRowsCanPushAway() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = ShowWithPlaceholdersAbove(model: model, isPanelOfAvalonia: false);
+
+                Ask(model: model, shown: shown, isRequest: true);
+                model.Request(position: 700);
+                shown.Settle();
+                model.Release();
+                shown.Settle();
+
+                await Assert.That(TopOf(shown: shown, position: 700))
+                    .IsBetween(minimum: 0, maximum: ScreenHeight - RowHeight);
+
+                await Assert.That(model.ScrollReports)
+                    .IsEquivalentTo(expected: [103, 700], ordering: CollectionOrdering.Matching);
+            });
+
     // This panel does not scroll. Position 8 has a container below the screen, and position 500 has no container. With
     // the large buffer, position 500 has its row already. The control keeps the request and tries again, but not without
     // end, and then reports the request.
@@ -304,6 +495,48 @@ public sealed class VirtualizingItemsControlRowPanelTests
                 return view;
             },
             supportsRecycling: true);
+
+    // The rows from position 100 are there, and the list is at its start. The model gives no row until its release. The
+    // rows before position 100 are higher than their placeholders.
+    private static ShownVirtual ShowWithPlaceholdersAbove(
+        VirtualModel model,
+        bool isPanelOfAvalonia,
+        int screenHeight = ScreenHeight)
+    {
+        ShownVirtual shown =
+            isPanelOfAvalonia
+                ? new ShownVirtual(model: model, buffer: 0, panel: static () => new VirtualizingStackPanel())
+                : new ShownVirtual(model: model, buffer: 0);
+
+        shown.List.ItemTemplate = RowTemplate(heightOf: static position => position < 100 ? 60 : RowHeight);
+        shown.SetHeight(height: screenHeight);
+        shown.List.ScrollIntoView(index: 300);
+        shown.Settle();
+        shown.List.ScrollIntoView(index: 100);
+        shown.Settle();
+        model.Hold();
+        shown.Scroller.Offset = default;
+        shown.Settle();
+
+        return shown;
+    }
+
+    private static void Ask(VirtualModel model, ShownVirtual shown, bool isRequest)
+    {
+        if (isRequest)
+        {
+            model.Request(position: 103);
+        }
+        else
+        {
+            shown.List.ScrollIntoView(index: 103);
+        }
+
+        shown.Settle();
+    }
+
+    private static int PlaceholdersOf(ShownVirtual shown) =>
+        shown.List.GetRealizedContainers().Count(predicate: static row => row.DataContext is RowPlaceholder);
 
     // The top of the container of a position on the screen, or NaN for a position with no container.
     private static double TopOf(ShownVirtual shown, int position) =>

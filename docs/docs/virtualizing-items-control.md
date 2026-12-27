@@ -291,6 +291,12 @@ scrolls again once the row is there, and reports the request only then. While th
 its row, the control does not scroll, unless the position leaves the screen on its own, for example
 because rows above it got higher: then it scrolls back to it.
 
+When the row is already there, the control reports the request at once, also when positions above it on
+the screen still show placeholders. If their rows then push the position off the screen, the control
+scrolls back to it, without a second report. It stops doing that when the user scrolls, at a newer
+request or call of `ScrollIntoView`, when the `TotalCount` changes, and after a limited number of
+scrolls.
+
 A scroll by the user ends that wait, and so does a call of `ScrollIntoView`. Either one is newer
 than the request, so the control does not scroll back to the position, and it does not report the
 request, because the row never showed. The request stays in the source until the view model clears
@@ -326,8 +332,9 @@ These rules hold for every request:
 - A new request replaces one that is waiting. The last request wins.
 - A request that the view model makes while a report is on its way is kept, also when it is for the
   same position.
-- The control reports each request once, and does not scroll for it after that. A change of the
-  `TotalCount` of `Rows` before the view model has cleared the request does not scroll again.
+- The control reports each request once. After that, it scrolls for the request only when rows that
+  arrive above the position push it off the screen. A change of the `TotalCount` of `Rows` before the
+  view model has cleared the request does not scroll again.
 
 Code in the view can call `ScrollIntoView(int)` of the control instead. It scrolls at once, and
 scrolls again when the row arrives, as the control does for a request. If the list is hidden, or has
