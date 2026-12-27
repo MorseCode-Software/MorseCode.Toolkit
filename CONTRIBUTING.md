@@ -555,7 +555,9 @@ This is how the repository produces them.
   bound ends in `-0.0`, because NuGet sorts 0.4.0-rc.1 before 0.4.0, and a range that ends at 0.4.0
   would take that prerelease with no warning. `src/Directory.Build.props` writes the ranges and
   gives the rest of the reasoning. A SodaFlow major therefore needs a release of each package here
-  that depends on it, even when nothing here changes.
+  that depends on it, even when nothing here changes. The Avalonia package writes its own range for
+  Avalonia in the same form, and a new Avalonia major needs a release of that package. The pack fails
+  when a dependency of a package has no upper bound.
 - **The packages before 0.3.0** end their ranges at the next breaking version itself, so they do
   take one of its prereleases without a warning: `MorseCode.Mvvm` 0.2.4 depends on
   `MorseCode.StagedConstruction` `[0.2.1, 0.3.0)`. The one exception is `MorseCode.Mvvm` 0.1.0,
