@@ -463,7 +463,7 @@ Task("Verify-Coverage-Settings")
 });
 
 // The assemblies that the packages in src ship. Each package ships its build output, unless it sets
-// IncludeBuildOutput to false, and each dll that it packs in analyzers/dotnet/cs. Read from the
+// IncludeBuildOutput to false, and each dll that it packs under analyzers/dotnet. Read from the
 // projects, where each package says what it holds.
 List<string> ShippedAssemblies()
 {
@@ -485,7 +485,8 @@ List<string> ShippedAssemblies()
         }
 
         var analyzers = document.Descendants().Where(item =>
-            item.Attribute("Pack")?.Value == "true" && item.Attribute("PackagePath")?.Value == "analyzers/dotnet/cs");
+            item.Attribute("Pack")?.Value == "true" &&
+            item.Attribute("PackagePath")?.Value.StartsWith("analyzers/dotnet/", StringComparison.Ordinal) == true);
         foreach (var analyzer in analyzers)
         {
             var include = analyzer.Attribute("Include")?.Value ?? string.Empty;

@@ -27,9 +27,11 @@
     </PropertyGroup>
 
     <!--
-        The package holds the analyzer and its code fixes only, in analyzers/dotnet/cs, where the
-        compiler and an editor find them. It
-        gives a project no assembly to reference, and no dependency: the compiler supplies Roslyn.
+        The package holds the analyzer and its code fixes only, in analyzers/dotnet/roslyn4.4/cs, where
+        the compiler and an editor find them. The SDK reads the version in that path. It leaves the
+        folder out for an older compiler, which would give the warning CS9057 for the analyzer. The
+        package gives a project no assembly to reference, and no dependency: the compiler supplies
+        Roslyn.
         DevelopmentDependency makes NuGet add the package with PrivateAssets="all", thus it does not
         flow to the packages of a project that uses it.
     -->
@@ -43,7 +45,8 @@
         The analyzer runs inside the compiler, which gives these assemblies. An analyzer must not ask
         for a later version than the compiler that loads it, or that compiler does not run it. Roslyn
         4.4 is in the .NET 7 SDK and Visual Studio 2022 17.4, and in each later one, and it has all
-        that the analyzer uses. PrivateAssets keeps Roslyn out of the package.
+        that the analyzer uses. The folder in the package names this version, thus a change here is a
+        change there too. PrivateAssets keeps Roslyn out of the package.
     -->
     <ItemGroup>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.4.0" PrivateAssets="all"/>
@@ -74,10 +77,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
+        <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/roslyn4.4/cs" Visible="false"/>
         <None Include="..\MorseCode.Analyzers.CodeFixes\bin\$(Configuration)\netstandard2.0\MorseCode.Analyzers.CodeFixes.dll"
               Pack="true"
-              PackagePath="analyzers/dotnet/cs"
+              PackagePath="analyzers/dotnet/roslyn4.4/cs"
               Visible="false"/>
         <None Include="..\..\logo\MorseCode.png" Pack="true" PackagePath="\">
             <Link>MorseCode.png</Link>

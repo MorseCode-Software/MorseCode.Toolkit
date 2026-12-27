@@ -14,7 +14,7 @@
 
     <!--
         Not a package. The dll ships inside the MorseCode.StagedConstruction package, under
-        analyzers/dotnet/cs, which MorseCode.StagedConstruction.csproj packs from the output of this
+        analyzers/dotnet/roslyn4.4/cs, which MorseCode.StagedConstruction.csproj packs from the output of this
         project. Thus, a project that has that package anywhere in its packages gets the rules, and
         nobody installs a second package. The rules are about the API of that one library, which is
         why they are not in MorseCode.Analyzers: that package holds conventions of style, and a
@@ -34,7 +34,8 @@
         The analyzer runs inside the compiler, which gives these assemblies. An analyzer must not ask
         for a later version than the compiler that loads it, or that compiler does not run it. Roslyn
         4.4 is in the .NET 7 SDK and Visual Studio 2022 17.4, and in each later one, and it has all
-        that the analyzer uses. PrivateAssets keeps Roslyn out of each package.
+        that the analyzer uses. The folder in the package names this version, thus a change here is a
+        change there too. PrivateAssets keeps Roslyn out of each package.
     -->
     <ItemGroup>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.4.0" PrivateAssets="all"/>
