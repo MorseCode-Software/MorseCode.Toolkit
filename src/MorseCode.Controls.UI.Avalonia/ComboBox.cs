@@ -31,8 +31,8 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     </para>
 ///     <para>
 ///         A combo box that binds <see cref="SelectingItemsControl.SelectedValue" />
-///         and not <see cref="SelectedItem" /> works as the combo box of Avalonia.
-///         It applies each change when it arrives.
+///         works as the combo box of Avalonia, also when it binds
+///         <see cref="SelectedItem" /> too. It applies each change when it arrives.
 ///     </para>
 ///     <para>
 ///         A selection that the user makes goes back through the binding, as on a
@@ -99,8 +99,14 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
         set
         {
             // The batch must start before the base gets the value, because the base looks for the
-            // item in the list that it has now.
-            this.StartBatch();
+            // item in the list that it has now. With a binding of SelectedValue too, the binding of this property can
+            // set the value back while the base changes its selection. A batch that starts then ends at the change of
+            // SelectedValue, which is too early, and the base throws.
+            if (!this.IsBound(property: SelectedValueProperty))
+            {
+                this.StartBatch();
+            }
+
             base.SelectedItem = value;
         }
     }

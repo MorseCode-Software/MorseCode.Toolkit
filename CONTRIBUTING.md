@@ -464,7 +464,11 @@ The batch also always gives the base a selected item, the one it has if no other
 the base selects from its own record of selected items, which can hold an item from an earlier list.
 
 A combo box that selects by `SelectedValue` starts no batch. `EndInit()` clears `SelectedValue` when it
-applies the list, and it loses a value that arrived during the batch.
+applies the list, and it loses a value that arrived during the batch. That holds for a combo box that
+binds both, too. The binding of `SelectedItem` gives each value back to the control, also in the middle
+of a change of the base's selection. A batch that started there would end at the next change of
+`SelectedValue`, still inside that change. Avalonia 11 then throws, and the binding hides the exception,
+so the selection would be lost with no sign.
 
 A combo box that selects by `SelectedItem` can still have a view that reads `SelectedValue`. The base
 finds that value again only when the selected item changes, so a new list that still has the item

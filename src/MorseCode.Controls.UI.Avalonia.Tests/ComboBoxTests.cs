@@ -525,6 +525,58 @@ public sealed class ComboBoxTests
                 await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "C");
             });
 
+    // The binding of SelectedItem gives the value back while Avalonia changes its selection. A batch that starts at
+    // that time and ends when SelectedValue changes stops the change of the list, and the view model loses its item.
+    [Test]
+    [Arguments(BindingMode.TwoWay)]
+    [Arguments(BindingMode.OneWayToSource)]
+    public Task AListThatStillHasTheItemKeepsItWhenTheItemAndTheValueAreBound(BindingMode valueMode) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                SelectionModel valueModel = new(items: [], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+
+                shown.Box.Bind(
+                    property: SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: "Selected") { Source = valueModel, Mode = valueMode });
+
+                Shown.Settle();
+                model.Post(Change.Items("C", "B"));
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.ItemCount).IsEqualTo(expected: 2);
+                await Assert.That(model.Selected).IsEqualTo(expected: "B");
+                await Assert.That(valueModel.Selected).IsEqualTo(expected: "B");
+            });
+
+    // Code sets the item, and no binding of SelectedValue is there. The item then waits for its list.
+    [Test]
+    public Task AnItemThatCodeSetsBeforeItsListIsKeptWithASelectedValueBinding() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                string[] items = ["A", "B"];
+                string[] newItems = ["C", "D"];
+
+                ComboBox box = new()
+                {
+                    SelectedValueBinding = new ReflectionBinding(path: "."), ItemsSource = items, SelectedItem = "B"
+                };
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                box.SelectedItem = "D";
+                box.ItemsSource = newItems;
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "D");
+            });
+
     [Test]
     public Task AComboBoxThatSelectsByItemBatchesAlsoWithASelectedValueBinding() =>
         TestApplication.Run(
