@@ -338,7 +338,8 @@ comes in one transaction with a clear or a report, the request wins.
 Code runs the action with `scrollToAction.Execute(position)`, and a view binds a `Command` to it as it
 does to any `ICommand`.
 
-The scroll brings the position into view, as `ScrollIntoView` does.
+The scroll brings the position into view, as `ScrollIntoView` does. With the default panel, it
+scrolls only the list itself, and not a `ScrollViewer` around the control.
 
 These rules hold for every request:
 
@@ -363,9 +364,10 @@ not been laid out yet, the control scrolls when the list shows. Call it on the U
 call on another thread throws an `InvalidOperationException`. In Avalonia, call it on a variable of
 the type `VirtualizingItemsControl`. Through a variable of the type `ItemsControl` the call scrolls
 once, and does nothing while the list can't scroll. Rows that are higher than their placeholders can
-then leave the position off the screen. A call while a request is waiting ends the wait of the
-request, as a scroll by the user does: the list stays at the position of `ScrollIntoView` and
-scrolls again for its row, and the control does not report the request.
+then leave the position off the screen. Pass the position, and not the item: the overload that takes
+an item comes from `ItemsControl`, and has the same limits. A call while a request is waiting ends
+the wait of the request, as a scroll by the user does: the list stays at the position of
+`ScrollIntoView` and scrolls again for its row, and the control does not report the request.
 
 ### Scroll to a key
 
@@ -433,12 +435,16 @@ When a row leaves the screen, the control keeps its view and gives it to the nex
 in. In Avalonia, it does this for a row template that reuses its view: every XAML `DataTemplate`,
 and a `FuncDataTemplate` created with `supportsRecycling: true`. If the row template doesn't match
 an item, for example a typed template and an item of another type, Avalonia shows that item with a
-template it finds itself, and the control doesn't give that view to another row.
+template it finds itself, and the control doesn't give that view to another row. The same holds for
+a list with no `ItemTemplate` and no `DisplayMemberBinding`, whose rows get a template that Avalonia
+finds by their type, for example in `DataTemplates`.
 
 A view that another row used keeps any state that isn't bound: a selection in a text box, the scroll
 position of an inner list, or a running animation. If a row view has state like that and you can't
 bind it, set `RecyclesRowViews` to `False`. Every row that scrolls in then gets a new view. In WPF,
 this property sets the `VirtualizingPanel.VirtualizationMode` of the control, so don't set that one.
+With a panel of WPF in `ItemsPanel`, such as `VirtualizingStackPanel`, set `RecyclesRowViews` before
+the list shows. That panel throws an `InvalidOperationException` when the property changes later.
 
 For performance, keep the row view small: put few controls in it.
 
