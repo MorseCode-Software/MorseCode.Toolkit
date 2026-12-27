@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0-windows</TargetFramework>
+        <TargetFrameworks>net10.0-windows;net11.0-windows</TargetFrameworks>
         <UseWPF>true</UseWPF>
         <!-- WPF runs only on Windows. This lets the solution build on the other systems too. -->
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
         <OutputType>Exe</OutputType>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
         <ImplicitUsings>disable</ImplicitUsings>
         <!-- The usings are listed per file here, as everywhere else in this repository. -->
