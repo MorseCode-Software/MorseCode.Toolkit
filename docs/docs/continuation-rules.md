@@ -10,8 +10,9 @@ the type of what comes back. `ViewModelBase.CreateBase` also checks the value wh
 rules report the usual ways to get it wrong in the build, before anything runs.
 
 The analyzer ships inside the `MorseCode.StagedConstruction` package, so there is nothing to
-install. A project that references that package gets the rules. So does a project that references
-`MorseCode.Mvvm` or `MorseCode.Controls.UI.Avalonia`, because both depend on it.
+install. A project that references that package gets the rules. So does a project that gets it
+through another package, such as `MorseCode.Mvvm`, `MorseCode.Controls.ViewModels`,
+`MorseCode.Controls.UI.Avalonia`, or `MorseCode.Controls.UI.Wpf`.
 
 The analyzer needs Roslyn 4.4 or later: the .NET 7 SDK or later, or Visual Studio 2022 17.4 or
 later. An older compiler doesn't run it, so the rules report nothing there. The library itself

@@ -30,11 +30,11 @@ namespace MorseCode.Controls.ViewModels;
 ///         Thus, a view model makes one source for each view that shows the list.
 ///     </para>
 ///     <para>
-///         <c>VirtualizingItemsControl</c> is the control of this toolkit, for Avalonia. A control of
-///         a different package can use a source too. The remarks of each member tell what that
-///         control must do. The control removes its handlers from the two values when it leaves the
-///         visual tree. Thus, a view model that outlives its view does not keep the view. The
-///         control reads the two values again when it goes back into the tree.
+///         <c>VirtualizingItemsControl</c> is the control of this toolkit. Avalonia has one, and WPF
+///         has one. A control of a different package can use a source too. The remarks of each member
+///         tell what that control must do. The control removes its handlers from the two values when
+///         it leaves the visual tree. Thus, a view model that outlives its view does not keep the
+///         view. The control reads the two values again when it goes back into the tree.
 ///     </para>
 /// </remarks>
 [PublicAPI]

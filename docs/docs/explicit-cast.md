@@ -146,8 +146,7 @@ add it once in `Directory.Build.props`:
 </ItemGroup>
 ```
 
-MC0002 arrives in version 0.1.1. It needs Roslyn 4.4 or later: the .NET 7 SDK or later, or Visual
-Studio 2022 17.4 or later.
+It needs Roslyn 4.4 or later: the .NET 7 SDK or later, or Visual Studio 2022 17.4 or later.
 
 ## Changing its severity
 
