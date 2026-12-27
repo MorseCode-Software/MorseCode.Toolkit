@@ -1,0 +1,57 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:compatibility="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
+        xmlns:viewModels="clr-namespace:MorseCode.Toolkit.Samples.Workbench;assembly=MorseCode.Toolkit.Samples.Workbench.ViewModels"
+        x:Class="MorseCode.Toolkit.Samples.Workbench.Wpf.MainWindow"
+        x:ClassModifier="internal"
+        compatibility:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=viewModels:IWorkbenchViewModel}"
+        Title="MorseCode Toolkit sample"
+        Width="520"
+        Height="640">
+
+    <DockPanel Margin="16">
+
+        <!-- The text of a Run binds in two directions by default, and these values are read-only. -->
+        <StackPanel x:Name="Header" DockPanel.Dock="Top" Margin="0,0,0,12">
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                <Run Text="The list has"/>
+                <Run Text="{Binding TotalCount, Mode=OneWay, StringFormat={}{0:N0}}" FontWeight="Bold"/>
+                <Run Text="items. A view model is built only for a row on the screen, and for the few rows that just left it."/>
+            </TextBlock>
+            <TextBlock Margin="0,0,0,8">
+                <Run Text="Row view models built:"/>
+                <Run Text="{Binding BuiltRows.Value, Mode=OneWay, StringFormat={}{0:N0}}" FontWeight="Bold"/>
+            </TextBlock>
+            <TextBlock Margin="0,0,0,8">
+                <Run Text="Row view models alive:"/>
+                <Run Text="{Binding AliveRows.Value, Mode=OneWay, StringFormat={}{0:N0}}" FontWeight="Bold"/>
+            </TextBlock>
+            <Button x:Name="JumpButton" HorizontalAlignment="Left" Padding="8,4" Command="{Binding Jump}" Content="Scroll far down the list"/>
+        </StackPanel>
+
+        <mc:VirtualizingItemsControl x:Name="RowList" Source="{Binding Source}">
+            <mc:VirtualizingItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type viewModels:IRowViewModel}">
+                    <Border Height="48" Padding="8,4" BorderThickness="0,0,0,1" BorderBrush="Gray">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title.Value}"/>
+                            <TextBlock Text="{Binding Detail.Value}" FontSize="11" Opacity="0.6"/>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </mc:VirtualizingItemsControl.ItemTemplate>
+
+            <!-- The placeholder is as high as a row, so the control asks for no more rows than fit. -->
+            <mc:VirtualizingItemsControl.PlaceholderTemplate>
+                <DataTemplate>
+                    <Border Height="48"/>
+                </DataTemplate>
+            </mc:VirtualizingItemsControl.PlaceholderTemplate>
+        </mc:VirtualizingItemsControl>
+
+    </DockPanel>
+
+</Window>
