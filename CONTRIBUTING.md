@@ -581,9 +581,10 @@ The build enforces the rule. After the pack, `Verify-Binary-Compatibility` downl
 each stable version of each package that shares its breaking version with the next release. It looks
 up every reference from their assemblies into an assembly of this repository in the assemblies that
 the build just packed. The check fails when a type or member is gone, changed between static and
-instance, or can't be seen by the caller. The failure names the published package, its version, the
-framework, and the member. CI runs it on every build. To run it on the packages that are already in
-`artifacts`, use:
+instance, or can't be seen by the caller. It also fails when a published type doesn't implement an
+abstract member of an interface or a base class that the build packed, because .NET then refuses to
+load the type. The failure names the published package, its version, the framework, and the member.
+CI runs it on every build. To run it on the packages that are already in `artifacts`, use:
 
 ```bash
 dotnet cake --target=Verify-Binary-Compatibility --exclusive
