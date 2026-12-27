@@ -524,6 +524,12 @@ and there is no package for common code. The WPF one posts with `BeginInvoke`, b
 keeps an exception of the handler in a task that no code reads. A value of a transaction that fails
 never reaches the handler.
 
+Both post with the priority `Normal`, which is the one that SodaFlow's
+`SynchronizationContextBindingScheduler` gets from the synchronization context of each framework. A
+dispatcher keeps the order only between posts of one priority. With a lower one, a handler would run
+after the layout, and after the bound values of a later transaction. In Avalonia, a post with no
+priority gets `Default`, which is lower than `Render`.
+
 ## The analyzers inside the packages
 
 The analyzers compile against Roslyn 4.4.0, the oldest version that loads them.

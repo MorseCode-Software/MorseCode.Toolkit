@@ -21,6 +21,11 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         transactions. Thus, it can use a control, and it can send to a sink. The
 ///         code that sends does not wait for the handler.
 ///     </para>
+///     <para>
+///         The handler runs before the next layout. Thus, the size and the position
+///         of a control are those from before the change. To get the new ones, call
+///         <see cref="global::Avalonia.Layout.Layoutable.UpdateLayout" /> first.
+///     </para>
 /// </remarks>
 [PublicAPI]
 public static class RunOnDispatcherExtensions
@@ -103,7 +108,9 @@ public static class RunOnDispatcherExtensions
         return cell.ListenOn(post: action => Post(dispatcher: dispatcher, action: action), handler: handler);
     }
 
-    // One priority for all of the values. A dispatcher keeps the sequence only between posts of one priority.
+    // One priority for all of the values. A dispatcher keeps the sequence only between posts of one priority. The
+    // binding schedulers of SodaFlow give the values of a transaction to the view with Normal. Thus, the handler has
+    // the same priority. Default is lower than Normal and lower than Render, which runs the layout.
     private static void Post(IDispatcher dispatcher, Action action) =>
-        dispatcher.Post(action: action, priority: DispatcherPriority.Default);
+        dispatcher.Post(action: action, priority: DispatcherPriority.Normal);
 }

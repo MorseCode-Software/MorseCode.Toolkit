@@ -2,12 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using SodaFlow;
+using SodaFlow.Bindable.ObjectModel;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
+#if !NET10_0_OR_GREATER
+using ReflectionBinding = Avalonia.Data.Binding;
+#endif
 
 namespace MorseCode.Controls.UI.Avalonia.Tests;
 
@@ -202,6 +210,146 @@ public sealed class RunOnDispatcherExtensionsTests
                     args.Handled = true;
                 }
             });
+
+    // SodaFlow's scheduler gives the view the values of a transaction with the priority Normal, and a layout has a
+    // lower one. The handler runs in the sequence of those values, thus it runs before the layout that shows them.
+    [Test]
+    public Task TheHandlerRunsAfterTheBoundValueAndBeforeTheLayoutThatShowsIt() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                List<string> log = [];
+                using ShownValue shown = new(name: "text", log: log);
+                log.Clear();
+
+                shown.ValuesCellSink.Send(value: 1);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(log)
+                    .IsEquivalentTo(
+                        expected: ["text bound 1", "text handler 1", "text layout 1"],
+                        ordering: CollectionOrdering.Matching);
+            });
+
+    // The two transactions wait in the dispatcher together, and each changes a value of its own. The handler of the
+    // first must not find the value of the second in the view. For two changes of one value, the binding gives the
+    // view only the last one, and this test does not have that case.
+    [Test]
+    public Task AHandlerRunsBeforeTheBoundValueOfTheNextTransaction() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                List<string> log = [];
+                using ShownValue first = new(name: "first", log: log);
+                using ShownValue second = new(name: "second", log: log);
+                log.Clear();
+
+                first.ValuesCellSink.Send(value: 1);
+                second.ValuesCellSink.Send(value: 2);
+                Dispatcher.UIThread.RunJobs();
+
+                // The two texts are in different windows, and the sequence of their layouts does not matter.
+                await Assert.That(log.Take(count: 4))
+                    .IsEquivalentTo(
+                        expected: ["first bound 1", "first handler 1", "second bound 2", "second handler 2"],
+                        ordering: CollectionOrdering.Matching);
+            });
+
+    // A handler that needs the size of a control with the new values asks for the layout first.
+    [Test]
+    public Task AHandlerThatUpdatesTheLayoutGetsTheSizeWithTheNewValue() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                using ShownValue shown = new(name: "text", log: []);
+                TextBlock text = shown.Text;
+                double widthBefore = text.Bounds.Width;
+                List<double> widths = [];
+
+                using IListener listener = shown.ValuesCellSink.RunOnDispatcher(
+                    dispatcher: Dispatcher.UIThread,
+                    handler: _ =>
+                    {
+                        widths.Add(item: text.Bounds.Width);
+                        text.UpdateLayout();
+                        widths.Add(item: text.Bounds.Width);
+                    });
+
+                Dispatcher.UIThread.RunJobs();
+                widths.Clear();
+                shown.ValuesCellSink.Send(value: 1_000_000);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(widths[index: 0]).IsEqualTo(expected: widthBefore);
+                await Assert.That(widths[index: 1]).IsGreaterThan(minimum: widthBefore);
+            });
+
+    // A text in a window that is bound to a cell through the scheduler that an app uses, and a handler of the same
+    // cell. The log has each value that gets to the view, each run of the handler, and each layout of the text.
+    private sealed class ShownValue : IDisposable
+    {
+        private readonly Window window;
+        private readonly IOneWayBindableValue<int> bindable;
+        private readonly IListener listener;
+
+        public ShownValue(string name, List<string> log)
+        {
+            this.bindable =
+                new BindableFactory(bindingScheduler: SynchronizationContextBindingScheduler.Capture())
+                    .CreateOneWay(cell: this.ValuesCellSink);
+
+            this.Text = new LoggedText(name: name, log: log) { HorizontalAlignment = HorizontalAlignment.Left };
+
+            this.Text.Bind(
+                property: TextBlock.TextProperty,
+                binding: new ReflectionBinding(path: "Value") { Source = this.bindable, Mode = BindingMode.OneWay });
+
+            this.window = new Window { Content = this.Text, Width = 300, Height = 200 };
+            this.window.Show();
+
+            this.listener = this.ValuesCellSink.RunOnDispatcher(
+                dispatcher: Dispatcher.UIThread,
+                handler: value => log.Add(item: $"{name} handler {value}"));
+
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        public CellSink<int> ValuesCellSink { get; } = Cell.CreateSink(initialValue: 0);
+
+        public TextBlock Text { get; }
+
+        public void Dispose()
+        {
+            this.listener.Dispose();
+            this.window.Close();
+            this.bindable.Dispose();
+        }
+    }
+
+    private sealed class LoggedText(in string name, in List<string> log) : TextBlock
+    {
+        private readonly string name = name;
+        private readonly List<string> log = log;
+
+        protected override Type StyleKeyOverride => typeof(TextBlock);
+
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change: change);
+
+            if (change.Property == TextProperty)
+            {
+                this.log.Add(item: $"{this.name} bound {this.Text}");
+            }
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            this.log.Add(item: $"{this.name} layout {this.Text}");
+
+            return base.MeasureOverride(availableSize: availableSize);
+        }
+    }
 
     // A dispatcher that keeps each post until the test runs them.
     // ReSharper disable once InheritdocConsiderUsage - The summary of IDispatcher does not say that this one waits for the test.

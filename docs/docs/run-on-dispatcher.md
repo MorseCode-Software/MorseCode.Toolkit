@@ -92,6 +92,11 @@ public sealed class StatusText : TextBlock
 - **The handler can send.** It runs after the transaction, so unlike a handler of `Listen`, it can
   send to a sink.
 - **The sender doesn't wait** for the handler.
+- **The handler runs before the next layout.** The size and the position of a control are still those from
+  before the change. If the handler needs the new ones, call `UpdateLayout()` on the control first.
+- **Use the value that the handler gets**, and not one that the view shows. When a bound value changes
+  twice before the UI thread gets to it, the view gets only the latest one, so it can be ahead of the
+  handler.
 - **An exception in the handler** raises `Dispatcher.UnhandledException`, in Avalonia and in WPF. The
   code that sent the value doesn't see it. If you set `Handled` to `true` in that event, the listener
   goes on with the next value. For your own handling in one place, catch the exception in the handler.
