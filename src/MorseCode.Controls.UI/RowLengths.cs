@@ -56,6 +56,9 @@ internal sealed class RowLengths
     // The estimate before the last reset. A list with no measured row and no measured placeholder uses it.
     private double lastEstimate;
 
+    // The estimate that stays as it is while the panel holds it.
+    private double? heldEstimate;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="RowLengths" /> class with no position.
     /// </summary>
@@ -70,14 +73,36 @@ internal sealed class RowLengths
     /// <summary>
     ///     Gets the length of a position that has no measured row: the average length of the measured rows.
     ///     With no measured row, the average of the measured placeholders. With no row and no placeholder,
-    ///     the last estimate.
+    ///     the last estimate. A row that the panel measures does not change it between
+    ///     <see cref="HoldEstimate" /> and <see cref="ReleaseEstimate" />.
     /// </summary>
-    public double Estimate =>
+    public double Estimate => this.heldEstimate ?? this.Average;
+
+    private double Average =>
         this.measuredCount > 0
             ? this.measuredSum / this.measuredCount
             : this.placeholderCount > 0
                 ? this.placeholderSum / this.placeholderCount
                 : this.lastEstimate;
+
+    /// <summary>
+    ///     Keeps the estimate as it is now. The rows that the panel measures then do not move the positions
+    ///     that have no measured row.
+    /// </summary>
+    public void HoldEstimate() => this.heldEstimate ??= this.Average;
+
+    /// <summary>
+    ///     Makes the estimate the average length again.
+    /// </summary>
+    /// <returns>True when the estimate was held.</returns>
+    public bool ReleaseEstimate()
+    {
+        bool wasHeld = this.heldEstimate.HasValue;
+
+        this.heldEstimate = null;
+
+        return wasHeld;
+    }
 
     /// <summary>
     ///     Gets the sum of the lengths of all positions.
@@ -304,7 +329,8 @@ internal sealed class RowLengths
     /// <param name="count">The new count.</param>
     public void Reset(int count)
     {
-        this.lastEstimate = this.Estimate;
+        this.lastEstimate = this.Average;
+        this.heldEstimate = null;
         this.placeholderSum = 0.0;
         this.placeholderCount = 0;
         this.Rebuild(count: count, measured: []);

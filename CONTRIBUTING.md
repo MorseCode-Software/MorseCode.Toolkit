@@ -349,12 +349,21 @@ The parent does not measure the panel again when only the height of the window c
 listens for that change itself.
 
 That screen is only for a panel that a scroll viewer scrolls in the direction of the list. With no
-limit and nothing to scroll the panel, a row that has no container could never show, so the panel
-makes a container for every row. In WPF, the panel knows this from its scroll owner and from the
+limit and nothing to scroll the panel, the WPF panel makes a container for every row, because a row
+that has no container could never show. In WPF, the panel knows this from its scroll owner and from the
 scroll permission that the owner sets. In Avalonia, the scroll presenter passes its permissions to
 the panel only after the first measure of the panel, so the panel reads them from the scroll
-presenter above its items presenter. A panel that went by its own copy would make a container for
-every row of a long list in that first measure.
+presenter above its items presenter.
+
+The Avalonia panel makes containers for the part of it that the visuals above it show, which
+`EffectiveViewportChanged` gives. The offset then belongs to a scroll viewer that the panel does not
+own. When a row above the screen gets its length, that scroll viewer has to move the page by the
+difference. Its scroll presenter does that for elements that are registered as its anchors, so the
+panel registers its rows. The panel takes a row out before it uses the container for another row,
+because the page would follow the container. It registers them with the presenter that scrolls in the
+direction of the list. The nearest one can be the presenter of the list itself, which does not scroll.
+While the start of the list shows, no row is above the screen, and the panel registers none. Otherwise an
+expander above the list would leave the screen when the user opens it.
 
 Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
 estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes
