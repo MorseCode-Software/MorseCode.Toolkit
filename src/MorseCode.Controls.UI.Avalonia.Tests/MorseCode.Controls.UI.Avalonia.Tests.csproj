@@ -104,6 +104,7 @@
         <Compile Include="VirtualizingItemsControlRowViewTests.cs"/>
         <Compile Include="VirtualizingItemsControlTests.cs"/>
         <Compile Include="VirtualizingItemsControlVisibilityTests.cs"/>
+        <Compile Include="VirtualizingRowPanelNoScrollTests.cs"/>
         <Compile Include="VirtualizingRowPanelSnapPointsTests.cs"/>
         <Compile Include="VirtualizingRowPanelTests.cs"/>
     </ItemGroup>

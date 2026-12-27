@@ -40,11 +40,13 @@ namespace MorseCode.Controls.UI.Wpf;
 ///         <see cref="ScrollViewer.CanContentScroll" />, which a <see cref="ListBox" /> sets.
 ///     </para>
 ///     <para>
-///         In a parent that does not limit its length, the panel is as long as its rows, but not longer than
-///         the window. The panel then scrolls.
+///         In a parent that does not limit its length, the panel is as long as its rows. When the scroll
+///         viewer of the items control scrolls the panel, the panel is not longer than the window, and it
+///         scrolls. When no scroll viewer scrolls the panel, it makes a container for each row.
 ///     </para>
 ///     <para>
-///         The panel does not support groups.
+///         The panel does not support groups. In an items control that shows groups, the layout of the
+///         panel throws a <see cref="NotSupportedException" />.
 ///     </para>
 /// </remarks>
 [PublicAPI]
@@ -117,6 +119,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     // True when the last measure had no limit in the direction of the list.
     private bool isWithoutLimit;
 
+    // True when the last measure had no limit, and no scroll viewer scrolls the panel in the direction of the list.
+    // A row with no container cannot come then. Thus, each row has a container.
+    private bool showsEachRow;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="VirtualizingRowPanel" /> class.
     /// </summary>
@@ -184,7 +190,21 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     double IScrollInfo.VerticalOffset => this.offset.Y;
 
     /// <inheritdoc />
-    ScrollViewer? IScrollInfo.ScrollOwner { get; set; }
+    ScrollViewer? IScrollInfo.ScrollOwner
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(objA: field, objB: value))
+            {
+                return;
+            }
+
+            // A panel with no limit makes a container for each row only when no scroll viewer scrolls it.
+            field = value;
+            this.InvalidateMeasure();
+        }
+    }
 
     /// <summary>
     ///     Gets the first and the last position that the last measure put on the screen. The last is
@@ -199,6 +219,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     protected override Orientation LogicalOrientation => this.Orientation;
 
     private bool IsVertical => this.Orientation == Orientation.Vertical;
+
+    // True when a scroll viewer scrolls the panel in the direction of the list.
+    private bool IsScrolledAlong =>
+        this.Scroll.ScrollOwner is not null
+        && (this.IsVertical ? this.Scroll.CanVerticallyScroll : this.Scroll.CanHorizontallyScroll);
 
     private IScrollInfo Scroll => this;
 
@@ -285,6 +310,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         finally
         {
             this.indexToShow = -1;
+        }
+
+        // No scroll viewer scrolls the panel itself here. The one that shows the panel as one element shows the row.
+        if (this.showsEachRow)
+        {
+            (this.owner?.ItemContainerGenerator.ContainerFromIndex(index: index) as FrameworkElement)?.BringIntoView();
         }
     }
 
@@ -396,6 +427,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         _ = this.InternalChildren;
         this.Attach();
 
+        // The panel of a group gets the items of its group only, and this panel reads the items of the list. Without
+        // this check, a list with groups shows a part of its items, or WPF throws an exception that does not name the
+        // cause.
+        if (this.owner is { IsGrouping: true })
+        {
+            throw new NotSupportedException(
+                message: "VirtualizingRowPanel does not support groups. Remove the GroupStyle of the items control, "
+                         + "or use a different ItemsPanel.");
+        }
+
         int count = this.owner?.Items.Count ?? 0;
         bool isVertical = this.IsVertical;
 
@@ -407,9 +448,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         double screen = this.Along(size: availableSize);
 
         this.isWithoutLimit = double.IsInfinity(d: screen);
+        this.showsEachRow = this.isWithoutLimit && !this.IsScrolledAlong;
 
-        // A panel with no limit is as long as its rows, up to the length of the window. Then, the panel scrolls.
-        if (this.isWithoutLimit)
+        // A panel with no limit is as long as its rows. When a scroll viewer scrolls the panel, the panel is not
+        // longer than the window. When no scroll viewer does, the screen has no end, and each row is on it.
+        if (this.isWithoutLimit && !this.showsEachRow)
         {
             screen = this.LongestScreen();
         }
@@ -428,13 +471,15 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         if (count > 0)
         {
             (int anchor, double top) =
-                this.indexToShow >= 0 && this.indexToShow < count
-                    ? this.AnchorToShow(constraint: constraint, screen: screen)
-                    : this.IsAtTheEnd()
-                        ? this.AnchorAtTheEnd(count: count, constraint: constraint, screen: screen)
-                        : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
-                            ? this.AnchorAfterScroll(screen: screen)
-                            : (this.anchorIndex, this.anchorTop);
+                this.showsEachRow
+                    ? (0, 0.0)
+                    : this.indexToShow >= 0 && this.indexToShow < count
+                        ? this.AnchorToShow(constraint: constraint, screen: screen)
+                        : this.IsAtTheEnd()
+                            ? this.AnchorAtTheEnd(count: count, constraint: constraint, screen: screen)
+                            : this.isOffsetFromOutside || this.anchorIndex < 0 || this.anchorIndex >= count
+                                ? this.AnchorAfterScroll(screen: screen)
+                                : (this.anchorIndex, this.anchorTop);
 
             for (int layout = 0; layout < MostLayouts; layout++)
             {
@@ -443,7 +488,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
 
                 this.ReleaseOutside(
                     first: this.lengths.FirstIndexAt(distance: start),
-                    last: this.lengths.IndexAt(distance: start + screen));
+                    last: this.showsEachRow ? count - 1 : this.lengths.IndexAt(distance: start + screen));
 
                 this.Realize(count: count, anchor: anchor, top: top, screen: screen, constraint: constraint);
                 this.ReleaseOutside(first: this.firstShown, last: this.lastShown);
@@ -633,7 +678,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     // then that of the window from before.
     private void OnSourceChanged(object sender, SourceChangedEventArgs e)
     {
-        if (this.isWithoutLimit && e.NewSource is not null)
+        if (this.isWithoutLimit && !this.showsEachRow && e.NewSource is not null)
         {
             this.InvalidateMeasure();
         }
@@ -681,7 +726,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     // A parent that gives no limit does not measure the panel again when only the length of the window changes.
     private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        if (this.isWithoutLimit)
+        if (this.isWithoutLimit && !this.showsEachRow)
         {
             this.InvalidateMeasure();
         }

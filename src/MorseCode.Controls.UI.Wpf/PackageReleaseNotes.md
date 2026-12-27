@@ -1,3 +1,21 @@
+0.5.1
+
+Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scroll viewer scrolls,
+shows each row. It made containers for one length of the window only, and the other rows could not
+come. That was a ListBox with ScrollViewer.CanContentScroll set to False, a list with the scroll bar
+of its direction off inside a parent that gives no limit, and an items control whose template has no
+scroll viewer. Such a list now makes a container for each row, as the panel of WPF does there.
+ScrollIntoView on such a list scrolls the scroll viewer around it. A list that its own scroll viewer
+scrolls does not change. A long list in such a place can take much longer to show than before. Give
+it a limited height, so that it scrolls and makes containers only for the rows on the screen.
+
+Changed: the layout of a VirtualizingRowPanel throws a NotSupportedException that names groups when
+its items control shows groups through a GroupStyle. The panel never supported groups. A list with
+more than one group showed only a part of its items, and with the fix above it threw an
+ArgumentException of WPF that did not name the cause. A list with one group worked, because the
+group has each item of the list, and it now throws too. Group descriptions with no GroupStyle show
+one list, and still work.
+
 0.5.0
 
 New: VirtualizingItemsControl, the control that MorseCode.Controls.UI.Avalonia has for Avalonia. It
