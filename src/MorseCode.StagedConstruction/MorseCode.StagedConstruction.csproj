@@ -41,9 +41,9 @@
         The analyzer for continuations ships inside this package, under analyzers/dotnet/roslyn4.4/cs,
         where the compiler of a consumer loads it with no step of their own. The SDK reads the version
         in that path. It leaves the folder out for an older compiler, which would give the warning
-        CS9057 for the analyzer. NuGet gives the analyzers of a
-        package to each project that has the package anywhere in its packages, thus a project that
-        references MorseCode.Mvvm or MorseCode.Controls.UI.Avalonia gets it too. The dll comes from the
+        CS9057 for the analyzer. NuGet gives the analyzers of a package to each project that has the
+        package anywhere in its packages. Thus, a project that references MorseCode.Mvvm,
+        MorseCode.Controls.ViewModels, or a package of controls gets it too. The dll comes from the
         build of the analyzer project, which the project reference in Directory.Build.props orders
         before this one. That reference is not a dependency of the package.
     -->
