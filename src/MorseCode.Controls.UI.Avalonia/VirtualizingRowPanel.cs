@@ -1271,8 +1271,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
         double start = this.Along(size: this.Bounds.Size) + shown.Start;
 
-        this.BringIntoView(
-            rect: this.IsVertical
+        // A request of the panel would go on to the page around this one when this one is at that place already.
+        this.FindPage()?.BringDescendantIntoView(
+            target: this,
+            targetRect: this.IsVertical
                 ? new Rect(x: 0, y: start, width: 1, height: shown.Length)
                 : new Rect(x: start, y: 0, width: shown.Length, height: 1));
 

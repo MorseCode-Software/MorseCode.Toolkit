@@ -531,6 +531,67 @@ public sealed class VirtualizingRowPanelNoScrollTests
                 await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
             });
 
+    // The page with the list is in another page, and only a part of it shows. A jump in the inner page is not for the
+    // outer one.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AJumpToTheEndOfAPageDoesNotMoveThePageAroundIt(bool hasEvenRows) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                List<string> wrong = [];
+
+                for (int seed = 0; seed < 8; seed++)
+                {
+                    Random random = new(Seed: seed);
+
+                    double[] heights =
+                    [
+                        .. Enumerable.Range(start: 0, count: 300)
+                            .Select(selector: _ => hasEvenRows ? 30.0 : random.Next(minValue: 20, maxValue: 60))
+                    ];
+
+                    ItemsControl list =
+                        new()
+                        {
+                            ItemsSource = Enumerable.Range(start: 0, count: heights.Length).ToList(),
+                            ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel()),
+                            ItemTemplate =
+                                new FuncDataTemplate<int>(
+                                    build: (row, _) => new Border { Height = heights[row] })
+                        };
+
+                    ScrollViewer inner = new() { Height = 300, Content = new StackPanel { Children = { list } } };
+
+                    ScrollViewer outer =
+                        new()
+                        {
+                            Content = new StackPanel
+                            {
+                                Children = { new Border { Height = 250 }, inner, new Border { Height = 900 } }
+                            }
+                        };
+
+                    Window window = Show(content: outer);
+
+                    inner.Offset = new Vector(x: 0, y: inner.Extent.Height);
+                    Settle(window: window);
+
+                    double toTheEnd = inner.Extent.Height - inner.Viewport.Height - inner.Offset.Y;
+
+                    if (outer.Offset.Y > 0 || toTheEnd > 1.1)
+                    {
+                        wrong.Add(
+                            item: $"seed {seed}: outer page at {outer.Offset.Y}, inner {toTheEnd} before its end");
+                    }
+
+                    window.Close();
+                }
+
+                await Assert.That(string.Join(separator: "\n", values: wrong)).IsEqualTo(expected: string.Empty);
+            });
+
     [Test]
     [Arguments(0)]
     [Arguments(100)]
