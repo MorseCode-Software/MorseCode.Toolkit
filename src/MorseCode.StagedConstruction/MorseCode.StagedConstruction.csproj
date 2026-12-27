@@ -27,6 +27,8 @@
         <Compile Include="Constructed.cs"/>
         <Compile Include="Constructor.cs"/>
         <Compile Include="Constructor.Generic.cs"/>
+        <Compile Include="IResultSource.cs"/>
+        <Compile Include="ResultSource.cs"/>
         <Compile Include="SelectedConstruct.cs"/>
         <Compile Include="SingleUse.cs"/>
         <Compile Include="Stage.cs"/>

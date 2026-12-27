@@ -31,18 +31,17 @@ public static TResult CreateBase<TResult>(
                 Constructor<MachineValues>>>,         // then construct
         TResult> continuation)
 {
-    return continuation(
-        output: seed * 2,
-        next: Stage.From(
-            body: (int adjusted) =>
-            (
-                Output: adjusted * 2,
-                Next: Stage.From(
-                    body: (string label) =>
-                    (
-                        Output: label.ToUpperInvariant(),
-                        Next: Constructor.From(new MachineValues(seed, adjusted, label)))))))
-        .Value;
+    var second = Stage.From(
+        body: (int adjusted) =>
+        (
+            Output: adjusted * 2,
+            Next: Stage.From(
+                body: (string label) =>
+                (
+                    Output: label.ToUpperInvariant(),
+                    Next: Constructor.From(new MachineValues(seed, adjusted, label))))));
+
+    return second.Unwrap(continuation(output: seed * 2, next: second));
 }
 ```
 
@@ -58,7 +57,9 @@ public static Robot Create(int seed) =>
 ```
 
 Each `Advance` returns the `Constructed<Robot>` that the innermost `Construct` made, so the whole
-chain has that type, and `CreateBase` reads `.Value` once at the top.
+chain has that type. `CreateBase` calls `Unwrap` once at the top, on the first handle that it gave
+to the continuation. It throws an `InvalidOperationException` when the result is null, or when any
+step returned the result of a different handle.
 
 `Stage.From(body)` makes a stage from a function. The function gets the input of the subclass and
 returns the output and the next handle in a tuple. It gets the values of the previous stages from

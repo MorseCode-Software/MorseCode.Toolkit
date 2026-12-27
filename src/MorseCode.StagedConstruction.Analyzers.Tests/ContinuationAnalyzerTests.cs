@@ -942,8 +942,9 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(advance[0].GetMessage()).Contains(expected: "the call to Advance");
     }
 
-    // MC1001. Unwrap on the handle gives the value and does not keep the Constructed, as Value does. In the second
-    // sample, a variable keeps the Constructed, thus the call is correct.
+    // MC1001. Unwrap on the handle gives the value and does not keep the Constructed, as Value does. The handle is
+    // a Constructor in the first sample, and a Stage in the second. In the third, a variable keeps the Constructed,
+    // thus the call is correct.
     [Test]
     public async Task AnUnwrapDirectlyAroundTheCallIsReported()
     {
@@ -951,6 +952,19 @@ internal sealed class ContinuationAnalyzerTests
             await AnalyzeBody(
                     statements:
                     $"return Done.Of(value: construct.Unwrap(result: construct.Construct({Samples.Make})));")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> ofStage =
+            await Analyze(
+                    source: Samples.OfStaged(
+                        continuation: $"""
+                                       (output, stage) =>
+                                           Done.Of(
+                                               value: stage.Unwrap(
+                                                   result: stage.Advance(
+                                                       input: 1,
+                                                       continuation: static (second, construct) => construct.Construct({Samples.Make}))))
+                                       """))
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         IReadOnlyList<Diagnostic> kept =
@@ -968,6 +982,9 @@ internal sealed class ContinuationAnalyzerTests
 
         await Assert.That(Covered(found: direct))
             .IsEquivalentTo(expected: ["Unwrap"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Ids(found: ofStage))
+            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(kept).IsEmpty();
     }

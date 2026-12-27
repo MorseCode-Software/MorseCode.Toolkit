@@ -133,6 +133,117 @@ public sealed class UnwrapTests
         }
     }
 
+    [Test]
+    public async Task UnwrapOfAStageGivesTheValueThatTheLastStepMade()
+    {
+        Stage<int, int, Stage<string, string, Constructor<string>>> stage = TwoStages();
+
+        Constructed<string> result =
+            stage.Advance(
+                input: 1,
+                continuation: static (first, second) =>
+                    second.Advance(
+                        input: $"{first}",
+                        continuation: static (output, construct) =>
+                            construct
+                                .Select(selector: static values => values + "!")
+                                .Construct(constructor: values => output + values)));
+
+        await Assert.That(stage.Unwrap(result: result)).IsEqualTo(expected: "[2]2!");
+    }
+
+    // The first stage gives this result back, and only the handle of the last step can tell that it is not its own.
+    [Test]
+    public async Task UnwrapOfAStageRefusesAResultOfADifferentHandleInTheLastStep()
+    {
+        Stage<int, int, Stage<string, string, Constructor<string>>> stage = TwoStages();
+
+#pragma warning disable MC1004, MC1006 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
+        Constructed<string> result =
+            stage.Advance(
+                input: 1,
+                continuation: static (_, second) =>
+                    second.Advance(
+                        input: "text",
+                        continuation: static (output, _) =>
+                            Constructor.From(values: "other").Construct(constructor: values => output + values)));
+#pragma warning restore MC1004, MC1006
+
+        Exception caught = Catching.Catch(action: () => _ = stage.Unwrap(result: result));
+
+        await Assert.That(caught).IsTypeOf<InvalidOperationException>();
+        await Assert.That(caught.Message).Contains(expected: "a result of a different handle");
+    }
+
+    [Test]
+    public async Task UnwrapOfAStageRefusesNullAndAResultThatItDidNotGiveBack()
+    {
+        Stage<int, int, Stage<string, string, Constructor<string>>> stage = TwoStages();
+        Constructed<string> other = Constructor.From(values: "other").Construct(constructor: static values => values);
+
+        Exception ofNull = Catching.Catch(action: () => _ = stage.Unwrap<string>(result: null));
+        Exception ofOther = Catching.Catch(action: () => _ = stage.Unwrap(result: other));
+
+        await Assert.That(ofNull).IsTypeOf<InvalidOperationException>();
+        await Assert.That(ofNull.Message).Contains(expected: "returned null");
+        await Assert.That(ofOther).IsTypeOf<InvalidOperationException>();
+    }
+
+    // A stage of a base makes its own handle for the last step. The stage sees that handle when it goes to the
+    // continuation.
+    [Test]
+    public async Task UnwrapOfAStageOfABaseChecksTheHandleThatTheStageMade()
+    {
+        StageOfABase stage = new();
+        StageOfABase wrong = new();
+
+        Constructed<int> result =
+            stage.Advance(
+                input: 1,
+                continuation: static (_, construct) => construct.Construct(constructor: static values => values));
+
+#pragma warning disable MC1004, MC1006 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
+        Constructed<int> wrongResult =
+            wrong.Advance(
+                input: 1,
+                continuation: static (_, _) =>
+                    Constructor.From(values: 1).Construct(constructor: static values => values));
+#pragma warning restore MC1004, MC1006
+
+        Exception caught = Catching.Catch(action: () => _ = wrong.Unwrap(result: wrongResult));
+
+        await Assert.That(stage.Unwrap(result: result)).IsEqualTo(expected: 1);
+        await Assert.That(caught).IsTypeOf<InvalidOperationException>();
+    }
+
+    // The next value of a stage can be of a type that is not a handle. Then, only the stage itself can tell.
+    [Test]
+    public async Task UnwrapOfAStageWhoseNextValueIsNotAHandleAcceptsTheResultThatItGaveBack()
+    {
+        Stage<int, int, string> stage = Stage.From(body: static (int input) => (Output: input, Next: "text"));
+        Constructed<string> made = Constructor.From(values: "made").Construct(constructor: static values => values);
+
+        Constructed<string> result = stage.Advance(input: 1, continuation: (_, _) => made);
+
+        await Assert.That(stage.Unwrap(result: result)).IsEqualTo(expected: "made");
+    }
+
+    private static Stage<int, int, Stage<string, string, Constructor<string>>> TwoStages() =>
+        Stage.From(
+            body: static (int number) =>
+            (
+                Output: number * 2,
+                Next: Stage.From(body: static (string text) => (Output: $"[{text}]", Next: Constructor.From(values: text)))
+            ));
+
+    private sealed class StageOfABase : Stage<int, int, Constructor<int>>
+    {
+        protected override Constructed<TResult> AdvanceCore<TResult>(
+            int input,
+            StageContinuation<int, Constructor<int>, TResult> continuation) =>
+            continuation(output: input, next: Constructor.From(values: input));
+    }
+
     private sealed class SelectsAtOnce(in int values) : Constructor<int>
     {
         private readonly int values = values;

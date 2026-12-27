@@ -44,16 +44,17 @@ namespace MorseCode.StagedConstruction;
 ///     or it gives them to the constructor of its base class.
 /// </typeparam>
 [PublicAPI]
-public abstract class Constructor<TBaseValues>
+// ReSharper disable once InheritdocConsiderUsage - The interface is internal, and its summary is not for a consumer.
+public abstract class Constructor<TBaseValues> : IResultSource
 {
     private string? usedBy;
 
     // The result that Construct made. It has no value until the constructor returns.
     private object? constructed;
 
-    // Tells if the handle that Select made is the source of a result. The type of the values of that handle is not
-    // known here, thus this field holds its method and not the handle.
-    private Func<object, bool>? isFromSelected;
+    // The handle that Select made. An override of SelectCore can make a handle that does not know this one, thus this
+    // handle asks that one, and not the opposite.
+    private IResultSource? selected;
 
     /// <summary>
     ///     Calls <paramref name="constructor" /> with the values of the base.
@@ -121,19 +122,11 @@ public abstract class Constructor<TBaseValues>
     /// <exception cref="InvalidOperationException">
     ///     <paramref name="result" /> is null, or a different handle made it.
     /// </exception>
-    public TResult Unwrap<TResult>(Constructed<TResult>? result) =>
-        // A null result is an error of the continuation, and not of the base that calls this method. Thus, it is not an
-        // ArgumentNullException.
-        result is not null && this.IsSourceOf(result: result)
-            ? result.Value
-            : throw new InvalidOperationException(
-                message: $"The continuation returned {(result is null ? "null" : "a result of a different handle")}. "
-                         + "It must return the result of Construct on the handle that the base gave to it.");
+    public TResult Unwrap<TResult>(Constructed<TResult>? result) => ResultSource.Unwrap(handle: this, result: result);
 
-    // Compares the result itself and not its value, because a struct has no instance to compare.
-    private bool IsSourceOf(object result) =>
-        ReferenceEquals(objA: this.constructed, objB: result)
-        || (this.isFromSelected is { } isFrom && isFrom(arg: result));
+    /// <inheritdoc />
+    bool IResultSource.IsSourceOf(object result) =>
+        ReferenceEquals(objA: this.constructed, objB: result) || this.selected?.IsSourceOf(result: result) == true;
 
     /// <summary>
     ///     Makes the values of the base and calls <paramref name="constructor" /> with
@@ -187,10 +180,10 @@ public abstract class Constructor<TBaseValues>
 
         SingleUse.Claim(usedBy: ref this.usedBy, member: nameof(this.Select));
 
-        Constructor<TSelectedValues> selected = this.SelectCore(selector: selector);
-        this.isFromSelected = selected.IsSourceOf;
+        Constructor<TSelectedValues> handle = this.SelectCore(selector: selector);
+        this.selected = handle;
 
-        return selected;
+        return handle;
     }
 
     /// <summary>
