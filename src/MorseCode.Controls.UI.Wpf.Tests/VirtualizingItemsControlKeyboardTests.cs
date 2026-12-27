@@ -51,18 +51,41 @@ public sealed class VirtualizingItemsControlKeyboardTests
         IReadOnlyList<string> stops =
             await ShownBetweenButtons.Run(
                 model: new VirtualModel(total: 1000),
-                prepare: static list =>
-                {
-                    FrameworkElementFactory box = new(type: typeof(TextBox));
-                    box.SetValue(dp: FrameworkElement.HeightProperty, value: 20.0);
-                    list.ItemTemplate = new DataTemplate { VisualTree = box };
-                },
+                prepare: static list => list.ItemTemplate = TextBoxTemplate(),
                 test: shown => shown.Walk(isBackward: isBackward));
 
         IEnumerable<string> forward =
             Enumerable.Range(start: 0, count: 5)
                 .Select(selector: ShownBetweenButtons.Row)
                 .Prepend(element: ShownBetweenButtons.List);
+
+        await Assert.That(stops)
+            .IsEquivalentTo(
+                expected: isBackward
+                    ? forward.Reverse().Append(element: ShownBetweenButtons.Before)
+                    : forward.Append(element: ShownBetweenButtons.After),
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AListWhoseIsTabStopIsFalseIsNotAStopAndItsRowsAre(bool isBackward)
+    {
+        IReadOnlyList<string> stops =
+            await ShownBetweenButtons.Run(
+                model: new VirtualModel(total: 1000),
+                prepare: static list =>
+                {
+                    list.IsTabStop = false;
+                    list.ItemTemplate = TextBoxTemplate();
+                },
+                test: shown => shown.Walk(isBackward: isBackward));
+
+        IEnumerable<string> forward =
+            Enumerable.Range(start: 0, count: 5).Select(selector: ShownBetweenButtons.Row);
 
         await Assert.That(stops)
             .IsEquivalentTo(
@@ -99,5 +122,13 @@ public sealed class VirtualizingItemsControlKeyboardTests
                 });
 
         await Assert.That(offset).IsEqualTo(expected: expected);
+    }
+
+    private static DataTemplate TextBoxTemplate()
+    {
+        FrameworkElementFactory box = new(type: typeof(TextBox));
+        box.SetValue(dp: FrameworkElement.HeightProperty, value: 20.0);
+
+        return new DataTemplate { VisualTree = box };
     }
 }

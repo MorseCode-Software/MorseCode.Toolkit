@@ -541,8 +541,9 @@ the control to take it out of the tab order.
 In WPF, the `ScrollViewer` in the default style takes the focus, and it scrolls as every WPF
 `ScrollViewer` does. The arrow keys scroll by a line, and Page Up and Page Down scroll a vertical
 list by a page. Ctrl+Home and Ctrl+End go to the top and the bottom, and Home and End alone go to
-the left and the right end of a horizontal list. In a template of your own, set `IsTabStop="True"`
-on the `ScrollViewer` to keep the tab stop.
+the left and the right end of a horizontal list. Set `IsTabStop="False"` on the control to take the
+list out of the tab order. A row view that can take the focus is still a tab stop. In a template of
+your own, set `IsTabStop="{TemplateBinding IsTabStop}"` on the `ScrollViewer` to keep the tab stop.
 
 ### Do not set `ItemsSource`
 

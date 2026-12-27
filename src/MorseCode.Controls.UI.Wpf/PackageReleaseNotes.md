@@ -8,8 +8,9 @@ Before, the keyboard did not reach a list whose rows cannot get the focus.
 This changes the tab order of a window that has the control. The list is one more tab stop, before
 its rows: a list of text was not a stop and is now one stop, and a list whose rows can get the focus
 has the stop on the list and then the stops on its rows. WPF draws its focus rectangle on the list
-when the focus comes from the keyboard. A template of your own does not change. Set IsTabStop to
-True on its ScrollViewer to get the stop.
+when the focus comes from the keyboard. Set IsTabStop to False on the control to get the tab order
+of 0.5.0. A template of your own does not change. Bind IsTabStop of its ScrollViewer to the control
+to get the stop.
 
 0.5.0
 

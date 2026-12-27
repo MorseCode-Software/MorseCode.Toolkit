@@ -435,7 +435,8 @@ stop. Each framework gets there its own way:
 
 - **In WPF, the scroll viewer of the default style is the tab stop.** A `ScrollViewer` scrolls for
   the keys itself, but it isn't a tab stop unless `IsTabStop` says so. The control itself can't take
-  the focus.
+  the focus. The style binds `IsTabStop` to the control, where the default is `True`, so that an app
+  can turn the stop off without a template of its own.
 - **In Avalonia, the control takes the focus and scrolls in `OnKeyDown`.** Avalonia's `ScrollViewer`
   scrolls only for Page Up and Page Down, and it sees a key only when the focus is inside it. The
   control acts only on a key whose source is the control itself, so a key from a row is handled one

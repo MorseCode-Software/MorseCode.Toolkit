@@ -63,7 +63,8 @@ namespace MorseCode.Controls.UI.Wpf;
 ///     </para>
 ///     <para>
 ///         In the default style, the scroll viewer of the control is a tab stop. Thus, the Tab key
-///         stops on the list, and the keys of the scroll viewer then scroll the list.
+///         stops on the list, and the keys of the scroll viewer then scroll the list. To remove the
+///         list from the tab order, set <see cref="Control.IsTabStop" /> to <see langword="false" />.
 ///     </para>
 /// </remarks>
 [PublicAPI]
