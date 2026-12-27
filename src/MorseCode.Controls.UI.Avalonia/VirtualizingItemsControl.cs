@@ -389,6 +389,10 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
 
         if (change.Property == ItemsSourceProperty && !ReferenceEquals(objA: change.NewValue, objB: this.items))
         {
+            // The new value is in place already. An app can catch the exception, and the control must then have its
+            // own list.
+            this.SetCurrentValue(property: ItemsSourceProperty, value: this.items);
+
             throw new InvalidOperationException(
                 message: "VirtualizingItemsControl sets ItemsSource itself. Set Source instead.");
         }
