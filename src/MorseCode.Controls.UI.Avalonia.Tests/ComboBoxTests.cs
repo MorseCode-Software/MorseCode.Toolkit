@@ -256,6 +256,68 @@ public sealed class ComboBoxTests
                 await Assert.That(model.Selected).IsNull();
             });
 
+    // The view model selects no item on purpose. An index that code set before that does not come back.
+    [Test]
+    [Arguments(new[] { "A", "B" }, true)]
+    [Arguments(new[] { "C", "B" }, true)]
+    [Arguments(new[] { "C", "B" }, false)]
+    [Arguments(new[] { "C", "D" }, true)]
+    public Task ANullOfTheViewModelSelectsNothingAfterCodeSetTheIndex(string[] newItems, bool listFirst) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "A");
+                using Shown shown = Shown.InCode(model: model);
+                shown.Box.SelectedIndex = 1;
+                Shown.Settle();
+                string? selectedByTheIndex = model.Selected;
+                model.Writes.Clear();
+
+                Change items = Change.Items(newItems);
+                Change selected = Change.Selected(value: null);
+                model.Post(listFirst ? [items, selected] : [selected, items]);
+                Shown.Settle();
+
+                await Assert.That(selectedByTheIndex).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.SelectedIndex).IsEqualTo(expected: -1);
+                await Assert.That(model.Writes).IsEmpty();
+            });
+
+    // XAML can set the index as a value, and the list comes later, with the data context.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AnIndexThatIsSetBeforeTheListSelectsItsItem(bool isInXaml) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                ComboBox box = new();
+
+                // XAML sets the properties of a control between these two calls.
+                if (isInXaml)
+                {
+                    box.BeginInit();
+                }
+
+                box.SelectedIndex = 1;
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                if (isInXaml)
+                {
+                    box.EndInit();
+                }
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                box.DataContext = new SelectionModel(items: ["A", "B"], selected: "A");
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(box.SelectedIndex).IsEqualTo(expected: 1);
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "B");
+            });
+
     [Test]
     public Task AnErrorOfTheBindingShowsOnTheControl() =>
         TestApplication.Run(

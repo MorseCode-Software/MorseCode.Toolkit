@@ -232,8 +232,15 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     // record can hold an item from an earlier list, and a new list can have that item again. Thus, the batch
     // always gives the base the item. An index of -1 that came in the batch clears the selection, and the
     // base ignores that index when it also has an item.
+    // An index that came before the first list has no item yet. The base keeps that index for the list, and an
+    // item of null clears it.
     private void KeepSelectedItem()
     {
+        if (this.SelectedIndex >= 0 && this.SelectedItem is null)
+        {
+            return;
+        }
+
         if (this.SelectedIndex >= 0 || this.indexAtStart < 0)
         {
             base.SelectedItem = this.SelectedItem;
