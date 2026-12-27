@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace MorseCode.StagedConstruction;
 
 /// <summary>
@@ -7,10 +9,15 @@ namespace MorseCode.StagedConstruction;
 internal interface IResultSource
 {
     /// <summary>
-    ///     Gives true if this handle, or a handle that it gave to the caller, made
-    ///     <paramref name="result" />.
+    ///     Gives true if this handle can tell by itself that <paramref name="result" /> is its
+    ///     own. If it cannot, it adds the handles that can.
     /// </summary>
-    /// <param name="result">The <see cref="Constructed{TResult}" />, and not its value.</param>
+    /// <param name="result">The result to examine.</param>
+    /// <param name="others">
+    ///     The handles that <see cref="ResultSource" /> asks next. This handle does not ask them,
+    ///     because two handles of a base can know each other, and a call from one to the other
+    ///     would then not end.
+    /// </param>
     /// <returns>True for a result of this handle.</returns>
-    bool IsSourceOf(object result);
+    bool Examine(ResultIdentity result, Stack<IResultSource> others);
 }

@@ -28,6 +28,7 @@
         <Compile Include="Constructor.cs"/>
         <Compile Include="Constructor.Generic.cs"/>
         <Compile Include="IResultSource.cs"/>
+        <Compile Include="ResultIdentity.cs"/>
         <Compile Include="ResultSource.cs"/>
         <Compile Include="SelectedConstruct.cs"/>
         <Compile Include="SingleUse.cs"/>

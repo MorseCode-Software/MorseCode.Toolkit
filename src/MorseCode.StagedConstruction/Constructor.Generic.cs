@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 
 namespace MorseCode.StagedConstruction;
@@ -50,10 +51,10 @@ public abstract class Constructor<TBaseValues> : IResultSource
     private string? usedBy;
 
     // The result that Construct made. It has no value until the constructor returns.
-    private object? constructed;
+    private ResultIdentity constructed;
 
     // The handle that Select made. An override of SelectCore can make a handle that does not know this one, thus this
-    // handle asks that one, and not the opposite.
+    // handle knows that one, and not the opposite.
     private IResultSource? selected;
 
     /// <summary>
@@ -92,7 +93,7 @@ public abstract class Constructor<TBaseValues> : IResultSource
         SingleUse.Claim(usedBy: ref this.usedBy, member: nameof(this.Construct));
 
         Constructed<TResult> result = new(value: this.ConstructCore(constructor: constructor));
-        this.constructed = result;
+        this.constructed = ResultIdentity.Of(result: result);
 
         return result;
     }
@@ -109,7 +110,10 @@ public abstract class Constructor<TBaseValues> : IResultSource
     ///     </para>
     ///     <para>
     ///         A result of the handle that <see cref="Select{TSelectedValues}" /> made
-    ///         from this handle is also a result of this handle.
+    ///         from this handle is also a result of this handle. So is a result of a
+    ///         handle that wraps this one and gives the same instance back. A struct
+    ///         has no instance, thus the result of a handle that wraps this one fails
+    ///         for a struct.
     ///     </para>
     ///     <para>
     ///         This method does not use the handle. A call before or after
@@ -125,8 +129,20 @@ public abstract class Constructor<TBaseValues> : IResultSource
     public TResult Unwrap<TResult>(Constructed<TResult>? result) => ResultSource.Unwrap(handle: this, result: result);
 
     /// <inheritdoc />
-    bool IResultSource.IsSourceOf(object result) =>
-        ReferenceEquals(objA: this.constructed, objB: result) || this.selected?.IsSourceOf(result: result) == true;
+    bool IResultSource.Examine(ResultIdentity result, Stack<IResultSource> others)
+    {
+        if (this.constructed.IsSameAs(other: result))
+        {
+            return true;
+        }
+
+        if (this.selected is { } handle)
+        {
+            others.Push(item: handle);
+        }
+
+        return false;
+    }
 
     /// <summary>
     ///     Makes the values of the base and calls <paramref name="constructor" /> with

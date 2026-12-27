@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 
 namespace MorseCode.StagedConstruction;
@@ -48,10 +50,11 @@ public abstract class Stage<TInput, TOutput, TNext> : IResultSource
     private string? usedBy;
 
     // The result that Advance gave back. It has no value until Advance returns.
-    private object? constructed;
+    private ResultIdentity constructed;
 
-    // The handle for the subsequent step. It has no value when that is not a handle of this package.
-    private IResultSource? next;
+    // The handle that each call of the continuation got, or null when that is not a handle of this package. A derived
+    // class can call the continuation more than one time, also on different threads, and return the result of one call.
+    private readonly ConcurrentQueue<IResultSource?> nextHandles = new();
 
     /// <summary>
     ///     Does the work of the stage with <paramref name="input" />. Then, calls
@@ -93,18 +96,18 @@ public abstract class Stage<TInput, TOutput, TNext> : IResultSource
 
         SingleUse.Claim(usedBy: ref this.usedBy, member: nameof(this.Advance));
 
-        // The stage keeps the handle for the subsequent step, also when a derived class makes that handle.
+        // The stage keeps the handles for the subsequent step, also when a derived class makes them.
         Constructed<TResult> result =
             this.AdvanceCore(
                 input: input,
                 continuation: (output, next) =>
                 {
-                    this.next = next as IResultSource;
+                    this.nextHandles.Enqueue(item: next as IResultSource);
 
                     return continuation(output: output, next: next);
                 });
 
-        this.constructed = result;
+        this.constructed = ResultIdentity.Of(result: result);
 
         return result;
     }
@@ -123,7 +126,9 @@ public abstract class Stage<TInput, TOutput, TNext> : IResultSource
     ///     <para>
     ///         The stage accepts a result that <see cref="Advance{TResult}" /> gave
     ///         back, if the handle for the subsequent step accepts it too. Thus, a
-    ///         result of a different handle in a later step also fails.
+    ///         result of a different handle in a later step also fails. When the
+    ///         value for the subsequent step is not a handle, the stage cannot ask it,
+    ///         and accepts each result that <see cref="Advance{TResult}" /> gave back.
     ///     </para>
     ///     <para>
     ///         This method does not use the stage. A call before or after
@@ -139,8 +144,25 @@ public abstract class Stage<TInput, TOutput, TNext> : IResultSource
     public TResult Unwrap<TResult>(Constructed<TResult>? result) => ResultSource.Unwrap(handle: this, result: result);
 
     /// <inheritdoc />
-    bool IResultSource.IsSourceOf(object result) =>
-        ReferenceEquals(objA: this.constructed, objB: result) && this.next?.IsSourceOf(result: result) != false;
+    bool IResultSource.Examine(ResultIdentity result, Stack<IResultSource> others)
+    {
+        if (!this.constructed.IsSameAs(other: result))
+        {
+            return false;
+        }
+
+        foreach (IResultSource? handle in this.nextHandles)
+        {
+            if (handle is null)
+            {
+                return true;
+            }
+
+            others.Push(item: handle);
+        }
+
+        return false;
+    }
 
     /// <summary>
     ///     Does the work of the stage with <paramref name="input" />. Then, calls

@@ -191,15 +191,23 @@ compile. The compiler still accepts `null!`, the result of another handle, and a
 throws. The analyzer reports the first two, and `Unwrap` of the two handles refuses them at run
 time.
 
-`Unwrap` compares the `Constructed<TResult>` itself, so it is exact for a struct too. The handle
-that `Select` makes doesn't know its source, because an override of `SelectCore` can make any
-handle. So the source asks that handle, and not the other way around. A stage does the same with the
-handle that it gives to the continuation, so the first stage of a base finds a wrong handle in any
-later step. `Unwrap` throws an `InvalidOperationException` for null, because the mistake is in the
-continuation and not in the base that called it.
+`Unwrap` compares the `Constructed<TResult>` itself, or the instance in it. The instance is for a
+base between two others that wraps the handle it got: each handle then makes a result of its own,
+around one instance. A struct has no instance, so only the result itself counts for it.
 
-`ViewModelBase.CreateBase` doesn't use `Unwrap`. It compares the value, and so it also accepts the
-same view model from another handle, which `Unwrap` refuses. A test holds that.
+The handle that `Select` makes doesn't know its source, because an override of `SelectCore` can make
+any handle. So the source knows that handle, and not the other way around. A stage knows each handle
+that went to the continuation, and there can be more than one, because a derived stage can call the
+continuation again. `ResultSource` walks over them and asks each one time, because handles can know
+each other, and a handle can know itself. A handle that asked the next one directly would then end
+the process with a stack overflow.
+
+`Unwrap` throws an `InvalidOperationException` for null, because the mistake is in the continuation
+and not in the base that called it. A handle keeps the result it made, so an object lives at least
+as long as the handle that made it.
+
+`ViewModelBase.CreateBase` doesn't use `Unwrap`. For a struct it also accepts an equal value from
+another handle, which `Unwrap` refuses.
 
 ## VirtualizingItemsControl inside the library
 

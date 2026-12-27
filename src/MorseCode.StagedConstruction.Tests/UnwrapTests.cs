@@ -228,6 +228,78 @@ public sealed class UnwrapTests
         await Assert.That(stage.Unwrap(result: result)).IsEqualTo(expected: "made");
     }
 
+    // A derived stage can call the continuation again, and return the first result.
+    [Test]
+    [Arguments(0)]
+    [Arguments(1)]
+    public async Task UnwrapOfAStageThatCallsTheContinuationTwoTimesAcceptsTheResultThatItGaveBack(int returned)
+    {
+        CallsTwoTimes stage = new(returned: returned);
+
+        Constructed<object> result =
+            stage.Advance(
+                input: 1,
+                continuation: static (output, construct) =>
+                    construct.Construct<object>(constructor: values => $"{output} {values}"));
+
+        await Assert.That(stage.Unwrap(result: result)).IsEqualTo(expected: $"{returned} 1");
+    }
+
+    // A handle can know itself, and two handles can know each other. Without a record of the handles that it asked, the
+    // check does not end, and the process stops with a stack overflow.
+    [Test]
+    public async Task UnwrapEndsWhenAHandleGivesItselfForSelect()
+    {
+        SelectsItself construct = new();
+        _ = construct.Select(selector: static values => values);
+
+        Exception caught = Catching.Catch(action: () => _ = construct.Unwrap(result: OfADifferentHandle()));
+
+        await Assert.That(caught).IsTypeOf<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task UnwrapEndsWhenAStageIsItsOwnNextHandle()
+    {
+        IsItsOwnNext stage = new();
+        Constructed<object> other = OfADifferentHandle();
+#pragma warning disable MC1006 // The continuation that breaks the rule is the input under test: Unwrap must refuse its result at run time.
+        Constructed<object> result = stage.Advance(input: 1, continuation: (_, _) => other);
+#pragma warning restore MC1006
+
+        Exception caught = Catching.Catch(action: () => _ = stage.Unwrap(result: result));
+
+        await Assert.That(caught).IsTypeOf<InvalidOperationException>();
+    }
+
+    // A base between two others wraps the handle that it got. The outer result is not the inner one, and the two hold
+    // one instance.
+    [Test]
+    public async Task UnwrapAcceptsTheInstanceOfAHandleThatWrapsThisOne()
+    {
+        object made = new();
+        Constructor<int> construct = Constructor.From(values: 1);
+
+        Constructed<object> result = new Wraps(source: construct).Construct(constructor: _ => made);
+
+        await Assert.That(construct.Unwrap(result: result)).IsSameReferenceAs(expected: made);
+    }
+
+    // A struct has no instance, thus nothing tells the result of the wrapper from an equal value of a different handle.
+    [Test]
+    public async Task UnwrapRefusesAStructOfAHandleThatWrapsThisOne()
+    {
+        Constructor<int> construct = Constructor.From(values: 1);
+        Constructed<int> result = new Wraps(source: construct).Construct(constructor: static values => values);
+
+        Exception caught = Catching.Catch(action: () => _ = construct.Unwrap(result: result));
+
+        await Assert.That(caught).IsTypeOf<InvalidOperationException>();
+    }
+
+    private static Constructed<object> OfADifferentHandle() =>
+        Constructor.From(values: 1).Construct<object>(constructor: static _ => new object());
+
     private static Stage<int, int, Stage<string, string, Constructor<string>>> TwoStages() =>
         Stage.From(
             body: static (int number) =>
@@ -242,6 +314,46 @@ public sealed class UnwrapTests
             int input,
             StageContinuation<int, Constructor<int>, TResult> continuation) =>
             continuation(output: input, next: Constructor.From(values: input));
+    }
+
+    private sealed class CallsTwoTimes(in int returned) : Stage<int, int, Constructor<int>>
+    {
+        private readonly int returned = returned;
+
+        protected override Constructed<TResult> AdvanceCore<TResult>(
+            int input,
+            StageContinuation<int, Constructor<int>, TResult> continuation)
+        {
+            Constructed<TResult> first = continuation(output: 0, next: Constructor.From(values: input));
+            Constructed<TResult> second = continuation(output: 1, next: Constructor.From(values: input));
+
+            return this.returned == 0 ? first : second;
+        }
+    }
+
+    private sealed class IsItsOwnNext : Stage<int, int, IsItsOwnNext>
+    {
+        protected override Constructed<TResult> AdvanceCore<TResult>(
+            int input,
+            StageContinuation<int, IsItsOwnNext, TResult> continuation) =>
+            continuation(output: input, next: this);
+    }
+
+    private sealed class SelectsItself : Constructor<int>
+    {
+        protected override Constructor<TSelectedValues> SelectCore<TSelectedValues>(
+            Func<int, TSelectedValues> selector) =>
+            this as Constructor<TSelectedValues> ?? base.SelectCore(selector: selector);
+
+        protected override TResult ConstructCore<TResult>(Func<int, TResult> constructor) => constructor(arg: 1);
+    }
+
+    private sealed class Wraps(in Constructor<int> source) : Constructor<int>
+    {
+        private readonly Constructor<int> source = source;
+
+        protected override TResult ConstructCore<TResult>(Func<int, TResult> constructor) =>
+            this.source.Construct(constructor: constructor).Value;
     }
 
     private sealed class SelectsAtOnce(in int values) : Constructor<int>

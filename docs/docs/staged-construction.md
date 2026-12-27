@@ -76,8 +76,13 @@ came from this handle. `Unwrap` makes that check at run time: it throws an
 that `Select` made from this one is accepted. The analyzer inside the package reports the usual
 mistakes when you compile: see [Continuation rules](continuation-rules.md).
 
-`Unwrap` is there from version 0.4.0 of the package, on `Constructor<T>` and on `Stage<,,>`. `Constructed<TResult>` also has a `Value`
-property, which gives the value of any handle's result with no check.
+If a handle of your own wraps the handle that it got, `Unwrap` on the inner handle accepts the
+result when it holds the same instance. A struct has no instance, so for a struct it refuses the
+result of the wrapper.
+
+`Unwrap` is there from version 0.4.0 of the package, on `Constructor<T>` and on `Stage<,,>`.
+`Constructed<TResult>` also has a `Value` property, which gives the value of any handle's result
+with no check.
 
 ## What it guarantees
 
