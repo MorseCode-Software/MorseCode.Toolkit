@@ -21,6 +21,7 @@
         <Product>MorseCode.Controls.ViewModels</Product>
         <Title>MorseCode.Controls.ViewModels</Title>
         <Description>What a view model on SodaFlow gives to a control of the MorseCode toolkit, and the methods that build it. It has no dependency on a UI framework.</Description>
+        <PackageTags>sodaflow frp mvvm viewmodel virtualization combobox</PackageTags>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Controls.ViewModels</AssemblyName>

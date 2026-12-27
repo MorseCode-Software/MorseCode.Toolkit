@@ -65,8 +65,8 @@
 
     <!--
         Package metadata shared by every packable project. Anything that identifies one package -
-        PackageId, Title, Product, Description, AssemblyName, RootNamespace, MinVerTagPrefix -
-        stays in that project's own file.
+        PackageId, Title, Product, Description, PackageTags, AssemblyName, RootNamespace,
+        MinVerTagPrefix - stays in that project's own file.
     -->
     <PropertyGroup>
         <Authors>MorseCode Software LLC</Authors>
