@@ -528,8 +528,8 @@ public sealed class VirtualizingRowPanelTests
         await Assert.That(index).IsEqualTo(expected: 3);
         await Assert.That(start).IsEqualTo(expected: 150).Within(tolerance: Tolerance);
 
-        // Four or five rows show, and the row with the focus is one more.
-        await Assert.That(containers).IsLessThanOrEqualTo(maximum: 6);
+        // Four or five rows show, there is one on each side of them, and the row with the focus is one more.
+        await Assert.That(containers).IsLessThanOrEqualTo(maximum: 8);
     }
 
     [Test]
@@ -978,6 +978,59 @@ public sealed class VirtualizingRowPanelTests
                 });
 
         await Assert.That(after).IsEqualTo(expected: before);
+    }
+
+    // The Tab key goes from row to row, also past the last row on the screen, and the list scrolls with it. The rows
+    // before the first position have a different length from the estimate.
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheTabKeyGoesToTheRowsThatAreNotOnTheScreen(bool isBackward)
+    {
+        ObservableCollection<PanelRow> rows = Rows(count: 100, length: Varied);
+
+        (IReadOnlyList<int> stops, bool isInPlace) =
+            await ShownList.Run(
+                items: rows,
+                test: list =>
+                {
+                    KeyboardNavigation.SetTabNavigation(element: list.List, mode: KeyboardNavigationMode.Continue);
+                    list.ScrollIntoView(index: 50);
+                    list.Focus(index: 50);
+                    List<int> positions = [];
+                    bool fills = true;
+
+                    for (int step = 0; step < 12; step++)
+                    {
+                        (Keyboard.FocusedElement as UIElement)?.MoveFocus(
+                            request: new TraversalRequest(
+                                focusNavigationDirection: isBackward
+                                    ? FocusNavigationDirection.Previous
+                                    : FocusNavigationDirection.Next));
+
+                        list.Settle();
+
+                        positions.Add(
+                            item: Keyboard.FocusedElement is ListBoxItem row
+                                ? list.List.ItemContainerGenerator.IndexFromContainer(container: row)
+                                : -1);
+
+                        fills &= FillsTheScreen(shown: list.Rows, rows: rows)
+                                 && list.Rows.Any(predicate: row => row.Index == positions[^1]);
+                    }
+
+                    return (positions, fills);
+                });
+
+        await Assert.That(stops)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 1, count: 12)
+                    .Select(selector: step => isBackward ? 50 - step : 50 + step),
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(isInPlace).IsTrue();
     }
 
     [Test]
