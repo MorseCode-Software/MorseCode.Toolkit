@@ -269,16 +269,14 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     {
         object? item = this.SelectedItem;
 
-        if (this.SelectedItems is not { } record || (item is null && this.SelectedIndex >= 0))
+        if (this.SelectedItems is { } record)
         {
-            return;
-        }
-
-        for (int index = record.Count - 1; index >= 0; index--)
-        {
-            if (!Equals(objA: record[index: index], objB: item))
+            for (int index = record.Count - 1; index >= 0; index--)
             {
-                record.RemoveAt(index: index);
+                if (!Equals(objA: record[index: index], objB: item))
+                {
+                    record.RemoveAt(index: index);
+                }
             }
         }
     }

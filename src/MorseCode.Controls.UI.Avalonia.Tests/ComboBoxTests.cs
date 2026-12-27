@@ -408,6 +408,76 @@ public sealed class ComboBoxTests
                 await Assert.That(indexModel.Selected).IsEqualTo(expected: "1");
             });
 
+    // A row can be null, and the user can select it. The selected item is then null, and the index is not -1. The null row
+    // of the new list is at another index, and the item that was selected first is there too.
+    [Test]
+    [Arguments("Index")]
+    [Arguments("Value")]
+    public Task ANullRowThatTheUserSelectedStaysSelectedInANewListThatHasOne(string path) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                AnnouncingModel model = new() { Index = 1, Value = "A" };
+                ComboBox box = new() { DataContext = model, ItemsSource = new[] { null, "A", "B" } };
+
+                box.Bind(
+                    property: path == "Index"
+                        ? SelectingItemsControl.SelectedIndexProperty
+                        : SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: path) { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                object? itemAtTheStart = box.SelectedItem;
+
+                box.SelectedIndex = 0;
+                Shown.Settle();
+
+                int indexOfTheUser = box.SelectedIndex;
+
+                box.ItemsSource = new[] { "A", "C", null };
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemAtTheStart).IsEqualTo(expected: "A");
+                await Assert.That(indexOfTheUser).IsEqualTo(expected: 0);
+                await Assert.That(box.SelectedItem).IsNull();
+                await Assert.That(box.SelectedIndex).IsEqualTo(expected: 2);
+            });
+
+    // The index waits for the first list. The list of such a combo box starts no batch.
+    [Test]
+    public Task AnIndexThatIsBoundBeforeTheListComesSelectsItsItem() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                AnnouncingModel indexModel = new() { Index = 1 };
+                ComboBox box = new();
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedIndexProperty,
+                    binding: new ReflectionBinding(path: "Index") { Source = indexModel, Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                box.ItemsSource = new[] { "A", "B" };
+                Shown.Settle();
+
+                object? itemOfTheFirstList = box.SelectedItem;
+
+                box.ItemsSource = new[] { "C", "B" };
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemOfTheFirstList).IsEqualTo(expected: "B");
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(indexModel.Index).IsEqualTo(expected: 1);
+            });
+
     // XAML can set the index as a value, and the list comes later, with the data context.
     [Test]
     [Arguments(true)]
