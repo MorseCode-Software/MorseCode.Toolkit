@@ -54,7 +54,7 @@ public sealed class NamedArgumentOrderAnalyzer : DiagnosticAnalyzer
             id: "MC0001",
             title: "Named arguments are not in the order of the parameters",
             messageFormat: "The arguments of {0} are not in the order of its parameters: {1}",
-            category: "Style",
+            category: "MorseCode",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             description: "Write the arguments of a call in the order of the parameters of its method, also when "

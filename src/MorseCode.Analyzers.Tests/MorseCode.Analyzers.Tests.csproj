@@ -40,6 +40,7 @@
         <Compile Include="ExplicitCastAnalyzerTests.cs"/>
         <Compile Include="NamedArgumentOrderAnalyzerTests.cs"/>
         <Compile Include="PrimaryConstructorParameterAnalyzerTests.cs"/>
+        <Compile Include="RuleCategoryTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>
