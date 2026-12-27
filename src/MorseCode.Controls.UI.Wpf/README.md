@@ -66,7 +66,9 @@ The view model makes the source with `CreateVirtualItemsSource`, from the packag
 </ListBox>
 ```
 
-It scrolls by pixels, and it doesn't support groups.
+It scrolls by pixels. It doesn't support groups: in a list that shows groups through a `GroupStyle`,
+its layout throws a `NotSupportedException`. In a list whose scroll viewer doesn't scroll it, such
+as a `ListBox` with `ScrollViewer.CanContentScroll="False"`, it makes a container for every row.
 
 ## RunOnDispatcher
 

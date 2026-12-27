@@ -472,6 +472,10 @@ A parent such as a `StackPanel`, a `Grid` row of `Auto`, or a `ScrollViewer` aro
 the list no limit. The list is then as high as its rows, up to the height of the window, and scrolls
 by itself. Where other controls share the window, the end of such a list can be outside it.
 
+That needs the scroll viewer of the list to scroll in the direction of the list. If you turn that
+scroll bar off, a list with no limit is as high as all its rows and makes a container for every row,
+as a `StackPanel` does. Use that only for a short list.
+
 Give a row whose content loads later, such as a picture, a height from the start, for example with
 `MinHeight`. A scroll to rows that have no height yet can go back. To hide rows, leave them out of the
 list in the view model. A row that is hidden by giving it no height makes the scroll bar too long.
@@ -523,8 +527,27 @@ apart from your list boxes.
 
 In WPF, the control has a default style of its own, with no border and no background. A style for it
 has the control as its `TargetType`, and an implicit style for `ListBox` does not apply to it. In a
-template of your own, set `CanContentScroll="True"` on the `ScrollViewer`. Without it, the panel has
-no limit to its height, and makes a container for every row that fits in the window.
+template of your own, set `CanContentScroll="True"` on the `ScrollViewer`. Without it, the scroll
+viewer scrolls the panel as one element, and the panel makes a container for every row.
+
+### Scroll with the keyboard
+
+The Tab key stops on the list, and the keyboard then scrolls it. The list shows the focus visual of
+the framework when the focus comes from the keyboard. A row view that can take the focus, such as a
+text box, is a tab stop of its own, after the stop on the list.
+
+In Avalonia, the control itself takes the focus, also when the user clicks in it. The arrow keys
+scroll by a line, Page Up and Page Down scroll by a page, and Home and End go to the start and the
+end of the list. The control does not handle a key that cannot scroll the list any further, or a key
+pressed with a modifier, so the key goes on to the parents of the list. Set `Focusable="False"` on
+the control to take it out of the tab order.
+
+In WPF, the `ScrollViewer` in the default style takes the focus, and it scrolls as every WPF
+`ScrollViewer` does. The arrow keys scroll by a line, and Page Up and Page Down scroll a vertical
+list by a page. Ctrl+Home and Ctrl+End go to the top and the bottom, and Home and End alone go to
+the left and the right end of a horizontal list. Set `IsTabStop="False"` on the control to take the
+list out of the tab order. A row view that can take the focus is still a tab stop. In a template of
+your own, set `IsTabStop="{TemplateBinding IsTabStop}"` on the `ScrollViewer` to keep the tab stop.
 
 ### Do not set `ItemsSource`
 

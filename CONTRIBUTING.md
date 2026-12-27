@@ -348,6 +348,14 @@ popup the panel uses the window that opened it, and for such a window the workin
 The parent does not measure the panel again when only the height of the window changes, so the panel
 listens for that change itself.
 
+That screen is only for a panel that a scroll viewer scrolls in the direction of the list. With no
+limit and nothing to scroll the panel, a row that has no container could never show, so the panel
+makes a container for every row. In WPF, the panel knows this from its scroll owner and from the
+scroll permission that the owner sets. In Avalonia, the scroll presenter passes its permissions to
+the panel only after the first measure of the panel, so the panel reads them from the scroll
+presenter above its items presenter. A panel that went by its own copy would make a container for
+every row of a long list in that first measure.
+
 Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
 estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes
 by the height of the placeholders themselves. A placeholder with no height looks like many short
@@ -443,6 +451,20 @@ alignment.
 
 The control for WPF has its default style in `Themes/Generic.xaml`. It can't take the style of
 `ListBox`: WPF refuses a template on a control of a different type than its `TargetType`.
+
+### The keyboard
+
+A list whose rows only show text has nothing in it that takes the focus, so the list itself is a tab
+stop. Each framework gets there its own way:
+
+- **In WPF, the scroll viewer of the default style is the tab stop.** A `ScrollViewer` scrolls for
+  the keys itself, but it isn't a tab stop unless `IsTabStop` says so. The control itself can't take
+  the focus. The style binds `IsTabStop` to the control, where the default is `True`, so that an app
+  can turn the stop off without a template of its own.
+- **In Avalonia, the control takes the focus and scrolls in `OnKeyDown`.** Avalonia's `ScrollViewer`
+  scrolls only for Page Up and Page Down, and it sees a key only when the focus is inside it. The
+  control acts only on a key whose source is the control itself, so a key from a row is handled one
+  time, by the row or by the scroll viewer. A key counts as handled only when the offset changed.
 
 ## The other view helpers inside the library
 

@@ -8,8 +8,10 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JetBrains.Annotations;
@@ -74,6 +76,13 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///     <para>
 ///         The control uses the style of <see cref="ListBox" />. Thus, a style in the application
 ///         that selects <c>ListBox</c> also applies to this control.
+///     </para>
+///     <para>
+///         The control can get the keyboard focus, and the Tab key stops on it. With the focus on
+///         the control, the arrow keys, Page Up, Page Down, Home, and End scroll the list. The
+///         control does not handle a key that cannot scroll the list, or a key with a modifier.
+///         To remove the control from the tab order, set <see cref="InputElement.Focusable" /> to
+///         <see langword="false" />.
 ///     </para>
 /// </remarks>
 [PublicAPI]
@@ -152,8 +161,14 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
 
     // The default panel of an items control does not virtualize. The default panel of this control puts each
     // row at the sum of the heights of the rows before it.
-    static VirtualizingItemsControl() =>
+    static VirtualizingItemsControl()
+    {
         ItemsPanelProperty.OverrideDefaultValue<VirtualizingItemsControl>(defaultValue: DefaultPanel);
+
+        // An items control cannot get the focus by default. Thus, the Tab key does not stop on a list whose rows
+        // cannot get the focus, and no key scrolls it. With the focus on the control, OnKeyDown scrolls.
+        FocusableProperty.OverrideDefaultValue<VirtualizingItemsControl>(defaultValue: true);
+    }
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="VirtualizingItemsControl" /> class.
@@ -430,6 +445,29 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     }
 
     /// <inheritdoc />
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e: e);
+
+        // The scroll viewer gets a key from a row before the control does, and scrolls for it. The scroll
+        // viewer does not get a key that comes with the focus on the control. Thus, the control scrolls for
+        // that key only. A key with a modifier is for the app.
+        if (e.Handled
+            || e.KeyModifiers != KeyModifiers.None
+            || !ReferenceEquals(objA: e.Source, objB: this)
+            || this.ScrollerOfTheList() is not { } listScroller)
+        {
+            return;
+        }
+
+        Vector before = listScroller.Offset;
+        this.ScrollFor(key: e.Key, listScroller: listScroller)();
+
+        // A key that cannot move the list stays for the app.
+        e.Handled = listScroller.Offset != before;
+    }
+
+    /// <inheritdoc />
     protected override void PrepareContainerForItemOverride(Control container, object? item, int index)
     {
         base.PrepareContainerForItemOverride(container: container, item: item, index: index);
@@ -702,6 +740,37 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         && this.IsVisualAncestorOf(target: scroller)
             ? scroller
             : null;
+
+    // The scroll for a key. An arrow scrolls one line in its own direction. The other keys scroll in the
+    // direction of the list. In a list from right to left, the offset becomes larger to the left. A
+    // different key scrolls nothing.
+    private Action ScrollFor(Key key, ScrollViewer listScroller)
+    {
+        bool isHorizontal = this.IsFromLeftToRight;
+        bool isRightToLeft = listScroller.FlowDirection == FlowDirection.RightToLeft;
+
+        return key switch
+        {
+            Key.Up => listScroller.LineUp,
+            Key.Down => listScroller.LineDown,
+            Key.Left => isRightToLeft ? listScroller.LineRight : listScroller.LineLeft,
+            Key.Right => isRightToLeft ? listScroller.LineLeft : listScroller.LineRight,
+            Key.PageUp => isHorizontal ? listScroller.PageLeft : listScroller.PageUp,
+            Key.PageDown => isHorizontal ? listScroller.PageRight : listScroller.PageDown,
+            Key.Home => () => this.ScrollToAnEnd(listScroller: listScroller, along: double.NegativeInfinity),
+            Key.End => () => this.ScrollToAnEnd(listScroller: listScroller, along: double.PositiveInfinity),
+            _ => static () => { }
+        };
+    }
+
+    // The scroll viewer has no method that scrolls to an end in one direction only. It keeps each offset in its
+    // scroll area, thus an infinite offset is the end of the area. Its own ScrollToEnd uses the same rule.
+    private void ScrollToAnEnd(ScrollViewer listScroller, double along) =>
+        listScroller.SetCurrentValue(
+            property: ScrollViewer.OffsetProperty,
+            value: this.IsFromLeftToRight
+                ? listScroller.Offset.WithX(x: along)
+                : listScroller.Offset.WithY(y: along));
 
     // Keeps the extent and the viewport of the layout. A change of the offset with the same extent and
     // viewport, and with no container that changed, is a scroll of the user.
