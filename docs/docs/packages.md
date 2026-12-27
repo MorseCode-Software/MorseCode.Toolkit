@@ -224,7 +224,8 @@ The `-0.0` keeps out the prereleases of the next breaking version too. These pac
 
 The dependency on Avalonia is a floor only, apart from the builds for Avalonia 11, whose range ends
 before Avalonia 12. To move to a new major version of SodaFlow, wait for a release of the packages
-here that accepts it.
+here that accepts it. A new major version of SodaFlow means a new major version of the packages
+here.
 
 Until 1.0.0, the API of each package can change in a minor version. Read the release notes of a
 package before you update it. A package carries the notes of its own version, and a link to the
