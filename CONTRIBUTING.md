@@ -474,6 +474,11 @@ there, so nothing gives the base the item. The base's record can then hold the o
 the selected one, and a later list that has only the old one would select it. The control therefore
 takes each other item out of the record before the list applies.
 
+A new list starts no batch in a combo box that binds `SelectedIndex` and not `SelectedItem`. The base's
+index would stay as it is until the end of the batch. A view model that then sets the same number for the
+new list changes nothing, and the end of the batch looks for the old item, which the new list may not
+have.
+
 A combo box that selects by `SelectedItem` can still have a view that reads `SelectedValue`. The base
 finds that value again only when the selected item changes, so a new list that still has the item
 would leave it `null`. After `EndInit()`, the control hands the base a change of

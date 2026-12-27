@@ -125,7 +125,7 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     {
         // The batch must start before the base applies the list, because the base clears the
         // selection when it applies it.
-        if (change.Property == ItemsSourceProperty && !this.SelectsByValue)
+        if (change.Property == ItemsSourceProperty && !this.SelectsByValue && !this.SelectsByIndex)
         {
             this.StartBatch();
         }
@@ -170,6 +170,12 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
     private bool SelectsByValue =>
         this.IsBound(property: SelectedValueProperty)
         || (this.SelectedValueBinding is not null && !this.IsBound(property: SelectedItemProperty));
+
+    // In a batch, the selected index does not change until the end. A view model that sets the same index again for the
+    // new list then changes nothing, and the end of the batch looks for the old item. Thus, the list of a combo box
+    // that selects by SelectedIndex starts no batch.
+    private bool SelectsByIndex =>
+        this.IsBound(property: SelectedIndexProperty) && !this.IsBound(property: SelectedItemProperty);
 
     // Avalonia 11 shows the error of a binding for the property of the base only.
     /// <inheritdoc />

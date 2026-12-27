@@ -284,6 +284,58 @@ public sealed class ComboBoxTests
                 await Assert.That(model.Writes).IsEmpty();
             });
 
+    // The view model gives the same number again, for a different item.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task TheSameIndexAfterANewListSelectsItsItem(bool isTogether) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "A");
+                SelectionModel indexModel = new(items: [], selected: "1");
+                ComboBox box = new();
+
+                box.Bind(
+                    property: ItemsControl.ItemsSourceProperty,
+                    binding: new ReflectionBinding(path: "Items") { Source = model });
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedIndexProperty,
+                    binding: new ReflectionBinding(path: "Selected")
+                    {
+                        Source = indexModel,
+                        Mode = BindingMode.TwoWay
+                    });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                Action[] changes =
+                    [() => model.SetItems(items: ["C", "D"]), () => indexModel.SetSelected(value: "1")];
+
+                if (isTogether)
+                {
+                    PostTogether(changes: changes);
+                }
+                else
+                {
+                    foreach (Action change in changes)
+                    {
+                        PostTogether(change);
+                        Shown.Settle();
+                    }
+                }
+
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "D");
+                await Assert.That(box.SelectedIndex).IsEqualTo(expected: 1);
+                await Assert.That(indexModel.Selected).IsEqualTo(expected: "1");
+            });
+
     // XAML can set the index as a value, and the list comes later, with the data context.
     [Test]
     [Arguments(true)]
