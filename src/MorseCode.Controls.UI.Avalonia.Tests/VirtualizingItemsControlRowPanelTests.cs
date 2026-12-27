@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MorseCode.Controls.UI.Tests;
@@ -69,14 +70,110 @@ public sealed class VirtualizingItemsControlRowPanelTests
                     .IsEquivalentTo(expected: isRequest ? positions : [], ordering: CollectionOrdering.Matching);
             });
 
-    // This panel does not scroll. Position 8 has a container below the screen, and position 500 has no container. With
-    // the large buffer, position 500 has its row already. The control keeps the request and tries again, but not without
-    // end, and then reports the request.
+    // The page is longer than the window in its direction, and the list is not on the screen at the start. The ListBox
+    // of Avalonia also scrolls the page.
     [Test]
-    [Arguments(8, 0)]
-    [Arguments(500, 0)]
-    [Arguments(500, 600)]
-    public Task ARequestThatThePanelCannotShowIsReportedAfterALimitedNumberOfTries(int position, int buffer) =>
+    [Arguments(Orientation.Vertical, true)]
+    [Arguments(Orientation.Vertical, false)]
+    [Arguments(Orientation.Horizontal, true)]
+    public Task AScrollToAPositionAlsoScrollsThePageAroundTheList(Orientation orientation, bool isRequest) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                ScrollViewer page = shown.PutInAPage(orientation: orientation);
+
+                if (isRequest)
+                {
+                    model.Request(position: 500);
+                }
+                else
+                {
+                    shown.List.ScrollIntoView(index: 500);
+                }
+
+                shown.Settle();
+                Control? row = shown.List.ContainerFromIndex(index: 500);
+                Point start = row?.TranslatePoint(point: default, relativeTo: page) ?? new Point(x: -1, y: -1);
+
+                await Assert.That(start.X).IsBetween(minimum: 0, maximum: page.Viewport.Width - 1);
+                await Assert.That(start.Y).IsBetween(minimum: 0, maximum: page.Viewport.Height - 20);
+            });
+
+    [Test]
+    public Task AScrollToAPositionOfAListOnTheScreenDoesNotMoveThePage() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0);
+                ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+                page.Offset = new Vector(x: 0, y: 950);
+                shown.Settle();
+                model.Request(position: 500);
+                shown.Settle();
+
+                await Assert.That(page.Offset.Y).IsEqualTo(expected: 950);
+                await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [500]);
+            });
+
+    // The row comes after its placeholder, and the control scrolls again for it. A page that the user scrolled in
+    // between stays. A new wish of the app for the same position moves it again.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task APageThatTheUserScrolledStaysWhenTheRowComes(bool isRequest) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 40, placeholderHeight: 20);
+
+                ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+                model.Hold();
+                Ask();
+                double offsetForThePlaceholder = page.Offset.Y;
+                page.Offset = new Vector(x: 0, y: 300);
+                shown.Settle();
+                model.Release();
+                shown.Settle();
+                double offsetForTheRow = page.Offset.Y;
+                Ask();
+
+                await Assert.That(offsetForThePlaceholder).IsGreaterThan(minimum: 800);
+                await Assert.That(offsetForTheRow).IsEqualTo(expected: 300);
+                await Assert.That(page.Offset.Y).IsGreaterThan(minimum: 800);
+
+                return;
+
+                void Ask()
+                {
+                    if (isRequest)
+                    {
+                        model.Request(position: 500);
+                    }
+                    else
+                    {
+                        shown.List.ScrollIntoView(index: 500);
+                    }
+
+                    shown.Settle();
+                }
+            });
+
+    // This panel does not scroll. Position 8 has a container below the screen. The control asks the scroll viewer to
+    // show it, one time for the placeholder and one time for the row. Position 500 has no container. With the large
+    // buffer, it has its row already. The control keeps the request and tries again, but not without end, and then
+    // reports the request.
+    [Test]
+    [Arguments(8, 0, 2)]
+    [Arguments(500, 0, 3)]
+    [Arguments(500, 600, 3)]
+    public Task ARequestWithAPanelThatDoesNotScrollIsReportedAfterALimitedNumberOfTries(
+        int position,
+        int buffer,
+        int tries) =>
         TestApplication.Run(
             test: async () =>
             {
@@ -92,7 +189,7 @@ public sealed class VirtualizingItemsControlRowPanelTests
                     .IsEquivalentTo(expected: [position], ordering: CollectionOrdering.Matching);
 
                 await Assert.That(model.CurrentRequest).IsEqualTo(expected: Maybe<int>.None);
-                await Assert.That(panel.ScrollsAsked).IsEqualTo(expected: 3);
+                await Assert.That(panel.ScrollsAsked).IsEqualTo(expected: tries);
             });
 
     // A template with no scroll viewer gives the control no screen to compare a row with.

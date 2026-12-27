@@ -167,6 +167,10 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // True while TakeTheFocus runs.
     private bool isTakingTheFocus;
 
+    // The last scroll of the page around the control: for which request and position, and the offset of the page after
+    // it. It is null before the first one, and after a call of ScrollIntoView.
+    private (Maybe<ScrollRequest> Request, int Position, Vector PageOffset)? pageScroll;
+
     // The default panel of an items control does not virtualize. The default panel of this control puts each
     // row at the sum of the heights of the rows before it.
     static VirtualizingItemsControl()
@@ -304,6 +308,10 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     ///         variable of the type <see cref="VirtualizingItemsControl" />.
     ///     </para>
     ///     <para>
+    ///         A scroll viewer around the control also scrolls when the position is not on
+    ///         its screen.
+    ///     </para>
+    ///     <para>
     ///         The next call, the next request of the source, and a scroll of the user
     ///         replace the position. A call while a request of the source waits ends the
     ///         wait of that request. The control does not report it.
@@ -318,6 +326,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         // For a list that cannot scroll yet, it does not check at all.
         this.VerifyAccess();
 
+        this.pageScroll = null;
         this.controller.ScrollIntoView(index: index);
     }
 
@@ -424,6 +433,12 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
             return this.displayMemberTemplate;
         }
     }
+
+    // The offsets of all scroll viewers around the control together. It changes when the user scrolls one of them.
+    private Vector PageOffset =>
+        this.GetVisualAncestors()
+            .OfType<ScrollViewer>()
+            .Aggregate(seed: default(Vector), func: static (sum, page) => sum + page.Offset);
 
     // A panel that is not one of these two is read as a list from top to bottom.
     private bool IsFromLeftToRight =>
@@ -906,11 +921,34 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         try
         {
             base.ScrollIntoView(index: position);
+
+            // The control keeps a list at its end with no wish of the app. The page around the list stays then.
+            if (!this.controller.IsKeepingTheEnd)
+            {
+                this.ShowOnThePage(position: position);
+            }
         }
         finally
         {
             this.isOwnScroll = false;
         }
+    }
+
+    // The default panel scrolls only the list. A panel of Avalonia also asks the parents of the list to show the
+    // position, and this does the same. The control scrolls again when the row of the position comes. When the user
+    // scrolled the page in between, the page stays there, as the list does after a scroll of the user.
+    private void ShowOnThePage(int position)
+    {
+        if (this.pageScroll is { } last
+            && last.Position == position
+            && last.Request.Equals(other: this.ScrollRequest)
+            && last.PageOffset != this.PageOffset)
+        {
+            return;
+        }
+
+        this.ContainerFromIndex(index: position)?.BringIntoView();
+        this.pageScroll = (Request: this.ScrollRequest, Position: position, PageOffset: this.PageOffset);
     }
 
     // The controller reads the range of a VirtualizingStackPanel or a VirtualizingRowPanel from the panel, which is
