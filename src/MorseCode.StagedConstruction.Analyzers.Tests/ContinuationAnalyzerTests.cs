@@ -942,6 +942,36 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(advance[0].GetMessage()).Contains(expected: "the call to Advance");
     }
 
+    // MC1001. Unwrap on the handle gives the value and does not keep the Constructed, as Value does. In the second
+    // sample, a variable keeps the Constructed, thus the call is correct.
+    [Test]
+    public async Task AnUnwrapDirectlyAroundTheCallIsReported()
+    {
+        IReadOnlyList<Diagnostic> direct =
+            await AnalyzeBody(
+                    statements:
+                    $"return Done.Of(value: construct.Unwrap(result: construct.Construct({Samples.Make})));")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> kept =
+            await AnalyzeBody(
+                    statements: $"""
+                                 Constructed<Thing> made = construct.Construct({Samples.Make});
+                                 Thing thing = construct.Unwrap(result: made);
+
+                                 return made;
+                                 """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(Ids(found: direct))
+            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Covered(found: direct))
+            .IsEquivalentTo(expected: ["Unwrap"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(kept).IsEmpty();
+    }
+
     // MC1001. A conditional access reads Value from the call as a member access does. In the second
     // sample, more members follow Value. In the third, a variable keeps the Constructed, thus the read is
     // correct.

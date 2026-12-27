@@ -605,6 +605,17 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                     messageArgs: [call.TargetMethod.Name])
             ],
 
+            // Unwrap gives only the value of its argument, as Value does. It is a method for a base, and the handle of
+            // a continuation has it too.
+            IArgumentOperation { Parent: IInvocationOperation unwrap }
+                when continuation.Symbols.IsUnwrap(method: unwrap.TargetMethod) =>
+            [
+                Diagnostic.Create(
+                    descriptor: ContinuationRules.ValueReadFromCall,
+                    location: OperationTree.NameLocation(operation: unwrap),
+                    messageArgs: [call.TargetMethod.Name])
+            ],
+
             // A statement that is only the call, and an assignment of the call to a discard.
             IExpressionStatementOperation or ISimpleAssignmentOperation { Target: IDiscardOperation } =>
             [

@@ -56,7 +56,9 @@ This is the shape `CreateBase` refuses at run time: it takes the base out with o
 it to the view model through another. Return the result of the call instead. A base of your own
 adds its values with `Select`, as [Bases with several stages](multi-stage.md) shows.
 
-A conditional access is the same read, so `construct.Construct(...)?.Value` is reported too.
+A conditional access is the same read, so `construct.Construct(...)?.Value` is reported too. So is
+`construct.Unwrap(construct.Construct(...))`: [`Unwrap`](staged-construction.md) is for the base,
+and it gives only the value.
 
 Reading `Value` from a `Constructed` that you keep is fine, and the rule doesn't report it:
 
