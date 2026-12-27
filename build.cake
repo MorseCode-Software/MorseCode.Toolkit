@@ -1522,6 +1522,7 @@ Task("Verify-Binary-Compatibility")
     var assemblyCount = 0;
     var referenceCount = 0;
     var memberCount = 0;
+    var leftOut = new List<string>();
 
     using var client = new HttpClient();
     var flatContainer = await FlatContainerOf(client);
@@ -1576,6 +1577,7 @@ Task("Verify-Binary-Compatibility")
                 referenceCount += result.References;
                 memberCount += result.Members;
                 failures.AddRange(result.Failures);
+                leftOut.AddRange(result.LeftOut);
                 Information("  {0}", result.Summary);
             }
         }
@@ -1587,6 +1589,13 @@ Task("Verify-Binary-Compatibility")
         memberCount,
         assemblyCount,
         failures.Count);
+
+    // NuGet can pair these, and the check does not. Thus, a new one must be easy to see.
+    Information("Left out, because a breaking version is in the range before the next release: {0}.", leftOut.Count);
+    foreach (var pair in leftOut)
+    {
+        Information("  {0}", pair);
+    }
 
     if (failures.Count > 0)
     {
@@ -1760,8 +1769,9 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
 
 // Checks each reference from one published assembly into the assemblies of this build that NuGet pairs
 // it with, and each member of them that a type of the published assembly must implement. It gives the
-// line to print, the number of references, the number of members, and a line for each failure.
-(string Summary, int References, int Members, List<string> Failures) CheckPublishedAssembly(
+// line to print, the number of references, the number of members, and a line for each failure. It also
+// gives a line for each assembly that it left out although the range accepts it.
+(string Summary, int References, int Members, List<string> Failures, List<string> LeftOut) CheckPublishedAssembly(
     string subject,
     PackageAssembly published,
     IReadOnlyList<BuiltPackage> built,
@@ -1787,6 +1797,7 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
     var checkedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var checkedPackages = new List<string>();
     var skippedPackages = new List<string>();
+    var leftOut = new List<string>();
     foreach (var name in module.AssemblyReferences
                  .Select(reference => reference.Name)
                  .Where(IsAssemblyOfThisRepository)
@@ -1798,10 +1809,15 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
         var accepted = owner == null ? new List<VersionRange>() : ranges[owner.Id].Distinct().ToList();
         if (accepted.Count > 0 && !accepted.Any(range => AcceptsWithoutABreak(range, owner.NextRelease)))
         {
-            var reason = accepted.Any(range => range.Satisfies(owner.NextRelease))
-                ? "a later breaking version than the start of"
-                : "outside";
-            skippedPackages.Add($"{owner.Id} {owner.NextRelease}, {reason} {string.Join(" and ", accepted)}");
+            var isLeftOut = accepted.Any(range => range.Satisfies(owner.NextRelease));
+            var reason = isLeftOut ? "a later breaking version than the start of" : "outside";
+            var skipped = $"{owner.Id} {owner.NextRelease}, {reason} {string.Join(" and ", accepted)}";
+            skippedPackages.Add(skipped);
+            if (isLeftOut)
+            {
+                leftOut.Add($"{subject} with {skipped}");
+            }
+
             continue;
         }
 
@@ -1876,7 +1892,7 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
                   (skippedPackages.Count == 0
                       ? string.Empty
                       : $" Not paired with {string.Join("; ", skippedPackages)}.");
-    return (summary, references, membersToImplement.Count, failures);
+    return (summary, references, membersToImplement.Count, failures, leftOut);
 }
 
 // A type as a different type sees it. The key names the type with its type arguments. Each argument is the
