@@ -7,6 +7,13 @@ of its direction off inside a parent that gives no limit, and an items control w
 scroll viewer. Such a list now makes a container for each row, as the panel of WPF does there. A
 list that its own scroll viewer scrolls does not change.
 
+Changed: the layout of a VirtualizingRowPanel throws a NotSupportedException that names groups when
+its items control shows groups through a GroupStyle. The panel never supported groups. A list with
+more than one group showed only a part of its items, and with the fix above it threw an
+ArgumentException of WPF that did not name the cause. A list with one group worked, because the
+group has each item of the list, and it now throws too. Group descriptions with no GroupStyle show
+one list, and still work.
+
 0.5.0
 
 New: VirtualizingItemsControl, the control that MorseCode.Controls.UI.Avalonia has for Avalonia. It

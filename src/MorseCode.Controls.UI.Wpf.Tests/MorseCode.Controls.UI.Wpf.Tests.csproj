@@ -68,6 +68,7 @@
         <Compile Include="VirtualizingItemsControlRowViewTests.cs"/>
         <Compile Include="VirtualizingItemsControlScrollTests.cs"/>
         <Compile Include="VirtualizingItemsControlTests.cs"/>
+        <Compile Include="VirtualizingRowPanelGroupTests.cs"/>
         <Compile Include="VirtualizingRowPanelNoScrollTests.cs"/>
         <Compile Include="VirtualizingRowPanelTests.cs"/>
         <Compile Include="VirtualOptions.cs"/>

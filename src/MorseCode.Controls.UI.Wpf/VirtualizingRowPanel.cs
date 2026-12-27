@@ -45,7 +45,8 @@ namespace MorseCode.Controls.UI.Wpf;
 ///         scrolls. When no scroll viewer scrolls the panel, it makes a container for each row.
 ///     </para>
 ///     <para>
-///         The panel does not support groups.
+///         The panel does not support groups. In an items control that shows groups, the layout of the
+///         panel throws a <see cref="NotSupportedException" />.
 ///     </para>
 /// </remarks>
 [PublicAPI]
@@ -419,6 +420,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         // The panel has no generator before the first read of its children.
         _ = this.InternalChildren;
         this.Attach();
+
+        // The panel of a group gets the items of its group only, and this panel reads the items of the list. Without
+        // this check, a list with groups shows a part of its items, or WPF throws an exception that does not name the
+        // cause.
+        if (this.owner is { IsGrouping: true })
+        {
+            throw new NotSupportedException(
+                message: "VirtualizingRowPanel does not support groups. Remove the GroupStyle of the items control, "
+                         + "or use a different ItemsPanel.");
+        }
 
         int count = this.owner?.Items.Count ?? 0;
         bool isVertical = this.IsVertical;
