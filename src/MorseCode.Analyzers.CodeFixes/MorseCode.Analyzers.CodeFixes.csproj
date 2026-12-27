@@ -13,11 +13,16 @@
     </PropertyGroup>
 
     <!--
-        Not a package. The dll ships inside the MorseCode.Analyzers package, under analyzers/dotnet/cs,
-        which MorseCode.Analyzers.csproj packs from the output of this project. The compiler looks in
-        each assembly there for an analyzer and finds none in this one, thus it does not load it.
+        Not a package. The dll ships inside the MorseCode.Analyzers package, under
+        analyzers/dotnet/roslyn4.4/cs, which MorseCode.Analyzers.csproj packs from the output of this
+        project. The compiler looks in each assembly there for an analyzer and finds none in this one,
+        thus it does not load it.
+
+        The dll has the version of the package that carries it, thus the tag prefix is the one of that
+        package. This project has no PackageId, and build.cake maps a prefix only to a project with one.
     -->
     <PropertyGroup>
+        <MinVerTagPrefix>morsecode-analyzers-</MinVerTagPrefix>
         <AssemblyName>MorseCode.Analyzers.CodeFixes</AssemblyName>
         <RootNamespace>MorseCode.Analyzers.CodeFixes</RootNamespace>
         <IsPackable>false</IsPackable>

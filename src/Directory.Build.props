@@ -65,8 +65,8 @@
 
     <!--
         Package metadata shared by every packable project. Anything that identifies one package -
-        PackageId, Title, Product, Description, AssemblyName, RootNamespace, MinVerTagPrefix -
-        stays in that project's own file.
+        PackageId, Title, Product, Description, PackageTags, AssemblyName, RootNamespace,
+        MinVerTagPrefix - stays in that project's own file.
     -->
     <PropertyGroup>
         <Authors>MorseCode Software LLC</Authors>
@@ -96,7 +96,8 @@
         Versions come from git tags via MinVer, one MinVerTagPrefix per packable project, so each
         package releases on its own schedule. Prefixes are the package id in lower case with dots
         turned into hyphens - morsecode-mvvm- for MorseCode.Mvvm - so that every tag matches the
-        one pattern build.yml triggers on.
+        one pattern build.yml triggers on. A project whose dll ships in the package of a different
+        project has the prefix of that package.
 
         MinVerIgnoreHeight keeps an untagged package on its last tagged version while unrelated
         commits land elsewhere in the repository. The cost is that unreleased changes to a package

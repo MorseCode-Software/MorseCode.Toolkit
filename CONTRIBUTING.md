@@ -526,7 +526,9 @@ never reaches the handler.
 
 ## The analyzers inside the packages
 
-The analyzers compile against Roslyn 4.4.0, the oldest version that loads them.
+The analyzers compile against Roslyn 4.4.0, the oldest version that loads them. The packages hold them
+in `analyzers/dotnet/roslyn4.4/cs`. The .NET SDK reads the version in that path and gives an older
+compiler no analyzer, where that compiler would otherwise warn with CS9057 about each one.
 
 - **MC0001** reads the argument list as the source has it, and asks the compiler which parameter
   each argument goes to. Its fix counts a write to a field of a struct as a write to the variable,

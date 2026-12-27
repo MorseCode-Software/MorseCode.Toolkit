@@ -17,6 +17,7 @@
         <Product>MorseCode.Controls.UI</Product>
         <Title>MorseCode.Controls.UI</Title>
         <Description>The code that the UI packages of the MorseCode toolkit share. It has no public API. The package for a UI framework brings it in.</Description>
+        <PackageTags>sodaflow avalonia wpf</PackageTags>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Controls.UI</AssemblyName>

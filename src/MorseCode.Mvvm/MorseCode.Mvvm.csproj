@@ -16,6 +16,7 @@
         <Product>MorseCode.Mvvm</Product>
         <Title>MorseCode.Mvvm</Title>
         <Description>Building blocks for view models written in a functional reactive style on SodaFlow.</Description>
+        <PackageTags>sodaflow frp mvvm viewmodel</PackageTags>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Mvvm</AssemblyName>

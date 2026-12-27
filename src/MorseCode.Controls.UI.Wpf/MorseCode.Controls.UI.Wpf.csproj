@@ -28,6 +28,7 @@
         <Product>MorseCode.Controls.UI.Wpf</Product>
         <Title>MorseCode.Controls.UI.Wpf</Title>
         <Description>WPF controls and helpers for views on SodaFlow: a ComboBox that applies a new list and a new selected item together, converters that bind a control to a Maybe, a VirtualizingItemsControl that builds only the rows on the screen, a virtualizing panel for rows of different heights, and RunOnDispatcher, which listens to streams and cells.</Description>
+        <PackageTags>sodaflow wpf virtualization combobox</PackageTags>
         <PackageIcon>MorseCode.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>MorseCode.Controls.UI.Wpf</AssemblyName>
