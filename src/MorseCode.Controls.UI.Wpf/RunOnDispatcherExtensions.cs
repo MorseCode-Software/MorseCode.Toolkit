@@ -21,6 +21,11 @@ namespace MorseCode.Controls.UI.Wpf;
 ///         transactions. Thus, it can use a control, and it can send to a sink. The
 ///         code that sends does not wait for the handler.
 ///     </para>
+///     <para>
+///         The handler runs before the next layout. Thus, the size and the position
+///         of a control are those from before the change. To get the new ones, call
+///         <see cref="System.Windows.UIElement.UpdateLayout" /> first.
+///     </para>
 /// </remarks>
 [PublicAPI]
 public static class RunOnDispatcherExtensions

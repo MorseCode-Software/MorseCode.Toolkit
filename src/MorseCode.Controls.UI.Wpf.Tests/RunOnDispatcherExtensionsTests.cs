@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Threading;
 using SodaFlow;
 using TUnit.Assertions;
@@ -100,6 +101,37 @@ public sealed class RunOnDispatcherExtensionsTests
     }
 
     // The value waits in the dispatcher when the listener stops on the thread of the dispatcher.
+    // A layout waits in the dispatcher when the value comes. It has a lower priority than the handler.
+    [Test]
+    public async Task TheHandlerRunsBeforeALayoutThatWaits()
+    {
+        using DispatcherThread ui = new();
+        Dispatcher dispatcher = ui.Dispatcher;
+        List<string> log = [];
+        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+
+        using IListener listener = valuesStreamSink.RunOnDispatcher(
+            dispatcher: dispatcher,
+            handler: _ => log.Add(item: "handler"));
+
+        await dispatcher.InvokeAsync(
+            callback: () =>
+            {
+                LoggedElement element = new(log: log);
+                element.Measure(availableSize: new Size(width: 100, height: 100));
+                element.Arrange(finalRect: new Rect(x: 0, y: 0, width: 100, height: 100));
+                log.Clear();
+
+                element.InvalidateMeasure();
+                valuesStreamSink.Send(value: 1);
+            });
+
+        await ui.Settle();
+
+        await Assert.That(log)
+            .IsEquivalentTo(expected: ["handler", "layout"], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task AValueThatWaitsDoesNotGetToTheHandlerAfterDispose()
     {
@@ -162,5 +194,17 @@ public sealed class RunOnDispatcherExtensionsTests
         await Assert.That(() => cellSink.RunOnDispatcher(dispatcher: dispatcher, handler: null!))
             .Throws<ArgumentNullException>();
         // ReSharper restore NullableWarningSuppressionIsUsed
+    }
+
+    private sealed class LoggedElement(in List<string> log) : FrameworkElement
+    {
+        private readonly List<string> log = log;
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            this.log.Add(item: "layout");
+
+            return base.MeasureOverride(availableSize: availableSize);
+        }
     }
 }
