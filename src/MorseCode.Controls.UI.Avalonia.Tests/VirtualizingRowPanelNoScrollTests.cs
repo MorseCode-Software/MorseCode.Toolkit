@@ -5,7 +5,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -114,6 +116,47 @@ public sealed class VirtualizingRowPanelNoScrollTests
 
                 await Assert.That(prepared).IsGreaterThan(minimum: 0);
                 await Assert.That(prepared).IsLessThan(maximum: 60);
+            });
+
+    // A list that is not in a window has no window that limits its length. Its scroll viewer still scrolls it,
+    // thus the screen of the panel is the viewport. A control that is not in a window finds no theme, and a row
+    // with no theme has no height. The theme of the test gives each row a height.
+    [Test]
+    public Task AListThatLeftItsWindowNeverMakesAContainerForEachRow() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                ListBox list =
+                    new()
+                    {
+                        ItemsSource = Enumerable.Range(start: 0, count: 5000).ToList(),
+                        ItemsPanel = new FuncTemplate<Panel?>(func: static () => new VirtualizingRowPanel()),
+                        ItemContainerTheme =
+                            new ControlTheme(targetType: typeof(ListBoxItem))
+                            {
+                                Setters = { new Setter(property: Layoutable.HeightProperty, value: 20.0) }
+                            }
+                    };
+
+                int prepared = 0;
+                list.ContainerPrepared += (_, _) => prepared++;
+
+                StackPanel parent = new();
+                parent.Children.Add(item: list);
+                Window window = Show(content: parent);
+                int inTheWindow = prepared;
+
+                parent.Children.Remove(item: list);
+                list.GetVisualDescendants().OfType<VirtualizingRowPanel>().Single().InvalidateMeasure();
+                list.Measure(availableSize: Size.Infinity);
+                int outOfTheWindow = list.GetRealizedContainers().Count();
+
+                window.Close();
+
+                await Assert.That(inTheWindow).IsGreaterThan(minimum: 0);
+                await Assert.That(prepared).IsLessThan(maximum: 60);
+                await Assert.That(outOfTheWindow).IsGreaterThan(minimum: 0);
+                await Assert.That(outOfTheWindow).IsLessThan(maximum: 60);
             });
 
     [Test]
