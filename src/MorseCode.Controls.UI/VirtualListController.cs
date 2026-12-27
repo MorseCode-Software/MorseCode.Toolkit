@@ -116,6 +116,11 @@ internal sealed class VirtualListController
     public ReportedRange ReportedRange { get; private set; } = ReportedRange.Empty;
 
     /// <summary>
+    ///     Gets a value that says if the scroll that runs now keeps the list at its end, and no app asked for it.
+    /// </summary>
+    public bool IsKeepingTheEnd { get; private set; }
+
+    /// <summary>
     ///     Gives the usual number of positions on each side of the positions that show.
     /// </summary>
     /// <param name="shown">The number of positions that show.</param>
@@ -405,7 +410,16 @@ internal sealed class VirtualListController
         }
 
         this.isEndPinned = false;
-        this.view.ScrollTo(position: this.items.Count - 1);
+        this.IsKeepingTheEnd = true;
+
+        try
+        {
+            this.view.ScrollTo(position: this.items.Count - 1);
+        }
+        finally
+        {
+            this.IsKeepingTheEnd = false;
+        }
     }
 
     // The request that the control is not done with, or none.

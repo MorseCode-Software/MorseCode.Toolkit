@@ -645,6 +645,33 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 await Assert.That(scroller.Offset.Y).IsEqualTo(expected: back);
             });
 
+    // The control scrolls to the end by itself when higher rows come. The user looks at a different part of the page
+    // then, and the page must not move. The panel of Avalonia has no row at the end of a list that is not on the
+    // screen, thus this is for the default panel only.
+    [Test]
+    public Task RowsThatComeAtTheEndDoNotMoveThePageAroundTheList() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualModel model = new(total: 1000);
+                using ShownVirtual shown = new(model: model, buffer: 0, rowHeight: 40, placeholderHeight: 20);
+
+                ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+                model.Hold();
+                shown.Scroller.Offset = new Vector(x: 0, y: shown.Scroller.Extent.Height);
+                shown.Settle();
+                page.Offset = default;
+                shown.Settle();
+                model.Release();
+                shown.Settle();
+
+                await Assert.That(page.Offset.Y).IsEqualTo(expected: 0);
+                await Assert.That(shown.Shown().Any(predicate: static pair => pair.Text == "Row 999")).IsTrue();
+
+                await Assert.That(shown.Scroller.Offset.Y)
+                    .IsEqualTo(expected: shown.Scroller.Extent.Height - shown.Scroller.Viewport.Height);
+            });
+
     // The rule for the end applies only at the end. Here, the placeholders that show do not reach the
     // end of the list, and the list must stay where the user put it.
     [Test]

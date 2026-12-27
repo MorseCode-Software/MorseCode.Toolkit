@@ -236,6 +236,9 @@ that](#a-change-that-breaks-a-published-package) holds for them.
 
 - **A request is a value and not an event**, so one that the view model makes before the view is
   bound or laid out is not lost.
+- **In Avalonia, a scroll for the app also scrolls the parents of the list**, as every `ListBox` does.
+  `VirtualizingRowPanel` scrolls only itself, so the control asks for the rest. The scroll that keeps the
+  list at its end when higher rows arrive is not for the app, and the page around the list stays then.
 - **A request is a position and not an item**, because the control has a row only for the positions
   on screen.
 - **A request has a number.** With the position alone, a second request for one position would equal

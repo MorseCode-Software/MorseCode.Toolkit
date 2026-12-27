@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Threading;
@@ -280,6 +281,36 @@ internal sealed class ShownVirtual : IDisposable
         this.Settle();
 
         return parent;
+    }
+
+    /// <summary>
+    ///     Puts the control into a page that scrolls, and runs the layout. The control is 100 long, and the page has
+    ///     1,000 before it and 1,000 after it. The start of the page is on the screen.
+    /// </summary>
+    /// <param name="orientation">The direction in which the page scrolls.</param>
+    /// <returns>The scroll viewer of the page.</returns>
+    public ScrollViewer PutInAPage(Orientation orientation)
+    {
+        bool isVertical = orientation == Orientation.Vertical;
+
+        this.window.Content = null;
+        this.List.Height = 100;
+        this.List.Width = isVertical ? double.NaN : 100;
+
+        ScrollViewer page =
+            new()
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content =
+                    new StackPanel { Orientation = orientation, Children = { Space(), this.List, Space() } }
+            };
+
+        this.window.Content = page;
+        this.Settle();
+
+        return page;
+
+        Border Space() => isVertical ? new Border { Height = 1000 } : new Border { Width = 1000 };
     }
 
     /// <summary>
