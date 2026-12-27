@@ -362,6 +362,8 @@ difference. Its scroll presenter does that for elements that are registered as i
 panel registers its rows. The panel takes a row out before it uses the container for another row,
 because the page would follow the container. It registers them with the presenter that scrolls in the
 direction of the list. The nearest one can be the presenter of the list itself, which does not scroll.
+While the start of the list shows, no row is above the screen, and the panel registers none. Otherwise an
+expander above the list would leave the screen when the user opens it.
 
 Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
 estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes

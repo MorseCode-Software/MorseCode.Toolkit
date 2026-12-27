@@ -320,6 +320,27 @@ public sealed class VirtualizingRowPanelNoScrollTests
                     .IsTrue();
             });
 
+    // The user opens an expander above the list. The page must not move it off the screen.
+    [Test]
+    public Task AnElementAboveTheListThatGetsHigherStaysWhenTheStartOfTheListShows() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                Page page = Page.Show(above: 200);
+
+                page.ScrollTo(offset: 100);
+                page.Above.Height += 150;
+                page.Settle();
+
+                double offset = page.Viewer.Offset.Y;
+                double top = page.Rows().Values.Min();
+
+                page.Close();
+
+                await Assert.That(offset).IsEqualTo(expected: 100);
+                await Assert.That(top).IsEqualTo(expected: 250);
+            });
+
     // The new rows use the containers of the old ones, in another order. The page does not follow those containers.
     // It moves by a part of a screen, because the lengths of the new rows are not known at first.
     [Test]

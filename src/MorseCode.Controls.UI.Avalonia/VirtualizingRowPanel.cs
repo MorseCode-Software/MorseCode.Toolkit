@@ -1114,10 +1114,12 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
 
     // The rows are the anchors of the scroll viewer that scrolls the page. That scroll viewer moves the page when the
     // place of its nearest anchor changes. The scroll viewer of the items control can be nearer, and does not scroll.
+    // When the start of the list shows, no row is above the screen, and the rows are no anchors. An element above the
+    // list that gets higher then moves the rows, and the user continues to see it.
     private void SetAnchorsOfThePage()
     {
         IScrollAnchorProvider? provider =
-            this.followsThePage
+            this.followsThePage && this.pageStart > 0.0
                 ? this.GetVisualAncestors()
                     .OfType<ScrollContentPresenter>()
                     .FirstOrDefault(
