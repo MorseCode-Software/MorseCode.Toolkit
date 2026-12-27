@@ -79,11 +79,22 @@ when the code runs:
 - **A `dynamic` argument.** `new Holder(value)` with a `dynamic` value is bound when the code runs,
   and that binding doesn't pass a value to an `in` parameter. It throws `RuntimeBinderException`,
   rebuilt or not.
-- **A serializer or a container that matches the parameter types of a constructor.**
-  `System.Text.Json` throws `InvalidOperationException` when it deserializes a type through a
-  constructor with an `in` parameter, because the type of that parameter is now a reference. A
-  dependency injection container that reads the parameter types of a constructor can refuse it in
-  the same way, so try yours before you change a type that it creates.
+- **A serializer that matches the parameter types of a constructor.** `System.Text.Json` throws
+  `InvalidOperationException` when it deserializes a type through a constructor with an `in`
+  parameter, because the type of that parameter is now a reference. `Newtonsoft.Json` deserializes
+  such a type.
+- **A dependency injection container.** `Microsoft.Extensions.DependencyInjection` can't create a
+  type through a constructor with an `in` parameter. It throws `InvalidOperationException`, and so
+  does `ActivatorUtilities.CreateInstance`:
+
+  ```text
+  Unable to resolve service for type 'IClock&' while attempting to activate 'Greeter'.
+  ```
+
+  `ActivatorUtilities.CreateFactory` throws `ArgumentException`, with the message
+  `Type must not be ByRef`. A registration that calls the constructor itself works, such as
+  `services.AddTransient(provider => new Greeter(provider.GetRequiredService<IClock>()))`. Another
+  container can refuse the type too, so try yours before you change a type that it creates.
 
 An expression tree, such as `value => new Holder(value)`, and
 `Activator.CreateInstance(typeof(Holder), 4)` keep working.
