@@ -164,6 +164,22 @@ public sealed class VirtualizingItemsControlRowPanelTests
                 await Assert.That(list.ContainerFromIndex(index: 999_999)).IsNotNull();
             });
 
+    // No scroll viewer scrolls the list here. A row with no container cannot come. Thus, each row has one.
+    [Test]
+    public Task AListWithNoLimitWhoseScrollBarIsOffShowsEachRow() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                VirtualizingItemsControl list = MakeList(model: new VirtualModel(total: 60));
+
+                ScrollViewer.SetVerticalScrollBarVisibility(control: list, value: ScrollBarVisibility.Disabled);
+
+                using ShownIn shown =
+                    new(content: ParentOf(list: list, parent: nameof(ScrollViewer)), height: ScreenHeight);
+
+                await Assert.That(list.GetRealizedContainers().Count()).IsEqualTo(expected: 60);
+            });
+
     // The list has a limit here. The height of the window does not change the screen of the list.
     [Test]
     public Task AListWithALimitOfItsOwnKeepsItWhenTheWindowChanges() =>

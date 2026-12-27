@@ -12,6 +12,29 @@ when the focus comes from the keyboard. Set IsTabStop to False on the control to
 of 0.5.0. A template of your own does not change. Bind IsTabStop of its ScrollViewer to the control
 to get the stop.
 
+Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scroll viewer scrolls,
+shows each row. It made containers for one length of the window only, and the other rows could not
+come. That was a ListBox with ScrollViewer.CanContentScroll set to False, a list with the scroll bar
+of its direction off inside a parent that gives no limit, and an items control whose template has no
+scroll viewer. Such a list now makes a container for each row, as the panel of WPF does there. A
+list that its own scroll viewer scrolls does not change.
+
+Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it is when the row
+comes into view. A click on a row taller than the screen scrolled back to the top of that row, and
+in a list with rows wider than the screen, each arrow key scrolled back to the left.
+
+Fixed: a VirtualizingRowPanel shows a list whose items are their own containers, such as a ListBox of
+ListBoxItem or an ItemsControl of elements. After a shown item was replaced, each later layout threw
+an ArgumentOutOfRangeException. With the VirtualizationMode Recycling, a row could also show a
+different item, and items of different types gave an InvalidOperationException.
+
+Changed: the layout of a VirtualizingRowPanel throws a NotSupportedException that names groups when
+its items control shows groups through a GroupStyle. The panel never supported groups. A list with
+more than one group showed only a part of its items, and with the fix above it threw an
+ArgumentException of WPF that did not name the cause. A list with one group worked, because the
+group has each item of the list, and it now throws too. Group descriptions with no GroupStyle show
+one list, and still work.
+
 0.5.0
 
 New: VirtualizingItemsControl, the control that MorseCode.Controls.UI.Avalonia has for Avalonia. It

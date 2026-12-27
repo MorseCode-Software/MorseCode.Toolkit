@@ -348,6 +348,14 @@ popup the panel uses the window that opened it, and for such a window the workin
 The parent does not measure the panel again when only the height of the window changes, so the panel
 listens for that change itself.
 
+That screen is only for a panel that a scroll viewer scrolls in the direction of the list. With no
+limit and nothing to scroll the panel, a row that has no container could never show, so the panel
+makes a container for every row. In WPF, the panel knows this from its scroll owner and from the
+scroll permission that the owner sets. In Avalonia, the scroll presenter passes its permissions to
+the panel only after the first measure of the panel, so the panel reads them from the scroll
+presenter above its items presenter. A panel that went by its own copy would make a container for
+every row of a long list in that first measure.
+
 Avalonia's `VirtualizingStackPanel` finds the first row to show from an average height. That
 estimate changes as rows of different heights arrive, which moves the rows on screen. It also goes
 by the height of the placeholders themselves. A placeholder with no height looks like many short
