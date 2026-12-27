@@ -390,6 +390,9 @@ These things are different in WPF:
 - **The keyboard.** The `ListBox` moves by a page and to the end through its `ScrollUnit`, which is
   `Item` by default. With that value the keys select no row in a panel that scrolls by pixels, so the
   panel sets the property. A test compares the keys with WPF's own panel.
+- **There is one container on each side of the screen.** WPF moves the focus from one container to the
+  next, so without them the Tab key leaves the list at the last row on screen. The panel doesn't
+  report the two as rows that show.
 - **There are no snap points**, because WPF's scroll viewer has none.
 
 ### The control for WPF

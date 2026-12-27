@@ -67,6 +67,75 @@ public sealed class VirtualizingItemsControlKeyboardTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // The list has twelve rows and shows five. The control asks for the rows next to the screen too, thus each one has
+    // its view when the focus comes to it.
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheTabKeyGoesThroughTheRowsThatAreNotOnTheScreen(bool isBackward)
+    {
+        const int total = 12;
+
+        (IReadOnlyList<string> stops, double offset) =
+            await ShownBetweenButtons.Run(
+                model: new VirtualModel(total: total),
+                prepare: static list => list.ItemTemplate = TextBoxTemplate(),
+                test: shown =>
+                {
+                    shown.ScrollTo(offset: isBackward ? 140 : 0);
+
+                    return (shown.Walk(isBackward: isBackward), shown.Scroller.VerticalOffset);
+                },
+                buffer: 5);
+
+        IEnumerable<string> forward =
+            Enumerable.Range(start: 0, count: total)
+                .Select(selector: ShownBetweenButtons.Row)
+                .Prepend(element: ShownBetweenButtons.List);
+
+        await Assert.That(stops)
+            .IsEquivalentTo(
+                expected: isBackward
+                    ? forward.Reverse().Append(element: ShownBetweenButtons.Before)
+                    : forward.Append(element: ShownBetweenButtons.After),
+                ordering: CollectionOrdering.Matching);
+
+        // The last row on the way was on the screen: the list is 240 long and the screen is 100.
+        await Assert.That(offset).IsEqualTo(expected: isBackward ? 0 : 140);
+    }
+
+    // The page gives this as the way to go past a long list with one press of the key. Backward, WPF gives the focus to
+    // the last row that has a container. The list shows five rows, and the container after them is that of position 5.
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AListWithTheTabNavigationOnceIsOneStop(bool isBackward)
+    {
+        IReadOnlyList<string> stops =
+            await ShownBetweenButtons.Run(
+                model: new VirtualModel(total: 12),
+                prepare: static list =>
+                {
+                    list.ItemTemplate = TextBoxTemplate();
+                    KeyboardNavigation.SetTabNavigation(element: list, mode: KeyboardNavigationMode.Once);
+                },
+                test: shown => shown.Walk(isBackward: isBackward),
+                buffer: 5);
+
+        await Assert.That(stops)
+            .IsEquivalentTo(
+                expected:
+                [
+                    isBackward ? ShownBetweenButtons.Row(position: 5) : ShownBetweenButtons.List,
+                    isBackward ? ShownBetweenButtons.Before : ShownBetweenButtons.After
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     [NotInParallel(constraintKey: ShownList.FocusKey)]
     [Retry(times: ShownList.FocusRetries)]

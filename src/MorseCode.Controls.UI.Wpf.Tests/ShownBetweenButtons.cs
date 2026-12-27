@@ -43,10 +43,10 @@ internal sealed class ShownBetweenButtons : IDisposable
     private readonly Button before = new() { Content = Before };
     private readonly Button after = new() { Content = After };
 
-    private ShownBetweenButtons(IVirtualItemsSource model, Action<VirtualizingItemsControl> prepare)
+    private ShownBetweenButtons(IVirtualItemsSource model, Action<VirtualizingItemsControl> prepare, int buffer)
     {
         this.list =
-            new VirtualizingItemsControl(bufferFor: static _ => 0)
+            new VirtualizingItemsControl(bufferFor: _ => buffer)
             {
                 Height = 100,
                 ItemTemplate = RowText.Template(height: 20),
@@ -89,11 +89,16 @@ internal sealed class ShownBetweenButtons : IDisposable
     /// <param name="model">The source of the control.</param>
     /// <param name="prepare">The change that the test makes to the control before it shows.</param>
     /// <param name="test">The test, which gets the shown control.</param>
+    /// <param name="buffer">
+    ///     The number of rows that the control asks for before the screen and after it. With 0, the rows next
+    ///     to the screen are placeholders.
+    /// </param>
     /// <returns>The result.</returns>
     public static async Task<T> Run<T>(
         IVirtualItemsSource model,
         Action<VirtualizingItemsControl> prepare,
-        Func<ShownBetweenButtons, T> test)
+        Func<ShownBetweenButtons, T> test,
+        int buffer = 0)
     {
         using DispatcherThread thread = new();
 
@@ -101,7 +106,7 @@ internal sealed class ShownBetweenButtons : IDisposable
             await thread.Dispatcher.InvokeAsync(
                 callback: () =>
                 {
-                    using ShownBetweenButtons shown = new(model: model, prepare: prepare);
+                    using ShownBetweenButtons shown = new(model: model, prepare: prepare, buffer: buffer);
 
                     return test(arg: shown);
                 });
@@ -137,6 +142,8 @@ internal sealed class ShownBetweenButtons : IDisposable
                && !ReferenceEquals(objA: Keyboard.FocusedElement, objB: last)
                && Move(direction: direction))
         {
+            // The list scrolls to a row that got the focus, and a user sees that before the next press of the key.
+            this.Settle();
             stops.Add(item: this.NameOf(element: Keyboard.FocusedElement as UIElement));
         }
 

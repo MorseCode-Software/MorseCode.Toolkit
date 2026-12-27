@@ -30,8 +30,9 @@ namespace MorseCode.Controls.UI.Wpf;
 ///         When a row above the screen changes its length, the rows on the screen stay where they are.
 ///     </para>
 ///     <para>
-///         The panel makes containers only for the rows that show, and it keeps the container that has
-///         the keyboard focus. It uses a container again when
+///         The panel makes containers only for the rows that show and for one row on each side of them.
+///         Thus, the Tab key can go to a row that is not on the screen, and the panel then scrolls to it.
+///         The panel also keeps the container that has the keyboard focus. It uses a container again when
 ///         <see cref="VirtualizingPanel.VirtualizationModeProperty" /> of the items control is
 ///         <see cref="VirtualizationMode.Recycling" />.
 ///     </para>
@@ -499,11 +500,11 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
                 double start = this.lengths.PositionOf(index: anchor) - top;
 
                 this.ReleaseOutside(
-                    first: this.lengths.FirstIndexAt(distance: start),
-                    last: this.showsEachRow ? count - 1 : this.lengths.IndexAt(distance: start + screen));
+                    first: this.lengths.FirstIndexAt(distance: start) - 1,
+                    last: this.showsEachRow ? count - 1 : this.lengths.IndexAt(distance: start + screen) + 1);
 
                 this.Realize(count: count, anchor: anchor, top: top, screen: screen, constraint: constraint);
-                this.ReleaseOutside(first: this.firstShown, last: this.lastShown);
+                this.ReleaseOutside(first: this.firstShown - 1, last: this.lastShown + 1);
 
                 // The new lengths can move the anchor. The offset follows it, in the scroll area.
                 along = this.lengths.PositionOf(index: anchor) - top;
@@ -524,6 +525,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
                 (anchor, top) = this.AnchorInPlace(index: anchor, distance: along, screen: screen);
             }
 
+            this.MakeNeighbors(count: count);
             along += this.ForgetRowsWithNoLength(anchor: anchor);
 
             // The scroll viewer can measure the panel again before it arranges it. That measure starts from here.
@@ -769,6 +771,22 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         }
     }
 
+    // Makes a container for the row before the screen and for the row after it. The Tab key goes from one container to
+    // the next. Without these, it leaves the list at the last row on the screen. With them, the focus moves to such a
+    // row, and the list scrolls to it. The panel does not count them as rows that show.
+    private void MakeNeighbors(int count)
+    {
+        if (this.firstShown > 0)
+        {
+            this.ContainerFor(index: this.firstShown - 1);
+        }
+
+        if (this.lastShown < count - 1)
+        {
+            this.ContainerFor(index: this.lastShown + 1);
+        }
+    }
+
     // Measures the container of a position, and keeps its length.
     private double MeasureRow(int index, Size constraint)
     {
@@ -922,9 +940,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
 
         foreach ((int index, UIElement container) in this.Containers())
         {
-            double edge = this.lengths.PositionOf(index: index) - along;
             bool isShown = this.IsShown(index: index);
             double length = isShown ? this.lengths.LengthOf(index: index) : this.Along(size: container.DesiredSize);
+
+            // The length of a row before the screen can be longer than its estimate. The row must not cover the row
+            // after it.
+            double edge =
+                (index < this.firstShown
+                    ? this.lengths.PositionOf(index: index + 1) - length
+                    : this.lengths.PositionOf(index: index))
+                - along;
 
             container.Arrange(
                 finalRect: isVertical
