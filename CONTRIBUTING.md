@@ -355,6 +355,22 @@ rows, so Avalonia asks for far more positions than fit on the screen. That panel
 offset to the end while it lays out placeholders that are lower than the rows, and the control keeps
 the list where a user stopped short of the end.
 
+When rows take the place of placeholders on screen, that panel estimates again, and with the offset
+unchanged it can show a part of the list that is hundreds of rows away. If the control reported that
+part, the source would drop the rows it just gave, the rows of the new part would change the
+estimate again, and the two parts would trade places at every layout. So the controller remembers
+the rows on screen when rows arrive with no change of the count. After the next layout, if the
+containers are outside the range it last asked for and the first of those rows has no container, it
+scrolls back to them and holds the report. It scrolls to the last of them and then to the first, so
+the first ends at the start of the screen from either side. It then asks the panel to measure again
+and checks once more, because Avalonia 11 can leave the rows at a wrong offset after that scroll,
+and it stops after `MostMissedScrolls` tries. A scroll of the user, a scroll of the control, and a
+change of the count all drop the remembered rows. A move that stays inside the range the control
+asked for is left alone: the scroll viewer makes such moves at the end of a scroll area that got
+shorter, and the rows are already there. One range that covers both parts was rejected. In a list of
+1,000 rows with six on screen, the two parts were 281 and 487 rows apart in the jumps that were
+measured, and the distance grows with the offset.
+
 The snap points come from the same sums as the rows, so the point of a row after one that did not
 show includes the estimate, and it moves when that row shows. The panel does not snap a second time.
 
