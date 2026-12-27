@@ -338,11 +338,10 @@ comes in one transaction with a clear or a report, the request wins.
 Code runs the action with `scrollToAction.Execute(position)`, and a view binds a `Command` to it as it
 does to any `ICommand`.
 
-The scroll brings the position into view, as `ScrollIntoView` does. In Avalonia, a `ScrollViewer`
-around the control scrolls too when the row is not on its screen, as with a `ListBox`. When the list has
-only a placeholder for the position, that happens again when the row arrives, unless the user scrolled
-that `ScrollViewer` in between. In WPF, with the default panel, it scrolls only the list itself, and not
-a `ScrollViewer` around the control.
+The scroll brings the position into view, as `ScrollIntoView` does. A `ScrollViewer` around the
+control scrolls too when the row is not on its screen, as with a `ListBox`. When the list has only a
+placeholder for the position, that happens again when the row arrives, unless the user scrolled that
+`ScrollViewer` in between.
 
 These rules hold for every request:
 

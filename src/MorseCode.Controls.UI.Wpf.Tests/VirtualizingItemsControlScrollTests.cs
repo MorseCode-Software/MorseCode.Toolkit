@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using MorseCode.Controls.UI.Tests;
 using SodaFlow.Functional;
 using TUnit.Assertions;
@@ -525,4 +526,164 @@ public sealed class VirtualizingItemsControlScrollTests
         await Assert.That(model.ScrollReports)
             .IsEquivalentTo(expected: [500, 500], ordering: CollectionOrdering.Matching);
     }
+
+    // The page is longer than the window in its direction, and the list is not on the screen at the start. The ListBox of
+    // WPF also scrolls the page.
+    [Test]
+    [Arguments(Orientation.Vertical, true)]
+    [Arguments(Orientation.Vertical, false)]
+    [Arguments(Orientation.Horizontal, true)]
+    public async Task AScrollToAPositionAlsoScrollsThePageAroundTheList(Orientation orientation, bool isRequest)
+    {
+        VirtualModel model = new(total: 1000);
+
+        (Point start, double width, double height) =
+            await ShownVirtual.Run(
+                model: model,
+                test: shown =>
+                {
+                    ScrollViewer page = shown.PutInAPage(orientation: orientation);
+                    Ask(model: model, shown: shown, isRequest: isRequest);
+
+                    return (StartOf(shown: shown, page: page), page.ViewportWidth, page.ViewportHeight);
+                });
+
+        await Assert.That(start.X).IsBetween(minimum: 0, maximum: width - 1);
+        await Assert.That(start.Y).IsBetween(minimum: 0, maximum: height - 20);
+    }
+
+    [Test]
+    public async Task AScrollToAPositionOfAListOnTheScreenDoesNotMoveThePage()
+    {
+        VirtualModel model = new(total: 1000);
+
+        double offset =
+            await ShownVirtual.Run(
+                model: model,
+                test: shown =>
+                {
+                    ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+                    page.ScrollToVerticalOffset(offset: 950);
+                    shown.Settle();
+                    Ask(model: model, shown: shown, isRequest: true);
+
+                    return page.VerticalOffset;
+                });
+
+        await Assert.That(offset).IsEqualTo(expected: 950);
+        await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [500]);
+    }
+
+    // The row comes after its placeholder and is higher. The list comes from its end, thus the position is the first one
+    // on its screen, and the row gets longer at its lower end. The page shows the placeholder, and then the whole row. No
+    // row comes before that, because a placeholder is as long as the rows that the list knows.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ThePageShowsTheWholeRowThatComesAfterItsPlaceholder(bool isRequest)
+    {
+        VirtualModel model = new(total: 1000);
+        model.Hold();
+
+        (double start, double height) =
+            await ShownVirtual.Run(
+                model: model,
+                options: new VirtualOptions { RowHeight = 90 },
+                test: shown =>
+                {
+                    ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+                    shown.Scroller.ScrollToEnd();
+                    shown.Settle();
+                    Ask(model: model, shown: shown, isRequest: isRequest);
+                    model.Release();
+                    shown.Settle();
+
+                    return (StartOf(shown: shown, page: page).Y, page.ViewportHeight);
+                });
+
+        await Assert.That(start).IsBetween(minimum: 0, maximum: height - 90);
+    }
+
+    // The control scrolls again when the row comes. A page that the user scrolled in between stays. A new wish of the
+    // app for the same position moves it again.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task APageThatTheUserScrolledStaysWhenTheRowComes(bool isRequest)
+    {
+        VirtualModel model = new(total: 1000);
+
+        (double forThePlaceholder, double forTheRow, double forTheNextWish) =
+            await ShownVirtual.Run(
+                model: model,
+                options: new VirtualOptions { RowHeight = 40 },
+                test: shown =>
+                {
+                    ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+                    model.Hold();
+                    Ask(model: model, shown: shown, isRequest: isRequest);
+                    double first = page.VerticalOffset;
+                    page.ScrollToVerticalOffset(offset: 300);
+                    shown.Settle();
+                    model.Release();
+                    shown.Settle();
+                    double second = page.VerticalOffset;
+                    Ask(model: model, shown: shown, isRequest: isRequest);
+
+                    return (first, second, page.VerticalOffset);
+                });
+
+        await Assert.That(forThePlaceholder).IsGreaterThan(minimum: 800);
+        await Assert.That(forTheRow).IsEqualTo(expected: 300);
+        await Assert.That(forTheNextWish).IsGreaterThan(minimum: 800);
+    }
+
+    // The list is at its end, and the rows that come are higher than their placeholders. The control keeps the end, and
+    // no app asked for that. The user is at the start of the page.
+    [Test]
+    public async Task AListThatStaysAtItsEndDoesNotMoveThePage()
+    {
+        VirtualModel model = new(total: 1000);
+
+        (double page, bool isAtTheEnd) =
+            await ShownVirtual.Run(
+                model: model,
+                options: new VirtualOptions { RowHeight = 40 },
+                test: shown =>
+                {
+                    ScrollViewer page = shown.PutInAPage(orientation: Orientation.Vertical);
+                    model.Hold();
+                    shown.Scroller.ScrollToEnd();
+                    shown.Settle();
+                    model.Release();
+                    shown.Settle();
+
+                    return (page.VerticalOffset,
+                        shown.Scroller.VerticalOffset + shown.Scroller.ViewportHeight
+                        > shown.Scroller.ExtentHeight - 1);
+                });
+
+        await Assert.That(isAtTheEnd).IsTrue();
+        await Assert.That(page).IsEqualTo(expected: 0);
+    }
+
+    private static void Ask(VirtualModel model, ShownVirtual shown, bool isRequest)
+    {
+        if (isRequest)
+        {
+            model.Request(position: 500);
+        }
+        else
+        {
+            shown.List.ScrollIntoView(index: 500);
+        }
+
+        shown.Settle();
+    }
+
+    // The start of the row of position 500, from the start of the screen of the page.
+    private static Point StartOf(ShownVirtual shown, ScrollViewer page) =>
+        shown.List.ItemContainerGenerator.ContainerFromIndex(index: 500) is FrameworkElement row
+            ? row.TranslatePoint(point: default, relativeTo: page)
+            : new Point(x: -1, y: -1);
 }

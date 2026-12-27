@@ -277,6 +277,34 @@ internal sealed class ShownVirtual : IDisposable
     }
 
     /// <summary>
+    ///     Puts the control into a page that scrolls, and runs the layout. The control is 100 long, and the page
+    ///     has 1,000 before it and 1,000 after it. The start of the page is on the screen.
+    /// </summary>
+    /// <param name="orientation">The direction in which the page scrolls.</param>
+    /// <returns>The scroll viewer of the page.</returns>
+    public ScrollViewer PutInAPage(Orientation orientation)
+    {
+        bool isVertical = orientation == Orientation.Vertical;
+
+        this.Parent.Child = null;
+        this.List.Height = 100;
+        this.List.Width = isVertical ? double.NaN : 100;
+
+        StackPanel stack = new() { Orientation = orientation };
+        stack.Children.Add(element: Space());
+        stack.Children.Add(element: this.List);
+        stack.Children.Add(element: Space());
+
+        ScrollViewer page = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Content = stack };
+        this.Parent.Child = page;
+        this.Settle();
+
+        return page;
+
+        Border Space() => isVertical ? new Border { Height = 1000 } : new Border { Width = 1000 };
+    }
+
+    /// <summary>
     ///     Takes the control out of its window.
     /// </summary>
     public void Remove()

@@ -140,6 +140,10 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // True while the control scrolls.
     private bool isOwnScroll;
 
+    // The last scroll of the page around the control: for which request and position, and the offset of the page after
+    // it. It is null before the first one, and after a call of ScrollIntoView.
+    private (Maybe<ScrollRequest> Request, int Position, Vector PageOffset)? pageScroll;
+
     static VirtualizingItemsControl() =>
         DefaultStyleKeyProperty.OverrideMetadata(
             forType: typeof(VirtualizingItemsControl),
@@ -293,6 +297,27 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
             ? Maybe<Interval>.Some(value: this.AlongTheList(rect: ViewportOf(visual: found)))
             : Maybe<Interval>.None;
 
+    // The offsets of all scroll viewers around the control together. It changes when the user scrolls one of them.
+    private Vector PageOffset
+    {
+        get
+        {
+            Vector sum = default;
+
+            for (DependencyObject? element = VisualTreeHelper.GetParent(reference: this);
+                 element is not null;
+                 element = VisualTreeHelper.GetParent(reference: element))
+            {
+                if (element is ScrollViewer page)
+                {
+                    sum += new Vector(x: page.HorizontalOffset, y: page.VerticalOffset);
+                }
+            }
+
+            return sum;
+        }
+    }
+
     // A panel that is not one of these is read as a list from top to bottom.
     private bool IsFromLeftToRight =>
         this.FindPanel() is VirtualizingRowPanel { Orientation: Orientation.Horizontal }
@@ -305,9 +330,15 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     /// </summary>
     /// <param name="index">The position.</param>
     /// <remarks>
-    ///     The next call, the next request of the source, and a scroll of the user replace the
-    ///     position. A call while a request of the source waits ends the wait of that request. The
-    ///     control does not report it.
+    ///     <para>
+    ///         A scroll viewer around the control also scrolls when the position is not on its
+    ///         screen.
+    ///     </para>
+    ///     <para>
+    ///         The next call, the next request of the source, and a scroll of the user replace the
+    ///         position. A call while a request of the source waits ends the wait of that request.
+    ///         The control does not report it.
+    ///     </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     The call is not on the UI thread.
@@ -316,6 +347,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     {
         // WPF checks the thread only when the panel scrolls, which is after the change of the fields of the controller.
         this.VerifyAccess();
+        this.pageScroll = null;
         this.controller.ScrollIntoView(index: index);
     }
 
@@ -394,11 +426,51 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
 
             // The scroll viewer reports a scroll of a panel of WPF with the layout.
             this.UpdateLayout();
+
+            // The control keeps a list at its end with no wish of the app. The page around the list stays then.
+            if (!this.controller.IsKeepingTheEnd)
+            {
+                this.ShowOnThePage(position: position);
+            }
         }
         finally
         {
             this.isOwnScroll = false;
         }
+    }
+
+    // The default panel scrolls only the list. A panel of WPF also asks the parents of the list to show the position,
+    // and this does the same. The control scrolls again when the row of the position comes. When the user scrolled the
+    // page in between, the page stays there, as the list does after a scroll of the user.
+    private void ShowOnThePage(int position)
+    {
+        if (this.pageScroll is { } last
+            && last.Position == position
+            && last.Request.Equals(other: this.controller.ScrollRequest)
+            && last.PageOffset != this.PageOffset)
+        {
+            return;
+        }
+
+        // The control asks, and not the container. The list has the row in its place already, and a request of the
+        // container would also scroll the list.
+        if (this.ContainerAt(position: position) is UIElement container && this.IsAncestorOf(descendant: container))
+        {
+            Rect place =
+                container.TransformToAncestor(ancestor: this)
+                    .TransformBounds(rect: new Rect(size: container.RenderSize));
+
+            place.Intersect(rect: new Rect(size: this.RenderSize));
+
+            if (!place.IsEmpty)
+            {
+                this.BringIntoView(targetRectangle: place);
+            }
+        }
+
+        // A scroll viewer has its new offset only after the layout.
+        this.UpdateLayout();
+        this.pageScroll = (Request: this.controller.ScrollRequest, Position: position, this.PageOffset);
     }
 
     void IVirtualListView.InvalidatePanel() => this.FindPanel()?.InvalidateMeasure();
