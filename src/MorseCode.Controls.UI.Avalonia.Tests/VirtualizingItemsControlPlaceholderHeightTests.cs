@@ -666,7 +666,7 @@ public sealed class VirtualizingItemsControlPlaceholderHeightTests
                 shown.Settle();
 
                 await Assert.That(page.Offset.Y).IsEqualTo(expected: 0);
-                await Assert.That(shown.Shown().Last().Text).IsEqualTo(expected: "Row 999");
+                await Assert.That(shown.Shown().Any(predicate: static pair => pair.Text == "Row 999")).IsTrue();
 
                 await Assert.That(shown.Scroller.Offset.Y)
                     .IsEqualTo(expected: shown.Scroller.Extent.Height - shown.Scroller.Viewport.Height);

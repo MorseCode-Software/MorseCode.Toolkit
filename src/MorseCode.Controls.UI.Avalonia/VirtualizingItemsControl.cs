@@ -948,7 +948,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         }
 
         this.ContainerFromIndex(index: position)?.BringIntoView();
-        this.pageScroll = (Request: this.ScrollRequest, Position: position, PageOffset: this.PageOffset);
+        this.pageScroll = (Request: this.ScrollRequest, Position: position, this.PageOffset);
     }
 
     // The controller reads the range of a VirtualizingStackPanel or a VirtualizingRowPanel from the panel, which is
