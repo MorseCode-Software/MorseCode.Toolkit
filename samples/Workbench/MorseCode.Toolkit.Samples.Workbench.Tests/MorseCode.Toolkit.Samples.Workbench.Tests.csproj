@@ -3,7 +3,7 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <OutputType>Exe</OutputType>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
         <ImplicitUsings>disable</ImplicitUsings>
         <!-- The usings are listed per file here, as everywhere else in this repository. -->
