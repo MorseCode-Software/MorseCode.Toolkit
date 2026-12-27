@@ -90,7 +90,7 @@ StreamSink<int> scrollToStreamSink = Stream.CreateSink<int>();
 
 IVirtualItemsSource source = output.CreateVirtualItemsSource(
     collection: collection,
-    project: key => new RowViewModel(key, /* bindables built from collection.StateCell(key) */),
+    project: key => RowViewModel.Create(bindingScheduler, collection.StateCell(key)),
     onEvicted: static row => row.Dispose(),
     scrollRequestsStream: scrollToStreamSink);
 
@@ -98,6 +98,34 @@ IBindableAction<int> scrollToAction = output.BindableFactory.CreateBindableActio
 ```
 
 Expose `source` on your view model interface.
+
+A row is a view model of its own, with an `output` of its own. Give it a `Create` method that calls
+`ViewModelBase.CreateBase`, and make its bindable values there:
+
+```csharp
+public sealed class RowViewModel : ViewModelBase, IRowViewModel
+{
+    private RowViewModel(ViewModelBase viewModelBase, IOneWayBindableValue<string> title)
+        : base(viewModelBase) =>
+        this.Title = title;
+
+    public IOneWayBindableValue<string> Title { get; }
+
+    public static RowViewModel Create(IBindingScheduler bindingScheduler, Cell<Maybe<Order>> orderCell) =>
+        ViewModelBase.CreateBase(bindingScheduler, (output, construct) =>
+        {
+            Cell<string> titleCell = orderCell.Map(static maybeOrder =>
+                maybeOrder.Match(onSome: static order => order.Title, onNone: static () => ""));
+            IOneWayBindableValue<string> title = output.BindableFactory.CreateOneWay(titleCell);
+
+            return construct.Construct(viewModelBase => new RowViewModel(viewModelBase, title));
+        });
+}
+```
+
+Don't use the `output` of the list inside `project`. The list asks for its rows after its view model
+is complete, and that `output` then throws an `InvalidOperationException`. The
+[sample application](sample-app.md) has a complete list with such rows.
 
 `Map` builds a row for a key the first time the key is inside the slice. It keeps the row for a
 key that has left until more than `retainedBeyondTheView` keys have left (512 by default), and
@@ -132,7 +160,7 @@ carries the type of your rows, and your view model can read the report and the r
 ```csharp
 IVirtualItemsSource<RowViewModel> source = output.CreateVirtualItemsSource(
     collection: collection,
-    project: key => new RowViewModel(key),
+    project: key => RowViewModel.Create(bindingScheduler, collection.StateCell(key)),
     scrollRequestsStream: scrollToStreamSink);
 
 Cell<IReadOnlyList<RowViewModel>> onScreenCell = source.VisibleRowsCell;
@@ -351,7 +379,7 @@ StreamSink<OrderId> scrollToStreamSink = Stream.CreateSink<OrderId>();
 
 IVirtualItemsSource source = output.CreateVirtualItemsSourceByKey(
     collection: collection,
-    project: key => new RowViewModel(key, /* ... */),
+    project: key => RowViewModel.Create(bindingScheduler, collection.StateCell(key)),
     onEvicted: static row => row.Dispose(),
     scrollRequestsStream: scrollToStreamSink);
 ```
