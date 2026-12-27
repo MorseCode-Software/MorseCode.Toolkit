@@ -1,5 +1,17 @@
 0.3.3
 
+Fixed: the Tab key stops on a VirtualizingItemsControl, and the keys scroll it. The control can now
+get the keyboard focus. With the focus on the control, the arrow keys scroll one line, Page Up and
+Page Down scroll one page, and Home and End scroll to the start and to the end of the list. The
+control does not handle a key that cannot scroll the list, or a key with a modifier. Before, the
+keyboard did not reach a list whose rows cannot get the focus.
+
+This changes the tab order of a window that has the control. The list is one more tab stop, before
+its rows. A click on a row that cannot get the focus now moves the focus to the list. The theme
+shows its focus adorner on the list when the focus comes from the keyboard, and a style of the app
+that selects :focus or :focus-within can now match the list. Set Focusable to False on the control
+to get the behavior of 0.3.2.
+
 Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scroll viewer scrolls,
 shows each row. It made containers for one length of the window only, and the other rows could not
 come. That was an ItemsControl with the panel inside a ScrollViewer, and a list with the scroll bar

@@ -1,5 +1,17 @@
 0.5.1
 
+Fixed: the Tab key stops on a VirtualizingItemsControl. The scroll viewer of the default style is
+now a tab stop, and with the focus on it, the keys of a WPF ScrollViewer scroll the list: the arrow
+keys, Page Up and Page Down, Ctrl+Home and Ctrl+End, and Home and End in a list from left to right.
+Before, the keyboard did not reach a list whose rows cannot get the focus.
+
+This changes the tab order of a window that has the control. The list is one more tab stop, before
+its rows: a list of text was not a stop and is now one stop, and a list whose rows can get the focus
+has the stop on the list and then the stops on its rows. WPF draws its focus rectangle on the list
+when the focus comes from the keyboard. Set IsTabStop to False on the control to get the tab order
+of 0.5.0. A template of your own does not change. Bind IsTabStop of its ScrollViewer to the control
+to get the stop.
+
 Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scroll viewer scrolls,
 shows each row. It made containers for one length of the window only, and the other rows could not
 come. That was a ListBox with ScrollViewer.CanContentScroll set to False, a list with the scroll bar
