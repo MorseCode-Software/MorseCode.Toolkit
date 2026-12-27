@@ -6,7 +6,7 @@
         no code that changes with the framework.
     -->
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <OutputType>Exe</OutputType>
         <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
