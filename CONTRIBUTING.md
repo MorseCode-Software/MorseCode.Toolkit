@@ -473,6 +473,12 @@ would leave it `null`. After `EndInit()`, the control hands the base a change of
 the selection alone. Setting `SelectedValue` would not do: the base then selects the first item with
 that value.
 
+When a new list has an object that is equal to the old selected item, the base's selection goes from the
+one object to the other in one step. Avalonia's setter of `SelectionBoxItem`, which is what the closed box
+shows, ignores a value that is equal to the one it has, so the box would go on showing the old object.
+After `EndInit()`, the control sets that property to `null` and then to the item. Taking the selection
+through `null` would work too, but a two-way binding of `SelectedIndex` would then write `-1`.
+
 The setter of the control's property starts the batch before the value reaches the base. A binding
 sets the value through whichever of the two properties it was created with. The property hides the
 base's rather than overriding it, so a variable of the base type skips the batch too.

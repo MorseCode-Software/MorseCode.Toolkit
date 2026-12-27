@@ -9,6 +9,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
@@ -160,6 +161,59 @@ public sealed class ComboBoxTests
                 await Assert.That(itemAtTheStart).IsSameReferenceAs(expected: oldItem);
                 await Assert.That(box.SelectedItem).IsSameReferenceAs(expected: newItem);
                 await Assert.That(model.Selected).IsSameReferenceAs(expected: newItem);
+            });
+
+    // Avalonia does not change what the box shows when the new item is equal to the old one. A view model that loads
+    // its list again can change the text of the selected item and not its id, and the box must then show the new text.
+    // The position of the item does not change, thus a binding of SelectedIndex must get nothing.
+    [Test]
+    [MatrixDataSource]
+    public Task TheBoxShowsAnEqualItemOfANewList(
+        [Matrix(ItemView.Text, ItemView.ItemTemplate, ItemView.RecyclingItemTemplate, ItemView.DisplayMember)]
+        ItemView view,
+        [Matrix(true, false)] bool setsTheSelectedItem,
+        [Matrix(true, false)] bool isOpen) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Person newItem = new(id: 2, name: "Robert");
+                Person[] oldItems = [new(id: 1, name: "Ann"), new(id: 2, name: "Bob")];
+                Person[] newItems = [new(id: 1, name: "Ann"), newItem];
+                ComboBox box = new() { ItemsSource = oldItems, SelectedItem = oldItems[1] };
+                SetItemView(box: box, view: view);
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                box.IsDropDownOpen = isOpen;
+                window.UpdateLayout();
+                string? textAtTheStart = ShownText(box: box);
+                List<int> indexes = [];
+
+                box.PropertyChanged +=
+                    (_, change) =>
+                    {
+                        if (change.Property == SelectingItemsControl.SelectedIndexProperty)
+                        {
+                            indexes.Add(item: change.GetNewValue<int>());
+                        }
+                    };
+
+                box.ItemsSource = newItems;
+
+                if (setsTheSelectedItem)
+                {
+                    box.SelectedItem = newItem;
+                }
+
+                Shown.Settle();
+                window.UpdateLayout();
+                string? textAfterTheList = ShownText(box: box);
+                window.Close();
+
+                await Assert.That(textAtTheStart).IsEqualTo(expected: "Bob");
+                await Assert.That(box.SelectedItem).IsSameReferenceAs(expected: newItem);
+                await Assert.That(textAfterTheList).IsEqualTo(expected: "Robert");
+                await Assert.That(indexes).IsEmpty();
             });
 
     // Avalonia keeps its own record of the selected items, and an item of an earlier list can stay in it. A
@@ -672,6 +726,54 @@ public sealed class ComboBoxTests
         window.Close();
 
         return (Opened: opened, Settled: settled);
+    }
+
+    // The text that the closed box draws.
+    private static string? ShownText(Visual box) =>
+        box.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(predicate: static text => text.IsVisible)?.Text;
+
+    private static void SetItemView(ItemsControl box, ItemView view)
+    {
+        switch (view)
+        {
+            case ItemView.ItemTemplate or ItemView.RecyclingItemTemplate:
+                box.ItemTemplate = new FuncDataTemplate<Person>(
+                    build: static (_, _) =>
+                        new TextBlock
+                        {
+                            [!TextBlock.TextProperty] = new ReflectionBinding(path: nameof(Person.Name))
+                        },
+                    supportsRecycling: view == ItemView.RecyclingItemTemplate);
+
+                break;
+            case ItemView.DisplayMember:
+                box.DisplayMemberBinding = new ReflectionBinding(path: nameof(Person.Name));
+
+                break;
+        }
+    }
+
+    // How the box shows an item. A template that supports recycling keeps its view and gives it the new item.
+    public enum ItemView
+    {
+        Text,
+        ItemTemplate,
+        RecyclingItemTemplate,
+        DisplayMember
+    }
+
+    // Two persons with one id are equal, also when their names are different.
+    private sealed class Person(in int id, in string name)
+    {
+        private readonly int id = id;
+
+        public string Name { get; } = name;
+
+        public override bool Equals(object? obj) => obj is Person other && other.id == this.id;
+
+        public override int GetHashCode() => this.id;
+
+        public override string ToString() => this.Name;
     }
 
     private sealed class VersionModel

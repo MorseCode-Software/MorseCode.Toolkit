@@ -211,6 +211,7 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
             this.KeepSelectedItem();
             this.EndInit();
             this.UpdateSelectedValue();
+            this.UpdateSelectionBoxItem();
         }
         finally
         {
@@ -255,6 +256,24 @@ public class ComboBox : global::Avalonia.Controls.ComboBox
                 oldValue: value,
                 newValue: value,
                 priority: BindingPriority.LocalValue);
+    }
+
+    // Avalonia ignores a new value of SelectionBoxItem that is equal to the old one. In a batch, the selected item
+    // can change to an equal item with no step between, and the box then continues to show the old object. The new
+    // object can have a different text. A step through no selected item also updates the box, but a binding of
+    // SelectedIndex then writes -1 back.
+    private void UpdateSelectionBoxItem()
+    {
+        object? item = this.SelectedItem;
+        object? shownItem = this.SelectionBoxItem;
+
+        if (ReferenceEquals(objA: item, objB: shownItem) || !Equals(objA: item, objB: shownItem))
+        {
+            return;
+        }
+
+        this.SelectionBoxItem = null;
+        this.SelectionBoxItem = item;
     }
 
     private bool IsBound(AvaloniaProperty property) =>
