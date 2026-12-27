@@ -641,13 +641,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
     }
 
     // The distance to scroll so that a range shows. The start and the end of the range are from the start of the
-    // screen. A range that is longer than the screen shows from its start.
+    // screen. A range that is longer than the screen shows from its start, but one that covers the screen already shows
+    // all that the screen can hold, and stays.
     private static double Distance(double start, double end, double length) =>
-        start < 0 || end - start > length
-            ? start
-            : end > length
-                ? end - length
-                : 0.0;
+        start <= 0 && end >= length
+            ? 0.0
+            : start < 0 || end - start > length
+                ? start
+                : end > length
+                    ? end - length
+                    : 0.0;
 
     private static NotSupportedException IrregularSnapPoints() =>
         new(message: "The rows of the panel have different lengths. Thus, its snap points are never regular.");
@@ -1006,15 +1009,19 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, ILogicalScrollable
         double width = Math.Max(val1: this.Across(size: finalSize), val2: this.crossLength);
         double edge = this.lengths.PositionOf(index: this.firstRealized) - along;
 
-        // A panel that the page scrolls puts each row at its place in the list. The first row starts at a whole pixel.
-        // Avalonia rounds a half to the even pixel, and two rows that both start at a half would not move together.
+        // A panel that the page scrolls puts each row at its place in the list, and not at its place on the screen.
+        // Avalonia rounds the edge of each row to a pixel, and an edge of one half of a pixel goes up or down. The
+        // lengths are whole pixels. Thus, one rounding of the first edge puts each row at the end of the row before it.
+        // The anchor keeps the edge with no rounding, because the offset follows it.
+        double firstEdge = this.followsThePage ? edge + along : edge;
+
         double shift =
-            this.followsThePage
+            (this.UseLayoutRounding
                 ? LayoutHelper.RoundLayoutValue(
-                      value: edge + along,
-                      dpiScale: LayoutHelper.GetLayoutScale(control: this))
-                  - edge
-                : 0.0;
+                    value: firstEdge,
+                    dpiScale: LayoutHelper.GetLayoutScale(control: this))
+                : firstEdge)
+            - edge;
 
         int anchor = -1;
         double anchorTop = 0.0;
