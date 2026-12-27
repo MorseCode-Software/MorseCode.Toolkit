@@ -3,8 +3,10 @@
                     xmlns:wpf="clr-namespace:MorseCode.Controls.UI.Wpf">
 
     <!--
-        The scroll viewer is a tab stop, and the control is not. Thus, the keys scroll a list whose rows cannot get the
-        keyboard focus. CanContentScroll lets the panel scroll itself. The panel makes only the containers that show.
+        The scroll viewer is a tab stop, and the control is not. A scroll viewer of WPF is a tab stop only when
+        IsTabStop says so. Thus, the Tab key stops on the list, and the keys then scroll a list whose rows cannot get
+        the keyboard focus. CanContentScroll lets the panel scroll itself. The panel makes only the containers that
+        show.
     -->
     <Style TargetType="{x:Type wpf:VirtualizingItemsControl}">
         <Setter Property="Focusable" Value="False" />
@@ -30,6 +32,7 @@
                                       Padding="{TemplateBinding Padding}"
                                       CanContentScroll="True"
                                       HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                      IsTabStop="True"
                                       PanningMode="{TemplateBinding ScrollViewer.PanningMode}"
                                       VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
                             <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />

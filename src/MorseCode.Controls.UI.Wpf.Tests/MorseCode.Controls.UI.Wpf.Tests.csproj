@@ -46,6 +46,7 @@
         </Compile>
         <Compile Include="ComboBoxTests.cs"/>
         <Compile Include="DispatcherThread.cs"/>
+        <Compile Include="KeyboardWithCtrl.cs"/>
         <Compile Include="ListOptions.cs"/>
         <Compile Include="Markup.cs"/>
         <Compile Include="MaybeConverterGenericTests.cs"/>
@@ -58,12 +59,14 @@
         <Compile Include="RowText.cs"/>
         <Compile Include="RunOnDispatcherExtensionsTests.cs"/>
         <Compile Include="SelectionModel.cs"/>
+        <Compile Include="ShownBetweenButtons.cs"/>
         <Compile Include="ShownComboBox.cs"/>
         <Compile Include="ShownList.cs"/>
         <Compile Include="ShownMaybe.cs"/>
         <Compile Include="ShownRow.cs"/>
         <Compile Include="ShownVirtual.cs"/>
         <Compile Include="StringMaybeConverter.cs"/>
+        <Compile Include="VirtualizingItemsControlKeyboardTests.cs"/>
         <Compile Include="VirtualizingItemsControlPanelTests.cs"/>
         <Compile Include="VirtualizingItemsControlRowViewTests.cs"/>
         <Compile Include="VirtualizingItemsControlScrollTests.cs"/>
