@@ -37,20 +37,22 @@ internal static class ContinuationRules
             helpLinkUri: HelpLink + "#mc1001");
 
     /// <summary>
-    ///     The result of <c>Construct</c> or <c>Advance</c> on the handle is not used.
+    ///     The result of <c>Construct</c>, <c>Advance</c>, or <c>Select</c> on the
+    ///     handle is not used.
     /// </summary>
     public static readonly DiagnosticDescriptor ResultNotUsed =
         // ReSharper disable once ArrangeObjectCreationWhenTypeEvident - The release tracking of the Roslyn 4.4 rules (RS2002) finds a rule only where the new names its type.
         new DiagnosticDescriptor(
             id: "MC1002",
             title: "The result of the handle is not used in a continuation",
-            messageFormat: "The result of the call to {0} is not used: return it from the continuation",
+            messageFormat: "The result of the call to {0} is not used: {1}",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             description:
             "A continuation must return the Constructed that Construct or Advance gives on its handle. A handle "
-            + "can be used one time only, so a result that is not kept cannot be made again.",
+            + "can be used one time only, so a result that is not kept cannot be made again. Select uses the handle "
+            + "too, and only the handle that it gives can then make the Constructed.",
             helpLinkUri: HelpLink + "#mc1002");
 
     /// <summary>
