@@ -30,8 +30,9 @@ namespace MorseCode.Controls.UI.Wpf;
 ///         When a row above the screen changes its length, the rows on the screen stay where they are.
 ///     </para>
 ///     <para>
-///         The panel makes containers only for the rows that show, and it keeps the container that has
-///         the keyboard focus. It uses a container again when
+///         The panel makes containers only for the rows that show and for one row on each side of them.
+///         Thus, the Tab key can go to a row that is not on the screen, and the panel then scrolls to it.
+///         The panel also keeps the container that has the keyboard focus. It uses a container again when
 ///         <see cref="VirtualizingPanel.VirtualizationModeProperty" /> of the items control is
 ///         <see cref="VirtualizationMode.Recycling" />.
 ///     </para>

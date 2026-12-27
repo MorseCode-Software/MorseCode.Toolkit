@@ -549,6 +549,11 @@ the left and the right end of a horizontal list. Set `IsTabStop="False"` on the 
 list out of the tab order. A row view that can take the focus is still a tab stop. In a template of
 your own, set `IsTabStop="{TemplateBinding IsTabStop}"` on the `ScrollViewer` to keep the tab stop.
 
+From version 0.6.0 of the WPF package, the Tab key also goes to the rows that are not on screen, and
+the list scrolls to the row with the focus. The Tab key then leaves the list only after its last row.
+If the rows of a long list have controls that can take the focus, set
+`KeyboardNavigation.TabNavigation="Once"` on the control to go past the list with one press.
+
 ### Do not set `ItemsSource`
 
 Setting `ItemsSource` throws an `InvalidOperationException`. Set `Source` instead.

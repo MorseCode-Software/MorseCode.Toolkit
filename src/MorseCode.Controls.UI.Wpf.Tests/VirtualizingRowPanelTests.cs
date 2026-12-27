@@ -1012,13 +1012,15 @@ public sealed class VirtualizingRowPanelTests
 
                         list.Settle();
 
-                        positions.Add(
-                            item: Keyboard.FocusedElement is ListBoxItem row
+                        int position =
+                            Keyboard.FocusedElement is ListBoxItem row
                                 ? list.List.ItemContainerGenerator.IndexFromContainer(container: row)
-                                : -1);
+                                : -1;
+
+                        positions.Add(item: position);
 
                         fills &= FillsTheScreen(shown: list.Rows, rows: rows)
-                                 && list.Rows.Any(predicate: row => row.Index == positions[^1]);
+                                 && list.Rows.Any(predicate: shown => shown.Index == position);
                     }
 
                     return (positions, fills);
