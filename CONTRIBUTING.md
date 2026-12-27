@@ -447,8 +447,17 @@ stop. Each framework gets there its own way:
   can turn the stop off without a template of its own.
 - **In Avalonia, the control takes the focus and scrolls in `OnKeyDown`.** Avalonia's `ScrollViewer`
   scrolls only for Page Up and Page Down, and it sees a key only when the focus is inside it. The
-  control acts only on a key whose source is the control itself, so a key from a row is handled one
-  time, by the row or by the scroll viewer. A key counts as handled only when the offset changed.
+  control acts on a key only when neither the row nor the scroll viewer handled it, so a key from a row
+  is handled one time. A key counts as handled only when the offset changed.
+- **In Avalonia, a key from a row does not go to `ItemsControl`.** For an arrow key, Home, or End, its
+  `OnKeyDown` asks the panel for the next row that can take the focus, and shows each row on the way.
+  The containers here can't take the focus. So the search scrolled the row with the focus off the
+  screen, and the framework then gave the focus to a control outside the list. Rows that are controls
+  that can take the focus still get that search.
+- **In Avalonia, the control takes the focus of a row that leaves.** Keeping the container of that row
+  does not help: the source drops the row, and the container then shows a placeholder. The control
+  stops the request to bring itself into view that comes with the focus, because a scroll viewer around
+  the list would move the page.
 
 ## The other view helpers inside the library
 

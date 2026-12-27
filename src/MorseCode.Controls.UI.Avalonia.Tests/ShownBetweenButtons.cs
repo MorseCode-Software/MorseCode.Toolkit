@@ -37,6 +37,11 @@ internal sealed class ShownBetweenButtons : IDisposable
     /// </summary>
     public const string List = "list";
 
+    /// <summary>
+    ///     The value of <see cref="Focused" /> when no element has the focus.
+    /// </summary>
+    public const string Nothing = "nothing";
+
     // More stops than a walk of a test has. A walk that does not end is a defect.
     private const int MostStops = 50;
 
@@ -54,6 +59,15 @@ internal sealed class ShownBetweenButtons : IDisposable
     /// <param name="model">The model.</param>
     /// <param name="prepare">The change that the test makes to the control before it shows.</param>
     public ShownBetweenButtons(IVirtualItemsSource model, Action<VirtualizingItemsControl> prepare)
+        : this(model: model, prepare: prepare, height: 300, wrap: static content => content)
+    {
+    }
+
+    private ShownBetweenButtons(
+        IVirtualItemsSource model,
+        Action<VirtualizingItemsControl> prepare,
+        double height,
+        Func<Control, Control> wrap)
     {
         this.list =
             new VirtualizingItemsControl(bufferFor: static _ => 0)
@@ -76,8 +90,8 @@ internal sealed class ShownBetweenButtons : IDisposable
             new Window
             {
                 Width = 300,
-                Height = 300,
-                Content = new StackPanel { Children = { this.before, this.list, this.after } }
+                Height = height,
+                Content = wrap(arg: new StackPanel { Children = { this.before, this.list, this.after } })
             };
 
         this.window.AddHandler(
@@ -89,6 +103,28 @@ internal sealed class ShownBetweenButtons : IDisposable
         this.window.Show();
         this.Settle();
     }
+
+    /// <summary>
+    ///     Shows the control between the buttons, all in a scroll viewer.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="prepare">The change that the test makes to the control before it shows.</param>
+    /// <param name="height">The height of the window.</param>
+    /// <returns>The shown control.</returns>
+    public static ShownBetweenButtons InAScrollViewer(
+        IVirtualItemsSource model,
+        Action<VirtualizingItemsControl> prepare,
+        double height) =>
+        new(
+            model: model,
+            prepare: prepare,
+            height: height,
+            wrap: static content => new ScrollViewer { Content = content });
+
+    /// <summary>
+    ///     Gets the offset of the scroll viewer around the control.
+    /// </summary>
+    public double OuterOffset => (this.window.Content as ScrollViewer)?.Offset.Y ?? double.NaN;
 
     /// <summary>
     ///     Gets the scroll viewer of the control.
@@ -163,9 +199,25 @@ internal sealed class ShownBetweenButtons : IDisposable
     public void FocusTheFirstInARow<T>()
         where T : Control
     {
-        this.list.GetVisualDescendants().OfType<T>().First().Focus();
+        this.InRows<T>().First().Focus();
         this.Settle();
     }
+
+    /// <summary>
+    ///     Gives the focus to the last element of a type in the rows of the list.
+    /// </summary>
+    /// <typeparam name="T">The type.</typeparam>
+    public void FocusTheLastInARow<T>()
+        where T : Control
+    {
+        this.InRows<T>().Last().Focus();
+        this.Settle();
+    }
+
+    /// <summary>
+    ///     Gives the focus to the button before the list.
+    /// </summary>
+    public void FocusTheButtonBefore() => this.before.Focus();
 
     /// <summary>
     ///     Presses a key in the window, and releases it.
@@ -209,8 +261,10 @@ internal sealed class ShownBetweenButtons : IDisposable
         this.Settle();
     }
 
-    // Runs the work of the dispatcher and the layout until nothing is left.
-    private void Settle()
+    /// <summary>
+    ///     Runs the work of the dispatcher and the layout until nothing is left.
+    /// </summary>
+    public void Settle()
     {
         for (int pass = 0; pass < 8; pass++)
         {
@@ -221,6 +275,15 @@ internal sealed class ShownBetweenButtons : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => this.window.Close();
+
+    // The elements of a type in the rows on the screen, in the sequence of the rows.
+    private IEnumerable<T> InRows<T>()
+        where T : Control =>
+        this.list.GetRealizedContainers()
+            .Where(predicate: static container => container.IsVisible)
+            .OrderBy(keySelector: this.list.IndexFromContainer)
+            .SelectMany(selector: static container => container.GetSelfAndVisualDescendants())
+            .OfType<T>();
 
     // An element in a row has the name of the row.
     private string NameOf(Visual? element)
@@ -245,6 +308,6 @@ internal sealed class ShownBetweenButtons : IDisposable
             .Select(selector: this.list.IndexFromContainer)
             .Where(predicate: static position => position >= 0)
             .Select(selector: Row)
-            .FirstOrDefault() ?? element?.GetType().Name ?? "nothing";
+            .FirstOrDefault() ?? element?.GetType().Name ?? Nothing;
     }
 }

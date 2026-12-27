@@ -84,6 +84,11 @@ namespace MorseCode.Controls.UI.Avalonia;
 ///         To remove the control from the tab order, set <see cref="InputElement.Focusable" /> to
 ///         <see langword="false" />.
 ///     </para>
+///     <para>
+///         With the focus on a control in a row, these keys also scroll the list, unless that
+///         control handles the key. When a row with the focus leaves the screen or the list, the
+///         control takes the focus, if it can get it.
+///     </para>
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The summary of ItemsControl does not say what this control reports.
@@ -159,6 +164,9 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     private BindingBase? displayMemberTemplateBinding;
 #endif
 
+    // True while TakeTheFocus runs.
+    private bool isTakingTheFocus;
+
     // The default panel of an items control does not virtualize. The default panel of this control puts each
     // row at the sum of the heights of the rows before it.
     static VirtualizingItemsControl()
@@ -186,6 +194,12 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         this.ItemsSource = this.items;
         this.ContainerPrepared += (_, _) => this.OnContainerChange();
         this.ContainerClearing += (_, _) => this.OnContainerChange();
+
+        // A scroll viewer around the control shows each control that gets the focus. The user scrolls this list, and
+        // the page around it must not move.
+        this.AddHandler(
+            routedEvent: RequestBringIntoViewEvent,
+            handler: (_, args) => args.Handled |= this.isTakingTheFocus);
 
         // The amount of a row that shows changes with each scroll and with each change of a size, and no
         // container changes then. A layout is the one event that each of those has.
@@ -310,6 +324,28 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // The positions that show, and the positions that the control wants rows for. The control reports
     // them to the source.
     internal ReportedRange ReportedRange => this.controller.ReportedRange;
+
+    // The element with the focus leaves with its row. With no focus, a key does nothing, and the Tab key starts
+    // again at the first control of the window. Thus, the control takes the focus, and the keys continue to scroll
+    // the list. The focus visual shows on the control when it showed in the row. The active element is the control in
+    // the list that got the focus last.
+    internal void TakeTheFocus()
+    {
+        bool isFocusVisible =
+            KeyboardNavigation.GetTabOnceActiveElement(element: this) is StyledElement focused
+            && focused.Classes.Contains(item: ":focus-visible");
+
+        this.isTakingTheFocus = true;
+
+        try
+        {
+            this.Focus(method: isFocusVisible ? NavigationMethod.Directional : NavigationMethod.Unspecified);
+        }
+        finally
+        {
+            this.isTakingTheFocus = false;
+        }
+    }
 
     // The row views that the control keeps now. A test reads them.
     internal IReadOnlyCollection<Control> KeptRowViews => this.rowViews;
@@ -447,14 +483,20 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     /// <inheritdoc />
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        base.OnKeyDown(e: e);
+        bool scrolls = ReferenceEquals(objA: e.Source, objB: this) || this.IsInARowWithNoFocus(source: e.Source);
 
-        // The scroll viewer gets a key from a row before the control does, and scrolls for it. The scroll
-        // viewer does not get a key that comes with the focus on the control. Thus, the control scrolls for
-        // that key only. A key with a modifier is for the app.
+        // For an arrow key, the base looks for the next row that can get the focus, and shows each row on the way.
+        // When no row can get it, that takes the row with the focus off the screen, and the focus leaves the list.
+        if (!scrolls)
+        {
+            base.OnKeyDown(e: e);
+        }
+
+        // The scroll viewer gets a key from a row before the control does. It scrolls for Page Up and Page Down,
+        // and handles them. The control scrolls for the other keys. A key with a modifier is for the app.
         if (e.Handled
+            || !scrolls
             || e.KeyModifiers != KeyModifiers.None
-            || !ReferenceEquals(objA: e.Source, objB: this)
             || this.ScrollerOfTheList() is not { } listScroller)
         {
             return;
@@ -500,6 +542,11 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     /// <inheritdoc />
     protected override void ClearContainerForItemOverride(Control container)
     {
+        if (container.IsKeyboardFocusWithin)
+        {
+            this.TakeTheFocus();
+        }
+
         // The template of the control builds nothing for no content. Thus, the row view leaves the
         // presenter when the base clears the content, and no template builds a view for null.
         if (container is ContentPresenter keeper && this.HasRowViewTemplate(presenter: keeper))
@@ -553,6 +600,8 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
             return false;
         }
 
+        bool hadTheFocus = container.IsKeyboardFocusWithin;
+
         bool isShown =
             container switch
             {
@@ -574,6 +623,11 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         if (!isShown)
         {
             this.items.Replace(change: itemChange);
+        }
+        else if (hadTheFocus && !container.IsKeyboardFocusWithin)
+        {
+            // The container has a different view now, for example a placeholder.
+            this.TakeTheFocus();
         }
 
         this.areContainersChanging = true;
@@ -740,6 +794,13 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         && this.IsVisualAncestorOf(target: scroller)
             ? scroller
             : null;
+
+    // True for an element in a row whose container cannot get the focus. That is each row that is not a control
+    // itself.
+    private bool IsInARowWithNoFocus(object? source) =>
+        (source as Visual)?.GetSelfAndVisualAncestors()
+        .OfType<Control>()
+        .FirstOrDefault(predicate: control => this.IndexFromContainer(container: control) >= 0) is { Focusable: false };
 
     // The scroll for a key. An arrow scrolls one line in its own direction. The other keys scroll in the
     // direction of the list. In a list from right to left, the offset becomes larger to the left. A
