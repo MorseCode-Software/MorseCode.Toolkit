@@ -472,6 +472,10 @@ A parent such as a `StackPanel`, a `Grid` row of `Auto`, or a `ScrollViewer` aro
 the list no limit. The list is then as high as its rows, up to the height of the window, and scrolls
 by itself. Where other controls share the window, the end of such a list can be outside it.
 
+That needs the scroll viewer of the list to scroll in the direction of the list. If you turn that
+scroll bar off, a list with no limit is as high as all its rows and makes a container for every row,
+as a `StackPanel` does. Use that only for a short list.
+
 Give a row whose content loads later, such as a picture, a height from the start, for example with
 `MinHeight`. A scroll to rows that have no height yet can go back. To hide rows, leave them out of the
 list in the view model. A row that is hidden by giving it no height makes the scroll bar too long.
@@ -523,8 +527,8 @@ apart from your list boxes.
 
 In WPF, the control has a default style of its own, with no border and no background. A style for it
 has the control as its `TargetType`, and an implicit style for `ListBox` does not apply to it. In a
-template of your own, set `CanContentScroll="True"` on the `ScrollViewer`. Without it, the panel has
-no limit to its height, and makes a container for every row that fits in the window.
+template of your own, set `CanContentScroll="True"` on the `ScrollViewer`. Without it, the scroll
+viewer scrolls the panel as one element, and the panel makes a container for every row.
 
 ### Do not set `ItemsSource`
 

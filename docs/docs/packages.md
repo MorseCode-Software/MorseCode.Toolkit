@@ -142,7 +142,9 @@ project that holds your views. It holds:
   [VirtualizingItemsControl](virtualizing-items-control.md).
 - `VirtualizingRowPanel`, the panel of that control. It also works in a `ListBox` whose rows have
   different heights. The rows on screen stay where they are when a row above them changes its
-  height. It scrolls by pixels, and it doesn't support groups. Set it as the `ItemsPanel`:
+  height. It scrolls by pixels, and it doesn't support groups. In a list whose scroll viewer doesn't
+  scroll it, such as a `ListBox` with `ScrollViewer.CanContentScroll="False"`, it makes a container
+  for every row. Set it as the `ItemsPanel`:
 
   ```xml
   <ListBox xmlns:mc="clr-namespace:MorseCode.Controls.UI.Wpf;assembly=MorseCode.Controls.UI.Wpf"
