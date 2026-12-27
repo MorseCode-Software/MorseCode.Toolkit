@@ -101,6 +101,9 @@ the target framework of your project, so the framework also decides the version 
 | `net10.0` or later | 12.1.3 or later |
 | Anything earlier, such as `net9.0`, `net8.0`, or `net472` | 11.3.24 or later, below 12 |
 
+A project on `net10.0` can't stay on Avalonia 11: the restore fails with NU1605. Target `net9.0` or
+earlier, or move the project to Avalonia 12.
+
 Below .NET 10, Avalonia 12 has no support for iOS or Android, so the builds for those frameworks use
 Avalonia 11. A project can target an earlier framework for some apps and `net10.0` for others, with
 the matching version of Avalonia on each. The controls and converters are the same in every build.
