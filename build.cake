@@ -1476,13 +1476,16 @@ Task("Verify-Published-Dependencies")
 // assemblies of that version into an assembly of this repository must resolve against the packed
 // assemblies. The check fails for a missing type or member, and for a method that changed between
 // static and instance. It also fails for a type or a member that the published assembly cannot see, and
-// for a signature with a modifier from a different assembly. See ModifierProblemOf. It sees signatures
-// only, and not a change of behavior.
+// for a signature with a type or a modifier from a different assembly. See SignatureProblemOf. It reads the
+// code of the published assembly for a use that .NET refuses now, such as an object of a class that became
+// abstract. See ProblemsOfUses. It sees signatures only, and not a change of behavior. CONTRIBUTING.md
+// has a list of the breaks that it does not see.
 //
 // A published type can also implement an interface of this build, or derive from a class of it. It does
 // not refer to a member that this build adds there, and the runtime then refuses to load the type.
 // Thus, each abstract member of such an interface or class must have an implementation. See
-// MembersToImplement.
+// MembersToImplement. A class of this build can also become sealed, or an interface can become a class.
+// See ProblemsOfBases.
 //
 // It reads each stable version, and not only the newest, because each one can go on this build. The
 // next release of the package itself does not matter: when it starts a breaking version, the versions
@@ -1681,8 +1684,8 @@ sealed class BuiltAssemblyResolver : DefaultAssemblyResolver
     }
 }
 
-// How far a type or a member is visible outside its assembly. A protected member counts as public,
-// because only a derived type can refer to it.
+// How far a type or a member is visible outside its assembly. A protected member counts as public here,
+// because a reference does not tell which type uses it. ProblemsOfUses finds a use that is not permitted.
 enum Visibility
 {
     Public,
@@ -1892,15 +1895,21 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
     bool IsOfThisBuild(TypeDefinition type) =>
         type.Module != module && paired.ContainsKey(type.Module.Assembly.Name.Name);
 
+    failures.AddRange(module.GetTypes()
+        .SelectMany(type => ProblemsOfUses(type, IsChecked, DefinitionOf, friend)
+            .Concat(ProblemsOfBases(type, DefinitionOf, IsOfThisBuild)))
+        .Distinct()
+        .Select(problem => $"{subject}: {problem}"));
+
     var membersToImplement = module.GetTypes()
         .Where(type => !type.IsInterface)
         .SelectMany(type => MembersToImplement(type, DefinitionOf, IsOfThisBuild)
-            .Select(member => (Type: type, member.Member, member.IsImplemented)))
+            .Select(member => (Type: type, member.Member, member.Problem)))
         .ToList();
 
     failures.AddRange(membersToImplement
-        .Where(member => !member.IsImplemented)
-        .Select(member => $"{subject}: type {member.Type.FullName} does not implement {member.Member.FullName}"));
+        .Where(member => member.Problem != null)
+        .Select(member => $"{subject}: type {member.Type.FullName} {member.Problem} {member.Member.FullName}"));
 
     var references = types.Count + members.Count;
     var summary = $"{subject}: {references} references into " +
@@ -1917,17 +1926,18 @@ bool IsAssemblyOfThisRepository(string name) => name.StartsWith("MorseCode.", St
 sealed record TypeView(TypeDefinition Definition, IReadOnlyList<string> Arguments, string Key);
 
 // The abstract members of this build that a class or a structure of a published assembly must implement,
-// each with a value that says if the type does. This follows the rules of the runtime:
+// each with its problem, or null when the type implements it. This follows the rules of the runtime:
 //
 // - An interface member has an implementation when a method overrides it explicitly. The method is in the
 //   type, in a base type, or in an interface. A public virtual method of the type or of a base type with
 //   the same name and signature is also one.
 // - An abstract member of a base class has an implementation when a type below that class overrides it. An
 //   abstract type does not have to.
+// - A type cannot override a member of a base class that is final. The list has such a member too.
 //
 // A default interface member is not abstract, thus it is not in the list. The check cannot read a base
 // type of a UI framework. Thus, it reports a member that only such a base type implements.
-IEnumerable<(MethodDefinition Member, bool IsImplemented)> MembersToImplement(
+IEnumerable<(MethodDefinition Member, string Problem)> MembersToImplement(
     TypeDefinition type,
     Func<TypeReference, TypeDefinition> definitionOf,
     Func<TypeDefinition, bool> isOfThisBuild)
@@ -1966,6 +1976,9 @@ IEnumerable<(MethodDefinition Member, bool IsImplemented)> MembersToImplement(
             ? view.Definition.Methods.Where(method => method.IsAbstract)
             : Enumerable.Empty<MethodDefinition>();
 
+    (MethodDefinition Member, string Problem) ResultOf(MethodDefinition member, bool isImplemented) =>
+        (member, isImplemented ? null : "does not implement");
+
     var own = type.GenericParameters.Select((_, position) => $"!{position}").ToList();
     var classes = WithBaseTypes(new TypeView(Definition: type, Arguments: own, Key: type.FullName)).ToList();
     var interfaces = classes.SelectMany(InterfacesOf).DistinctBy(view => view.Key).ToList();
@@ -1981,31 +1994,38 @@ IEnumerable<(MethodDefinition Member, bool IsImplemented)> MembersToImplement(
     {
         foreach (var member in AbstractMembersOf(view))
         {
-            yield return (
+            yield return ResultOf(
                 member,
                 explicitOverrides.Contains(MemberKeyOf(view.Key, member, view.Arguments)) ||
                 (!member.IsStatic && publicMethods.Contains(SignatureOf(member, view.Arguments))));
         }
     }
 
-    if (type.IsAbstract)
-    {
-        yield break;
-    }
-
     // The overrides of the types below the class that the loop is at.
     var overrides = new HashSet<string>();
     foreach (var view in classes)
     {
-        foreach (var member in AbstractMembersOf(view))
+        foreach (var member in type.IsAbstract ? Enumerable.Empty<MethodDefinition>() : AbstractMembersOf(view))
         {
-            yield return (
+            yield return ResultOf(
                 member,
                 explicitOverrides.Contains(MemberKeyOf(view.Key, member, view.Arguments)) ||
                 overrides.Contains(SignatureOf(member, view.Arguments)));
         }
 
-        // A method with a new slot hides the member of the base class, and does not override it.
+        foreach (var member in view.Definition.Methods.Where(method => method.IsVirtual && method.IsFinal))
+        {
+            if (isOfThisBuild(view.Definition) && overrides.Contains(SignatureOf(member, view.Arguments)))
+            {
+                yield return (member, "overrides the final");
+            }
+        }
+
+        // A method with a new slot hides the member of the base class, and does not override it. The
+        // overrides below it are of this method, and not of a member above it.
+        overrides.ExceptWith(view.Definition.Methods
+            .Where(method => method.IsVirtual && method.IsNewSlot)
+            .Select(method => SignatureOf(method, view.Arguments)));
         overrides.UnionWith(view.Definition.Methods
             .Where(method => method.IsVirtual && !method.IsAbstract && !method.IsNewSlot)
             .Select(method => SignatureOf(method, view.Arguments)));
@@ -2042,6 +2062,123 @@ string SignatureOf(MethodReference method, IReadOnlyList<string> arguments) =>
 
 string MemberKeyOf(string typeKey, MethodReference method, IReadOnlyList<string> arguments) =>
     $"{typeKey}::{SignatureOf(method, arguments)}";
+
+// The problems of the uses in the methods of one published type. A reference alone does not tell which
+// type uses it, or that it makes an object. The code of each method does:
+//
+// - Only a type that derives from the owner of a protected member can use it, or a type inside one. The
+//   published assembly can have other uses when the member was public.
+// - No code can make an object of an abstract class. A derived constructor still calls the constructor.
+IEnumerable<string> ProblemsOfUses(
+    TypeDefinition type,
+    Func<IMetadataScope, bool> isChecked,
+    Func<TypeReference, TypeDefinition> definitionOf,
+    string friend)
+{
+    bool DerivesFrom(TypeDefinition derived, TypeDefinition ancestor)
+    {
+        for (var current = derived; current != null;)
+        {
+            if (current == ancestor)
+            {
+                return true;
+            }
+
+            current = current.BaseType == null ? null : definitionOf(current.BaseType);
+        }
+
+        return false;
+    }
+
+    bool CanUseProtectedOf(TypeDefinition ancestor)
+    {
+        for (var current = type; current != null; current = current.DeclaringType)
+        {
+            if (DerivesFrom(current, ancestor))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    var uses = type.Methods
+        .Where(method => method.HasBody)
+        .SelectMany(method => method.Body.Instructions)
+        .Where(instruction => instruction.Operand is MethodReference or FieldReference)
+        .Select(instruction => (
+            Member: (MemberReference)instruction.Operand,
+            IsNew: instruction.OpCode == Mono.Cecil.Cil.OpCodes.Newobj))
+        .Where(use =>
+            use.Member.DeclaringType is not ArrayType &&
+            isChecked(use.Member.DeclaringType?.GetElementType().Scope));
+
+    foreach (var (member, isNew) in uses)
+    {
+        // ProblemOfMember reports a member that does not resolve.
+        IMemberDefinition definition;
+        try
+        {
+            definition = member.Resolve();
+        }
+        catch (Exception)
+        {
+            continue;
+        }
+
+        if (definition == null)
+        {
+            continue;
+        }
+
+        if (isNew && definition.DeclaringType.IsAbstract)
+        {
+            yield return $"type {type.FullName} makes a {definition.DeclaringType.FullName}, which is abstract";
+            continue;
+        }
+
+        // An assembly that sees the internal members does not need to derive for "protected internal", and
+        // does for "private protected".
+        var isProtected = definition switch
+        {
+            MethodDefinition method => method.IsFamily || method.IsFamilyAndAssembly ||
+                                       (method.IsFamilyOrAssembly && !IsFriendOf(method.Module.Assembly, friend)),
+            FieldDefinition field => field.IsFamily || field.IsFamilyAndAssembly ||
+                                     (field.IsFamilyOrAssembly && !IsFriendOf(field.Module.Assembly, friend)),
+            _ => false,
+        };
+
+        if (isProtected && !CanUseProtectedOf(definition.DeclaringType))
+        {
+            yield return $"type {type.FullName} uses {member.FullName}, which is protected";
+        }
+    }
+}
+
+// The problems of the base class and the interfaces of a published type. The runtime refuses to load a
+// type when its base class is sealed, when its base class is an interface now, or when an interface of it
+// is a class now.
+IEnumerable<string> ProblemsOfBases(
+    TypeDefinition type,
+    Func<TypeReference, TypeDefinition> definitionOf,
+    Func<TypeDefinition, bool> isOfThisBuild)
+{
+    var baseType = type.BaseType == null ? null : definitionOf(type.BaseType);
+    if (baseType != null && isOfThisBuild(baseType) && (baseType.IsSealed || baseType.IsInterface))
+    {
+        yield return $"type {type.FullName} derives from {baseType.FullName}, which is " +
+                     (baseType.IsInterface ? "an interface" : "sealed");
+    }
+
+    foreach (var implemented in type.Interfaces.Select(implemented => definitionOf(implemented.InterfaceType)))
+    {
+        if (implemented != null && isOfThisBuild(implemented) && !implemented.IsInterface)
+        {
+            yield return $"type {type.FullName} implements {implemented.FullName}, which is not an interface";
+        }
+    }
+}
 
 // The problem of a reference to a type, or null when it resolves and the referring assembly can see it.
 string ProblemOfType(TypeReference reference, string friend)
@@ -2090,7 +2227,7 @@ string ProblemOfMember(MemberReference reference, string friend)
                     return $"missing method {method.FullName}";
                 }
 
-                return ModifierProblemOf(
+                return SignatureProblemOf(
                     what: $"method {method.FullName}",
                     published: TypesInSignatureOf(method),
                     built: TypesInSignatureOf(methodDefinition)) ?? VisibilityProblemOf(
@@ -2110,7 +2247,14 @@ string ProblemOfMember(MemberReference reference, string friend)
                     return $"missing field {field.FullName}";
                 }
 
-                return ModifierProblemOf(
+                // The compiler puts the value of a constant in the caller. Thus, a reference to the field shows
+                // that it was not a constant, and the runtime finds no field.
+                if (fieldDefinition.IsLiteral)
+                {
+                    return $"field {field.FullName} is a constant";
+                }
+
+                return SignatureProblemOf(
                     what: $"field {field.FullName}",
                     published: new[] { field.FieldType },
                     built: new[] { fieldDefinition.FieldType }) ?? VisibilityProblemOf(
@@ -2133,8 +2277,60 @@ string ProblemOfMember(MemberReference reference, string friend)
     }
 }
 
-IEnumerable<TypeReference> TypesInSignatureOf(MethodReference method) =>
-    method.Parameters.Select(parameter => parameter.ParameterType).Prepend(method.ReturnType);
+IReadOnlyCollection<TypeReference> TypesInSignatureOf(MethodReference method) =>
+    method.Parameters.Select(parameter => parameter.ParameterType).Prepend(method.ReturnType).ToList();
+
+// The problem of a signature that Mono.Cecil finds and the runtime does not, or null.
+string SignatureProblemOf(
+    string what,
+    IReadOnlyCollection<TypeReference> published,
+    IReadOnlyCollection<TypeReference> built) =>
+    ModifierProblemOf(what, published, built) ?? NamedTypeProblemOf(what, published, built);
+
+// The problem of a signature whose types have the same names and are not the same types, or null. Mono.Cecil
+// compares the names. The runtime compares the types themselves, and if each is a class or a structure.
+//
+// The check compares the assemblies of a type only when one of the two is of this repository. It cannot
+// follow the type forwards of a different package, thus a type that such a package moved gives no report.
+string NamedTypeProblemOf(
+    string what,
+    IEnumerable<TypeReference> published,
+    IEnumerable<TypeReference> built)
+{
+    foreach (var (before, now) in published.SelectMany(NamedTypesIn).Zip(built.SelectMany(NamedTypesIn)))
+    {
+        var (ownerBefore, ownerNow) = (OwnerOf(before), OwnerOf(now));
+        if (ownerBefore != ownerNow &&
+            (IsAssemblyOfThisRepository(ownerBefore) || IsAssemblyOfThisRepository(ownerNow)))
+        {
+            return $"{what} has {before.FullName} of {ownerBefore} in the published reference, and of " +
+                   $"{ownerNow} in this build";
+        }
+
+        if (before.IsValueType != now.IsValueType)
+        {
+            return $"{what} has {before.FullName} as a {(before.IsValueType ? "structure" : "class")} in the " +
+                   $"published reference, and as a {(now.IsValueType ? "structure" : "class")} in this build";
+        }
+    }
+
+    return null;
+}
+
+// Each type with a name in a type, from the outside in. A type parameter has no name of its own.
+IEnumerable<TypeReference> NamedTypesIn(TypeReference type) =>
+    type switch
+    {
+        GenericParameter => Enumerable.Empty<TypeReference>(),
+        GenericInstanceType instance =>
+            instance.GenericArguments.SelectMany(NamedTypesIn).Prepend(instance.ElementType),
+        FunctionPointerType function => function.Parameters
+            .Select(parameter => parameter.ParameterType)
+            .Prepend(function.ReturnType)
+            .SelectMany(NamedTypesIn),
+        TypeSpecification specification => NamedTypesIn(specification.ElementType),
+        _ => new[] { type },
+    };
 
 // The problem of a signature whose modifiers are not the same in the published assembly and in this
 // build, or null. A modifier is a type that the compiler puts in a signature as a mark, such as
@@ -2208,6 +2404,14 @@ Visibility VisibilityOf(TypeDefinition type)
     return own > outer ? own : outer;
 }
 
+// True when an assembly names friend in InternalsVisibleTo.
+bool IsFriendOf(AssemblyDefinition owner, string friend) =>
+    owner.CustomAttributes
+        .Where(attribute =>
+            attribute.AttributeType.FullName == "System.Runtime.CompilerServices.InternalsVisibleToAttribute")
+        .Select(attribute => attribute.ConstructorArguments[0].Value as string ?? string.Empty)
+        .Any(name => string.Equals(name.Split(',')[0].Trim(), friend, StringComparison.OrdinalIgnoreCase));
+
 // Null when the assembly named friend can see a type or a member, or else the reason that it cannot. An
 // internal one is visible only when its assembly names friend in InternalsVisibleTo.
 string VisibilityProblemOf(string what, Visibility visibility, AssemblyDefinition owner, string friend)
@@ -2219,12 +2423,7 @@ string VisibilityProblemOf(string what, Visibility visibility, AssemblyDefinitio
         case Visibility.Private:
             return $"{what} is private";
         default:
-            var granted = owner.CustomAttributes
-                .Where(attribute =>
-                    attribute.AttributeType.FullName == "System.Runtime.CompilerServices.InternalsVisibleToAttribute")
-                .Select(attribute => attribute.ConstructorArguments[0].Value as string ?? string.Empty)
-                .Any(name => string.Equals(name.Split(',')[0].Trim(), friend, StringComparison.OrdinalIgnoreCase));
-            return granted
+            return IsFriendOf(owner, friend)
                 ? null
                 : $"{what} is internal, and {owner.Name.Name} does not name {friend} in InternalsVisibleTo";
     }
