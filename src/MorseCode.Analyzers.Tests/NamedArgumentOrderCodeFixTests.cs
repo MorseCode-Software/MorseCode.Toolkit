@@ -617,6 +617,59 @@ internal sealed class NamedArgumentOrderCodeFixTests
         await Assert.That(offers).IsEmpty();
     }
 
+    // An argument that calls a local function runs its body, and the compiler follows the variables through that
+    // body. Thus, a write or a read there counts as one in the argument, also through a second local function. The
+    // result of the fix did not compile for the first six samples (CS0165). A local function that goes to a
+    // delegate counts too, because the compiler needs a value for each variable that it reads at that place. The
+    // last two samples show that a walk through functions that call themselves or each other ends.
+    [Test]
+    [Arguments("int n; result = Calls.Pair(b: Set(), a: n); int Set() { n = 5; return 1; }")]
+    [Arguments("int n; result = Calls.Pair(b: Outer(), a: n); int Outer() => Set(); int Set() { n = 5; return 1; }")]
+    [Arguments("int n; result = Calls.Pair(b: Set(), a: Get()); int Set() { n = 5; return 1; } int Get() => n;")]
+    [Arguments("int n; result = Calls.Pair(b: n = 5, a: Get()); int Get() => n;")]
+    [Arguments("int n; result = Calls.Pair(b: n = 5, a: Calls.Use(0, Get)); int Get() => n;")]
+    [Arguments("int n; result = Calls.Pair(b: Set<int>(), a: n); int Set<T>() { n = 5; return 1; }")]
+    [Arguments("int n = 1; result = Calls.Pair(b: Down(2), a: n); int Down(int v) => v == 0 ? n = 5 : Down(v - 1);")]
+    [Arguments(
+        "int n = 1; result = Calls.Pair(b: Even(2), a: n); "
+        + "int Even(int v) => v == 0 ? 1 : Odd(v - 1); int Odd(int v) => v == 0 ? n = 5 : Even(v - 1);")]
+    public async Task NoFixIsOfferedWhenALocalFunctionUsesAVariableThatADifferentArgumentUses(string statements)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: "        " + statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // A local function that writes no variable from outside its body does not stop the fix. Its own parameters and
+    // variables are not the ones of the call, also when they have the same name.
+    [Test]
+    [Arguments("Format(n)", "static int Format(int v) => v + 1;")]
+    [Arguments("Format(n)", "static int Format(int n) { n++; return n; }")]
+    [Arguments("Format()", "static int Format() { int n = 1; n++; return n; }")]
+    [Arguments("Format()", "int Format() => n + 1;")]
+    [Arguments("Format()", "int Format() { m = 5; return m; }")]
+    [Arguments("Format(2)", "static int Format(int v) => v == 0 ? 0 : Format(v - 1);")]
+    [Arguments(
+        "Format(2)",
+        "static int Format(int v) => v == 0 ? 1 : Other(v - 1); static int Other(int v) => v == 0 ? 0 : Format(v - 1);")]
+    public async Task ALocalFunctionThatWritesNoVariableOfADifferentArgumentGetsTheFix(string call, string function)
+    {
+        string body = $"        int n = 1; int m = 2; result = Calls.Pair(b: {call}, a: n) + m; {function}";
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => (offer.Key ?? string.Empty, offer.Result)))
+            .IsEquivalentTo(
+                expected:
+                [
+                    (ChangesEvaluationKey,
+                        Source(body: body.Replace(oldValue: $"b: {call}, a: n", newValue: $"a: n, b: {call}")))
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // No other argument names the variable that the first call writes, thus no read can come before the write,
     // and the call gets its fix. The second call writes a field of an object, which is not a name alone. The third
     // call writes a field of an object that a struct local refers to. That write does not write the local.

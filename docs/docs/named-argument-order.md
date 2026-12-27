@@ -126,7 +126,10 @@ The fix isn't offered when one argument declares a variable, as `out int value` 
 argument uses it, because a new order could put the use first. The same holds when one argument
 writes a variable that another names: with `count = 5`, `count += 5`, `count++`, `out count`, or
 `ref count`, also inside a call in the argument. A new order could read `count` before it's written,
-and that doesn't compile when `count` has no value before the call. Writing a field of a local or a
+and that doesn't compile when `count` has no value before the call. From version 0.1.4, what a local
+function does with a variable from outside it counts as part of each argument that calls it or passes
+it on. So `Pair(b: Set(), a: count)` gets no fix when `Set` is a local function that writes `count`,
+and it does when `Set` writes nothing outside its body. Writing a field of a local or a
 parameter whose type is a struct, such as `point.X = 5`, counts as writing `point`, also through a
 field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't.
 From version 0.1.4, neither does a member that an object initializer, a `with` expression, or an

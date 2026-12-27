@@ -211,16 +211,72 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     {
         HashSet<string> set =
         [
-            .. argument.DescendantNodesAndSelf()
-                .SelectMany(selector: node => NamesThatItSets(model: model, node: node))
+            .. NamesOf(model: model, argument: argument, namesIn: node => NamesThatItSets(model: model, node: node))
         ];
 
         return set.Count > 0
                && arguments
                    .Where(predicate: other => other != argument)
-                   .SelectMany(selector: static other => other.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                   .Any(predicate: name => !NamesAMember(name: name) && set.Contains(item: name.Identifier.ValueText));
+                   .SelectMany(selector: other => NamesOf(model: model, argument: other, namesIn: NamesThatItUses))
+                   .Any(predicate: set.Contains);
     }
+
+    // The names that a function finds in an argument, and in the local functions that the argument names. The
+    // compiler follows the variables through a local function that the argument calls. A body can have variables of
+    // its own with the same names, thus only a variable from outside it counts there.
+    private static IEnumerable<string> NamesOf(
+        SemanticModel model,
+        SyntaxNode argument,
+        System.Func<SyntaxNode, IEnumerable<SyntaxToken>> namesIn) =>
+        argument.DescendantNodesAndSelf()
+            .SelectMany(selector: namesIn)
+            .Concat(
+                second: LocalFunctionsOf(model: model, argument: argument)
+                    .SelectMany(
+                        selector: function =>
+                            function.DescendantNodes()
+                                .SelectMany(selector: namesIn)
+                                .Where(
+                                    predicate: name =>
+                                        IsVariableFromOutside(model: model, name: name, function: function))))
+            .Select(selector: static name => name.ValueText);
+
+    // The local functions that an argument names, and those that their bodies name. The set stops the walk at a
+    // function that calls itself. A function that goes to a delegate, and has no call, counts too. The compiler needs
+    // a value there for each variable that it reads, and a lambda in the argument counts in the same way.
+    private static HashSet<SyntaxNode> LocalFunctionsOf(SemanticModel model, SyntaxNode argument)
+    {
+        HashSet<SyntaxNode> functions = [];
+        Queue<SyntaxNode> toRead = new([argument]);
+
+        while (toRead.Count > 0)
+        {
+            foreach (SyntaxNode function in toRead.Dequeue()
+                         .DescendantNodes()
+                         .OfType<SimpleNameSyntax>()
+                         .Select(selector: name => model.GetSymbolInfo(expression: name).Symbol)
+                         .OfType<IMethodSymbol>()
+                         .Where(predicate: static method => method.MethodKind == MethodKind.LocalFunction)
+                         .SelectMany(selector: static method => method.DeclaringSyntaxReferences)
+                         .Select(selector: static reference => reference.GetSyntax())
+                         .Where(predicate: functions.Add))
+            {
+                toRead.Enqueue(item: function);
+            }
+        }
+
+        return functions;
+    }
+
+    private static bool IsVariableFromOutside(SemanticModel model, SyntaxToken name, SyntaxNode function) =>
+        name.Parent is IdentifierNameSyntax identifier
+        && model.GetSymbolInfo(expression: identifier).Symbol
+            is { Kind: SymbolKind.Local or SymbolKind.Parameter } variable
+        && !variable.DeclaringSyntaxReferences.Any(
+            predicate: declaration => function.Span.Contains(span: declaration.Span));
+
+    private static IEnumerable<SyntaxToken> NamesThatItUses(SyntaxNode node) =>
+        node is IdentifierNameSyntax name && !NamesAMember(name: name) ? [name.Identifier] : [];
 
     // True for a name that reads no variable. A name before a colon is the name of a parameter or a member. A name
     // before an equals sign in an anonymous object, or in an initializer, is a member of the object that it makes.
@@ -241,10 +297,10 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     // The names of the variables that a node declares or writes. A write is an assignment, a compound
     // assignment, an increment, a decrement, or an argument with out or ref. The check compares only names.
     // Thus, each name alone counts, also the name of a field. A member of an object does not count.
-    private static IEnumerable<string> NamesThatItSets(SemanticModel model, SyntaxNode node) =>
+    private static IEnumerable<SyntaxToken> NamesThatItSets(SemanticModel model, SyntaxNode node) =>
         node switch
         {
-            SingleVariableDesignationSyntax designation => [designation.Identifier.ValueText],
+            SingleVariableDesignationSyntax designation => [designation.Identifier],
             AssignmentExpressionSyntax assignment when SetsAMember(assignment: assignment) => [],
             AssignmentExpressionSyntax assignment => NamesIn(model: model, target: assignment.Left),
             PrefixUnaryExpressionSyntax prefix
@@ -264,11 +320,11 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
 
     // The names in the target of a write: a name alone, also in parentheses, and each such name of a tuple. A
     // field of a struct local or a struct parameter gives the name of that variable. A discard is no variable.
-    private static IEnumerable<string> NamesIn(SemanticModel model, ExpressionSyntax target) =>
+    private static IEnumerable<SyntaxToken> NamesIn(SemanticModel model, ExpressionSyntax target) =>
         target switch
         {
             IdentifierNameSyntax name when model.GetSymbolInfo(expression: name).Symbol is IDiscardSymbol => [],
-            IdentifierNameSyntax name => [name.Identifier.ValueText],
+            IdentifierNameSyntax name => [name.Identifier],
             ParenthesizedExpressionSyntax parenthesized => NamesIn(model: model, target: parenthesized.Expression),
             TupleExpressionSyntax tuple =>
                 tuple.Arguments.SelectMany(selector: element => NamesIn(model: model, target: element.Expression)),
@@ -281,7 +337,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     // Thus, a write to such a field can be the first write to the variable. The new order can then put a read of
     // the variable before it (CS0170). A field of an object is not part of the variable, thus the walk stops at
     // a reference type.
-    private static IEnumerable<string> VariableOfFields(SemanticModel model, ExpressionSyntax receiver) =>
+    private static IEnumerable<SyntaxToken> VariableOfFields(SemanticModel model, ExpressionSyntax receiver) =>
         receiver switch
         {
             ParenthesizedExpressionSyntax parenthesized =>
@@ -289,7 +345,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
             IdentifierNameSyntax name
                 when model.GetSymbolInfo(expression: name).Symbol
                     is ILocalSymbol { Type.IsValueType: true } or IParameterSymbol { Type.IsValueType: true } =>
-                [name.Identifier.ValueText],
+                [name.Identifier],
             MemberAccessExpressionSyntax access
                 when access.IsKind(kind: SyntaxKind.SimpleMemberAccessExpression)
                      && model.GetSymbolInfo(expression: access).Symbol is IFieldSymbol { Type.IsValueType: true } =>
