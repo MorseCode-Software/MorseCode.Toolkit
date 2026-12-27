@@ -33,8 +33,8 @@ so.
 The control has a position for every item in the whole list. That gives you a scroll bar of the
 right length, a scroll area of the right size, and a working `ScrollIntoView`, as with any list.
 
-The control's panel, `VirtualizingRowPanel`, makes containers only for the positions that are on
-screen. The control watches those containers and reports two ranges in one value: the positions on
+The control's panel, `VirtualizingRowPanel`, makes containers for the positions that are on screen,
+and not for the whole list. The control watches those containers and reports two ranges in one value: the positions on
 screen, and a wider range that it wants rows for. Your view model turns the wider range into rows
 and hands them back: the rows, and the position of the first one. The control shows each row at its
 position. A position that has no row yet shows the `PlaceholderTemplate` instead, until the rows
