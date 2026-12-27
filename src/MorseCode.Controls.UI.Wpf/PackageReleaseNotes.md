@@ -4,8 +4,10 @@ Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scrol
 shows each row. It made containers for one length of the window only, and the other rows could not
 come. That was a ListBox with ScrollViewer.CanContentScroll set to False, a list with the scroll bar
 of its direction off inside a parent that gives no limit, and an items control whose template has no
-scroll viewer. Such a list now makes a container for each row, as the panel of WPF does there. A
-list that its own scroll viewer scrolls does not change.
+scroll viewer. Such a list now makes a container for each row, as the panel of WPF does there.
+ScrollIntoView on such a list scrolls the scroll viewer around it. A list that its own scroll viewer
+scrolls does not change. A long list in such a place can take much longer to show than before. Give
+it a limited height, so that it scrolls and makes containers only for the rows on the screen.
 
 Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it is when the row
 comes into view. A click on a row taller than the screen scrolled back to the top of that row, and
