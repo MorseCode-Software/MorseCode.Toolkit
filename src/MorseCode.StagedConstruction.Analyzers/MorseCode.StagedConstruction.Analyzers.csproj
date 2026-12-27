@@ -46,6 +46,7 @@
         <Compile Include="Continuation.cs"/>
         <Compile Include="ContinuationAnalyzer.cs"/>
         <Compile Include="ContinuationRules.cs"/>
+        <Compile Include="FlowGraph.cs"/>
         <Compile Include="KnownSymbols.cs"/>
         <Compile Include="LocalRead.cs"/>
         <Compile Include="LocalValues.cs"/>
