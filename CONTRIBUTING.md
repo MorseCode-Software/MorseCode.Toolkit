@@ -466,12 +466,31 @@ the base selects from its own record of selected items, which can hold an item f
 A combo box that selects by `SelectedValue` starts no batch. `EndInit()` clears `SelectedValue` when it
 applies the list, and it loses a value that arrived during the batch.
 
+In a combo box that binds both, an item that the view model sets starts a batch, because it can arrive
+before its list. A value that the binding of `SelectedItem` gives back in the middle of a change does
+not. A batch that started there would run into the rest of that change. Avalonia 11 then throws, and the
+binding hides the exception, so the selection would be lost with no sign. A new list starts no batch
+there, so nothing gives the base the item. The base's record can then hold the old item together with
+the selected one, and a later list that has only the old one would select it. The control therefore
+takes each other item out of the record before the list applies.
+
+A new list starts no batch in a combo box that binds `SelectedIndex` and not `SelectedItem`. The base's
+index would stay as it is until the end of the batch. A view model that then sets the same number for the
+new list changes nothing, and the end of the batch looks for the old item, which the new list may not
+have.
+
 A combo box that selects by `SelectedItem` can still have a view that reads `SelectedValue`. The base
 finds that value again only when the selected item changes, so a new list that still has the item
 would leave it `null`. After `EndInit()`, the control hands the base a change of
 `SelectedValueBinding` to the binding it already has, which makes the base find the value and leaves
 the selection alone. Setting `SelectedValue` would not do: the base then selects the first item with
 that value.
+
+When a new list has an object that is equal to the old selected item, the base's selection goes from the
+one object to the other in one step. Avalonia's setter of `SelectionBoxItem`, which is what the closed box
+shows, ignores a value that is equal to the one it has, so the box would go on showing the old object.
+After `EndInit()`, the control sets that property to `null` and then to the item. Taking the selection
+through `null` would work too, but a two-way binding of `SelectedIndex` would then write `-1`.
 
 The setter of the control's property starts the batch before the value reaches the base. A binding
 sets the value through whichever of the two properties it was created with. The property hides the

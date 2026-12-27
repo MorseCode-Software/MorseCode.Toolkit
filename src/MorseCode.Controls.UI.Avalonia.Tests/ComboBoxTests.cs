@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -9,6 +10,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using TUnit.Assertions;
@@ -162,6 +164,131 @@ public sealed class ComboBoxTests
                 await Assert.That(model.Selected).IsSameReferenceAs(expected: newItem);
             });
 
+    // Avalonia does not change what the box shows when the new item is equal to the old one. A view model that loads
+    // its list again can change the text of the selected item and not its id, and the box must then show the new text.
+    // The position of the item does not change, thus a binding of SelectedIndex must get nothing.
+    [Test]
+    [MatrixDataSource]
+    public Task TheBoxShowsAnEqualItemOfANewList(
+        [Matrix(ItemView.Text, ItemView.ItemTemplate, ItemView.RecyclingItemTemplate, ItemView.DisplayMember)]
+        ItemView view,
+        [Matrix(true, false)] bool setsTheSelectedItem,
+        [Matrix(true, false)] bool isOpen) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Person newItem = new(id: 2, name: "Robert");
+                Person[] oldItems = [new(id: 1, name: "Ann"), new(id: 2, name: "Bob")];
+                Person[] newItems = [new(id: 1, name: "Ann"), newItem];
+                ComboBox box = new() { ItemsSource = oldItems, SelectedItem = oldItems[1] };
+                SetItemView(box: box, view: view);
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                box.IsDropDownOpen = isOpen;
+                window.UpdateLayout();
+                string? textAtTheStart = ShownText(box: box);
+                List<int> indexes = [];
+
+                box.PropertyChanged +=
+                    (_, change) =>
+                    {
+                        if (change.Property == SelectingItemsControl.SelectedIndexProperty)
+                        {
+                            indexes.Add(item: change.GetNewValue<int>());
+                        }
+                    };
+
+                box.ItemsSource = newItems;
+
+                if (setsTheSelectedItem)
+                {
+                    box.SelectedItem = newItem;
+                }
+
+                Shown.Settle();
+                window.UpdateLayout();
+                string? textAfterTheList = ShownText(box: box);
+                window.Close();
+
+                await Assert.That(textAtTheStart).IsEqualTo(expected: "Bob");
+                await Assert.That(box.SelectedItem).IsSameReferenceAs(expected: newItem);
+                await Assert.That(textAfterTheList).IsEqualTo(expected: "Robert");
+                await Assert.That(indexes).IsEmpty();
+            });
+
+    // The selection goes from an item to an equal one of the same list, with no step between.
+    [Test]
+    [Arguments("Index")]
+    [Arguments("Value")]
+    public Task TheBoxShowsAnEqualItemOfTheSameList(string path) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                Person[] items = [new(id: 1, name: "Ann"), new(id: 2, name: "Bob"), new(id: 2, name: "Robert")];
+                AnnouncingModel model = new() { Items = items, Index = 1, Value = items[1] };
+                ComboBox box = new() { DataContext = model };
+
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                box.Bind(
+                    property: path == "Index"
+                        ? SelectingItemsControl.SelectedIndexProperty
+                        : SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: path) { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                window.UpdateLayout();
+                string? textAtTheStart = ShownText(box: box);
+
+                box.SelectedIndex = 2;
+                Shown.Settle();
+                window.UpdateLayout();
+                string? textAfterTheSelection = ShownText(box: box);
+                window.Close();
+
+                await Assert.That(textAtTheStart).IsEqualTo(expected: "Bob");
+                await Assert.That(box.SelectedItem).IsSameReferenceAs(expected: items[2]);
+                await Assert.That(textAfterTheSelection).IsEqualTo(expected: "Robert");
+            });
+
+    // The binding of the list comes before the one of the item. The record of the base must have the first item.
+    [Test]
+    public Task ANewListKeepsTheItemWhenTheValueIsBoundBeforeTheListAndTheItem() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                AnnouncingModel model = new() { Items = ["A", "B"], Item = "B", Value = "B" };
+                ComboBox box = new() { DataContext = model };
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: "Value") { Mode = BindingMode.TwoWay });
+
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                box.Bind(
+                    property: ComboBox.SelectedItemProperty,
+                    binding: new ReflectionBinding(path: "Item") { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                object? itemAtTheStart = box.SelectedItem;
+
+                PostTogether(() => model.Items = ["C", "B"]);
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemAtTheStart).IsEqualTo(expected: "B");
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(model.Item).IsEqualTo(expected: "B");
+                await Assert.That(model.Value).IsEqualTo(expected: "B");
+            });
+
     // Avalonia keeps its own record of the selected items, and an item of an earlier list can stay in it. A
     // later list that has the item again then selects it, although the view model has no selected item.
     [Test]
@@ -200,6 +327,192 @@ public sealed class ComboBoxTests
 
                 await Assert.That(shown.Box.SelectedItem).IsNull();
                 await Assert.That(model.Selected).IsNull();
+            });
+
+    // The view model selects no item on purpose. An index that code set before that does not come back.
+    [Test]
+    [Arguments(new[] { "A", "B" }, true)]
+    [Arguments(new[] { "C", "B" }, true)]
+    [Arguments(new[] { "C", "B" }, false)]
+    [Arguments(new[] { "C", "D" }, true)]
+    public Task ANullOfTheViewModelSelectsNothingAfterCodeSetTheIndex(string[] newItems, bool listFirst) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "A");
+                using Shown shown = Shown.InCode(model: model);
+                shown.Box.SelectedIndex = 1;
+                Shown.Settle();
+                string? selectedByTheIndex = model.Selected;
+                model.Writes.Clear();
+
+                Change items = Change.Items(newItems);
+                Change selected = Change.Selected(value: null);
+                model.Post(listFirst ? [items, selected] : [selected, items]);
+                Shown.Settle();
+
+                await Assert.That(selectedByTheIndex).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.SelectedIndex).IsEqualTo(expected: -1);
+                await Assert.That(model.Writes).IsEmpty();
+            });
+
+    // The view model gives the same number again, for a different item.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task TheSameIndexAfterANewListSelectsItsItem(bool isTogether) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "A");
+                SelectionModel indexModel = new(items: [], selected: "1");
+                ComboBox box = new();
+
+                box.Bind(
+                    property: ItemsControl.ItemsSourceProperty,
+                    binding: new ReflectionBinding(path: "Items") { Source = model });
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedIndexProperty,
+                    binding: new ReflectionBinding(path: "Selected")
+                    {
+                        Source = indexModel,
+                        Mode = BindingMode.TwoWay
+                    });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                Action[] changes =
+                    [() => model.SetItems(items: ["C", "D"]), () => indexModel.SetSelected(value: "1")];
+
+                if (isTogether)
+                {
+                    PostTogether(changes: changes);
+                }
+                else
+                {
+                    foreach (Action change in changes)
+                    {
+                        PostTogether(change);
+                        Shown.Settle();
+                    }
+                }
+
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "D");
+                await Assert.That(box.SelectedIndex).IsEqualTo(expected: 1);
+                await Assert.That(indexModel.Selected).IsEqualTo(expected: "1");
+            });
+
+    // A row can be null, and the user can select it. The selected item is then null, and the index is not -1. The null row
+    // of the new list is at another index, and the item that was selected first is there too.
+    [Test]
+    [Arguments("Index")]
+    [Arguments("Value")]
+    public Task ANullRowThatTheUserSelectedStaysSelectedInANewListThatHasOne(string path) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                AnnouncingModel model = new() { Index = 1, Value = "A" };
+                ComboBox box = new() { DataContext = model, ItemsSource = new[] { null, "A", "B" } };
+
+                box.Bind(
+                    property: path == "Index"
+                        ? SelectingItemsControl.SelectedIndexProperty
+                        : SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: path) { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                object? itemAtTheStart = box.SelectedItem;
+
+                box.SelectedIndex = 0;
+                Shown.Settle();
+
+                int indexOfTheUser = box.SelectedIndex;
+
+                box.ItemsSource = new[] { "A", "C", null };
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemAtTheStart).IsEqualTo(expected: "A");
+                await Assert.That(indexOfTheUser).IsEqualTo(expected: 0);
+                await Assert.That(box.SelectedItem).IsNull();
+                await Assert.That(box.SelectedIndex).IsEqualTo(expected: 2);
+            });
+
+    // The index waits for the first list. The list of such a combo box starts no batch.
+    [Test]
+    public Task AnIndexThatIsBoundBeforeTheListComesSelectsItsItem() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                AnnouncingModel indexModel = new() { Index = 1 };
+                string[] firstItems = ["A", "B"];
+                string[] nextItems = ["C", "B"];
+                ComboBox box = new();
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedIndexProperty,
+                    binding: new ReflectionBinding(path: "Index") { Source = indexModel, Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                box.ItemsSource = firstItems;
+                Shown.Settle();
+
+                object? itemOfTheFirstList = box.SelectedItem;
+
+                box.ItemsSource = nextItems;
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemOfTheFirstList).IsEqualTo(expected: "B");
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(indexModel.Index).IsEqualTo(expected: 1);
+            });
+
+    // XAML can set the index as a value, and the list comes later, with the data context.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AnIndexThatIsSetBeforeTheListSelectsItsItem(bool isInXaml) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                ComboBox box = new();
+
+                // XAML sets the properties of a control between these two calls.
+                if (isInXaml)
+                {
+                    box.BeginInit();
+                }
+
+                box.SelectedIndex = 1;
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                if (isInXaml)
+                {
+                    box.EndInit();
+                }
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                box.DataContext = new SelectionModel(items: ["A", "B"], selected: "A");
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(box.SelectedIndex).IsEqualTo(expected: 1);
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "B");
             });
 
     [Test]
@@ -471,6 +784,154 @@ public sealed class ComboBoxTests
                 await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "C");
             });
 
+    // The binding of SelectedItem gives the value back while Avalonia changes its selection. A batch that starts at
+    // that time and ends when SelectedValue changes stops the change of the list, and the view model loses its item.
+    [Test]
+    [Arguments(BindingMode.TwoWay)]
+    [Arguments(BindingMode.OneWayToSource)]
+    public Task AListThatStillHasTheItemKeepsItWhenTheItemAndTheValueAreBound(BindingMode valueMode) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A", "B"], selected: "B");
+                SelectionModel valueModel = new(items: [], selected: "B");
+                using Shown shown = Shown.InCode(model: model);
+
+                shown.Box.Bind(
+                    property: SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: "Selected") { Source = valueModel, Mode = valueMode });
+
+                Shown.Settle();
+                model.Post(Change.Items("C", "B"));
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.ItemCount).IsEqualTo(expected: 2);
+                await Assert.That(model.Selected).IsEqualTo(expected: "B");
+                await Assert.That(valueModel.Selected).IsEqualTo(expected: "B");
+            });
+
+    // The item waits for its list also when SelectedValue has a binding.
+    [Test]
+    [Arguments(BindingMode.TwoWay, true)]
+    [Arguments(BindingMode.TwoWay, false)]
+    [Arguments(BindingMode.OneWayToSource, true)]
+    [Arguments(BindingMode.OneWayToSource, false)]
+    public Task AnItemBeforeItsListIsKeptWhenTheItemAndTheValueAreBound(BindingMode valueMode, bool isListEmpty) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: isListEmpty ? [] : ["A"], selected: "A");
+                SelectionModel valueModel = new(items: [], selected: "A");
+                using Shown shown = ShownWithValue(model: model, valueModel: valueModel, valueMode: valueMode);
+
+                model.Post(Change.Selected(value: "B"), Change.Items("C", "B"));
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(model.Selected).IsEqualTo(expected: "B");
+                await Assert.That(valueModel.Selected).IsEqualTo(expected: "B");
+            });
+
+    // The value must not end the wait of the item.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public Task AnItemAndAValueBeforeTheirListAreKept(bool isItemFirst) =>
+        TestApplication.Run(
+            test: async () =>
+            {
+                SelectionModel model = new(items: ["A"], selected: "A");
+                SelectionModel valueModel = new(items: [], selected: "A");
+
+                using Shown shown =
+                    ShownWithValue(model: model, valueModel: valueModel, valueMode: BindingMode.TwoWay);
+
+                PostTogether(
+                    isItemFirst
+                        ? () => model.SetSelected(value: "B")
+                        : () => valueModel.SetSelected(value: "B"),
+                    isItemFirst
+                        ? () => valueModel.SetSelected(value: "B")
+                        : () => model.SetSelected(value: "B"),
+                    () => model.SetItems(items: ["C", "B"]));
+
+                Shown.Settle();
+
+                await Assert.That(shown.Box.SelectedItem).IsEqualTo(expected: "B");
+                await Assert.That(shown.Box.SelectedValue).IsEqualTo(expected: "B");
+                await Assert.That(model.Selected).IsEqualTo(expected: "B");
+                await Assert.That(valueModel.Selected).IsEqualTo(expected: "B");
+            });
+
+    // The base keeps a record of the items that it selected. After the first change, that record has both items. That
+    // needs a view model that also announces the values that the view writes, and an old item at another index.
+    [Test]
+    public Task AnItemThatWasSelectedEarlierIsNotSelectedAgainWhenTheItemAndTheValueAreBound() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                AnnouncingModel model = new() { Items = ["A", "B"], Item = "B", Value = "B" };
+                ComboBox box = new() { DataContext = model };
+
+                box.Bind(property: ItemsControl.ItemsSourceProperty, binding: new ReflectionBinding(path: "Items"));
+
+                box.Bind(
+                    property: ComboBox.SelectedItemProperty,
+                    binding: new ReflectionBinding(path: "Item") { Mode = BindingMode.TwoWay });
+
+                box.Bind(
+                    property: SelectingItemsControl.SelectedValueProperty,
+                    binding: new ReflectionBinding(path: "Value") { Mode = BindingMode.TwoWay });
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+
+                PostTogether(
+                    () => model.Item = "C",
+                    () => model.Value = "C",
+                    () => model.Items = ["C", "D", "B"]);
+
+                Shown.Settle();
+
+                object? itemBefore = box.SelectedItem;
+
+                PostTogether(() => model.Items = ["A", "B"]);
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(itemBefore).IsEqualTo(expected: "C");
+                await Assert.That(box.SelectedItem).IsNull();
+                await Assert.That(model.Item).IsNull();
+                await Assert.That(model.Value).IsNull();
+            });
+
+    // Code sets the item, and no binding of SelectedValue is there. The item then waits for its list.
+    [Test]
+    public Task AnItemThatCodeSetsBeforeItsListIsKeptWithASelectedValueBinding() =>
+        TestApplication.Run(
+            test: static async () =>
+            {
+                string[] items = ["A", "B"];
+                string[] newItems = ["C", "D"];
+
+                ComboBox box = new()
+                {
+                    SelectedValueBinding = new ReflectionBinding(path: "."), ItemsSource = items, SelectedItem = "B"
+                };
+
+                Window window = new() { Content = box, Width = 300, Height = 200 };
+                window.Show();
+                Shown.Settle();
+                box.SelectedItem = "D";
+                box.ItemsSource = newItems;
+                Shown.Settle();
+                window.Close();
+
+                await Assert.That(box.SelectedItem).IsEqualTo(expected: "D");
+            });
+
     [Test]
     public Task AComboBoxThatSelectsByItemBatchesAlsoWithASelectedValueBinding() =>
         TestApplication.Run(
@@ -672,6 +1133,127 @@ public sealed class ComboBoxTests
         window.Close();
 
         return (Opened: opened, Settled: settled);
+    }
+
+    // The text that the closed box draws.
+    private static string? ShownText(Visual box) =>
+        box.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(predicate: static text => text.IsVisible)?.Text;
+
+    private static void SetItemView(ItemsControl box, ItemView view)
+    {
+        switch (view)
+        {
+            case ItemView.ItemTemplate or ItemView.RecyclingItemTemplate:
+                box.ItemTemplate = new FuncDataTemplate<Person>(
+                    build: static (_, _) =>
+                        new TextBlock
+                        {
+                            [!TextBlock.TextProperty] = new ReflectionBinding(path: nameof(Person.Name))
+                        },
+                    supportsRecycling: view == ItemView.RecyclingItemTemplate);
+
+                break;
+            case ItemView.DisplayMember:
+                box.DisplayMemberBinding = new ReflectionBinding(path: nameof(Person.Name));
+
+                break;
+        }
+    }
+
+    // How the box shows an item. A template that supports recycling keeps its view and gives it the new item.
+    public enum ItemView
+    {
+        Text,
+        ItemTemplate,
+        RecyclingItemTemplate,
+        DisplayMember
+    }
+
+    // Two persons with one id are equal, also when their names are different.
+    private sealed class Person(in int id, in string name)
+    {
+        private readonly int id = id;
+
+        public string Name { get; } = name;
+
+        public override bool Equals(object? obj) => obj is Person other && other.id == this.id;
+
+        public override int GetHashCode() => this.id;
+
+        public override string ToString() => this.Name;
+    }
+
+    private static Shown ShownWithValue(SelectionModel model, SelectionModel valueModel, BindingMode valueMode)
+    {
+        Shown shown = Shown.InCode(model: model);
+
+        shown.Box.Bind(
+            property: SelectingItemsControl.SelectedValueProperty,
+            binding: new ReflectionBinding(path: "Selected") { Source = valueModel, Mode = valueMode });
+
+        Shown.Settle();
+
+        return shown;
+    }
+
+    // Makes changes of two models in one item of the dispatcher.
+    private static void PostTogether(params IReadOnlyList<Action> changes) =>
+        Dispatcher.UIThread.Post(
+            action: () =>
+            {
+                foreach (Action change in changes)
+                {
+                    change();
+                }
+            });
+
+    // ReSharper disable once InheritdocConsiderUsage - A nested model of the tests has no documentation.
+    private sealed class AnnouncingModel : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public IReadOnlyList<object> Items
+        {
+            get;
+            set
+            {
+                field = value;
+                this.Announce(property: nameof(this.Items));
+            }
+        } = [];
+
+        public object? Item
+        {
+            get;
+            set
+            {
+                field = value;
+                this.Announce(property: nameof(this.Item));
+            }
+        }
+
+        public object? Value
+        {
+            get;
+            set
+            {
+                field = value;
+                this.Announce(property: nameof(this.Value));
+            }
+        }
+
+        public int Index
+        {
+            get;
+            init
+            {
+                field = value;
+                this.Announce(property: nameof(this.Index));
+            }
+        }
+
+        private void Announce(string property) =>
+            this.PropertyChanged?.Invoke(sender: this, e: new PropertyChangedEventArgs(propertyName: property));
     }
 
     private sealed class VersionModel

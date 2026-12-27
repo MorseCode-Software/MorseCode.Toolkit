@@ -44,10 +44,16 @@ application gives to `ComboBox` applies to it too.
 A `<ComboBox>` with no prefix in a view is the framework's, so a search for `<ComboBox` finds any
 that were missed.
 
-### Styles in WPF
+### Styles
 
-The control always takes the style for WPF's `ComboBox`. An implicit style whose `TargetType` is
-`mc:ComboBox` has no effect. To give the control a style of its own, set its `Style` property.
+The control always takes the style of the framework's `ComboBox`, and a style for the type of this
+control has no effect:
+
+- **Avalonia**: the selectors `mc|ComboBox` and `:is(mc|ComboBox)` match nothing. Write `ComboBox` in
+  the selector. To style only some combo boxes, give them a class and write `ComboBox.wide`, for a
+  class named `wide`.
+- **WPF**: an implicit style whose `TargetType` is `mc:ComboBox` has no effect. To give the control a
+  style of its own, set its `Style` property.
 
 ### In C#
 
@@ -95,9 +101,26 @@ The same choice matters for a style or a listener. When a list and a selected it
 this control's property changes once, to the result. Avalonia's property also changes for each step in
 between, such as `null` when the new list doesn't have the old item.
 
-`SelectionChanged` is Avalonia's event, so it can be raised for those steps too. It is raised before
-the binding writes back a selection that the new list lost, so read the selected item from the combo
-box in its handler, and not from the view model.
+`SelectionChanged` is Avalonia's event, so it can be raised for those steps too. When a new list and a
+new selected item arrive together, it can be raised twice, and the last one has the new item in its
+`AddedItems`. `RemovedItems` has the old item only when the new list has that item too, so don't use it
+to find what was selected before. The event is raised before the binding writes back a selection that
+the new list lost, so read the selected item from the combo box in its handler, and not from the view
+model.
+
+### In Avalonia, read the selection after the change applied
+
+A new `ItemsSource` applies at the end of the dispatcher work that set it, also when your code sets the
+list with no binding. Until then, `SelectedItem` gives the old item, unless your code sets it too, and
+`SelectedValue` gives the old value:
+
+```csharp
+box.ItemsSource = newItems;
+box.SelectedIndex = 2;
+// box.SelectedItem is still the old item here.
+
+Dispatcher.UIThread.Post(() => Show(box.SelectedItem));   // the new item
+```
 
 ### In WPF, bind both properties
 
@@ -113,15 +136,21 @@ SodaFlow's `SynchronizationContextBindingScheduler` does this: everything one tr
 reaches the UI thread as a single piece of work, in the order it was posted. A view model that
 changes the list and the selection in one transaction is enough.
 
-A list and a selection that arrive in separate pieces of work still work when the list arrives
-first, because the list already has the item when the selection comes.
+A list and a selection that arrive in separate pieces of work end with the right selection when the
+list arrives first, because the list already has the item when the selection comes. In Avalonia, the
+binding writes `null` to the view model in between when the new list doesn't have the old item.
 
 ## What it does not cover
 
 The control applies the list together with `SelectedItem`. A combo box that binds `SelectedValue`
 instead behaves as the framework's does: each change applies as it arrives, and the binding can
 write `null` when the list changes. Bind `SelectedItem` when the view model changes the list and the
-selection together.
+selection together. A combo box in Avalonia that binds both ends with the right item, also when the item
+arrives before its list, but it can write `null` to the view model in between.
+
+The control doesn't apply the list together with `SelectedIndex` either. In Avalonia, a two-way
+binding of `SelectedIndex` can write `-1` when the list changes, and when the new index arrives before
+its list, the combo box loses the index and selects nothing. Bind `SelectedItem` instead.
 
 The control covers replacements of `ItemsSource`. A change inside the same collection, such as
 removing the selected item from an `ObservableCollection`, is handled as the framework's combo box
