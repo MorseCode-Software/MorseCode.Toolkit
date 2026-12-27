@@ -76,7 +76,6 @@ jobs:
           # framework, which is the one check that such a build of the libraries gets. 10.0 also runs
           # the local tools, which have no build for 11.0.
           dotnet-version: |
-            6.0.x
             8.0.x
             10.0.x
             11.0.x

@@ -2,8 +2,8 @@
 
     <!--
         A library of view models for netstandard2.0, as a user can have one. The compiler gives it the
-        netstandard2.0 build of MorseCode.Controls.ViewModels. An app on .NET 6 or later that uses it
-        runs it with the net6.0 or the net8.0 build. MorseCode.Controls.ViewModels.Tests is that app.
+        netstandard2.0 build of MorseCode.Controls.ViewModels. An app on .NET 8 or later that uses it
+        runs it with the net8.0 build. MorseCode.Controls.ViewModels.Tests is that app.
 
         A test project that compiles and runs against one build cannot find a difference between two
         builds. Thus, this code is in a project of its own, and it has netstandard2.0 only.

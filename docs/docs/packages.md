@@ -90,7 +90,7 @@ namespace `MorseCode.Avalonia.Controls`. It holds:
 - `RunOnDispatcher`, which listens to a SodaFlow stream or cell and runs the handler on the UI
   thread. See [RunOnDispatcher](run-on-dispatcher.md).
 
-It targets `net472`, `net6.0`, `net8.0`, `net10.0`, and `netstandard2.0`. NuGet picks the build by
+It targets `net472`, `net8.0`, `net10.0`, and `netstandard2.0`. NuGet picks the build by
 the target framework of your project, so the framework also decides the version of Avalonia:
 
 | Your project targets | Avalonia |

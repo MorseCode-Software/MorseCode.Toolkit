@@ -2,7 +2,7 @@
 // netstandard2.0 and net472 do not. The compiler finds the type by its name, thus no code names it.
 //
 // The signature of an init accessor names this type and the assembly that has it. A library built
-// against the netstandard2.0 build names this assembly. An app on .NET 6 or later runs that library
+// against the netstandard2.0 build names this assembly. An app on .NET 8 or later runs that library
 // with a build that does not have the type. Without the forward, the accessor is not found, and the
 // call throws MissingMethodException. Keep the two parts in this one file. Thus, each project that
 // links it has the type or the forward.

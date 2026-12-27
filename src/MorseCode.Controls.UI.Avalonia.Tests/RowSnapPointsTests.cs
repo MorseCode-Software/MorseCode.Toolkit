@@ -97,26 +97,15 @@ public sealed class RowSnapPointsTests
         RowSnapPoints points = new(lengths: lengths, alignment: SnapPointsAlignment.Far);
         double end = lengths.Total;
 
+        long before = GC.GetAllocatedBytesForCurrentThread();
         double lastPoint = points.Last();
         int index = points.IndexOf(item: end);
-
-        // The runtime of net6.0 allocates one time for itself, on one of the first calls. The least count of some
-        // rounds does not have that. A call that allocates each time is in each count.
-        Action round = () => _ = points.IndexOf(item: points.Last());
-        long allocated = Enumerable.Range(start: 0, count: 5).Min(selector: _ => AllocatedBy(action: round));
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         await Assert.That(points.Count).IsEqualTo(expected: int.MaxValue);
         await Assert.That(lastPoint).IsEqualTo(expected: end);
         await Assert.That(index).IsEqualTo(expected: last);
         await Assert.That(allocated).IsEqualTo(expected: 0);
-    }
-
-    private static long AllocatedBy(Action action)
-    {
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        action();
-
-        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 #endif
 
