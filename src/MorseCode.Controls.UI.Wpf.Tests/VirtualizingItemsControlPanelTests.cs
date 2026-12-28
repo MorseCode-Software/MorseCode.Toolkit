@@ -7,6 +7,7 @@ using MorseCode.Controls.UI.Tests;
 using MorseCode.Controls.ViewModels;
 using SodaFlow.Functional;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -127,6 +128,65 @@ public sealed class VirtualizingItemsControlPanelTests
 
         await Assert.That(texts).DoesNotContain(expected: "Row 700");
         await Assert.That(model.ScrollReports).IsEmpty();
+    }
+
+    // The step brings rows that the panel did not measure before. The panel then changes its offset and the estimate of
+    // its scroll area in one layout.
+    [Test]
+    [Arguments(40)]
+    [Arguments(100)]
+    [Arguments(250)]
+    public async Task AScrollOfTheUserThatChangesTheScrollAreaEndsTheWaitOfARequest(double offset)
+    {
+        VirtualModel model = new(total: 1000);
+
+        (IReadOnlyList<string> texts, double extentChange) =
+            await ShownVirtual.Run(
+                model: model,
+                options: VariedRows(),
+                test: shown =>
+                {
+                    double change = 0;
+
+                    shown.Scroller.ScrollChanged +=
+                        (_, e) => change += Math.Abs(value: e.ExtentHeightChange);
+
+                    model.Hold();
+                    model.Request(position: 700);
+                    shown.Settle();
+                    shown.ScrollTo(offset: offset);
+                    model.Release();
+                    shown.Settle();
+
+                    return (shown.Texts, change);
+                });
+
+        await Assert.That(extentChange).IsGreaterThan(minimum: 0);
+        await Assert.That(texts).DoesNotContain(expected: "Row 700");
+        await Assert.That(model.ScrollReports).IsEmpty();
+    }
+
+    [Test]
+    public async Task AScrollToTheEndOverRowsOfDifferentHeightsShowsTheLastRowWithThePanelOfWpf()
+    {
+        VirtualModel model = new(total: 1000);
+
+        IReadOnlyList<string> texts =
+            await ShownVirtual.Run(
+                model: model,
+                options: VariedRows(),
+                test: shown =>
+                {
+                    model.Hold();
+                    shown.Scroller.ScrollToEnd();
+                    shown.Settle();
+                    model.Release();
+                    shown.Settle();
+
+                    return shown.Texts;
+                });
+
+        await Assert.That(texts).Contains(expected: "Row 999");
     }
 
     // The panel of WPF does not stay at the end when higher rows take the place of placeholders. The control scrolls
@@ -273,6 +333,42 @@ public sealed class VirtualizingItemsControlPanelTests
                 });
 
         await Assert.That(texts).Contains(expected: "Row 500");
+    }
+
+    // An app can catch the exception. Neither change of the list may move the rows.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheListKeepsItsPlaceWhenItRefusesAnItemsSource(bool isPanelOfWpf)
+    {
+        VirtualModel model = new(total: 1000);
+
+        (IReadOnlyList<(int, string, double)> before, IReadOnlyList<(int, string, double)> after) =
+            await ShownVirtual.Run(
+                model: model,
+                options: isPanelOfWpf ? PanelOfWpf(unit: ScrollUnit.Pixel) : new VirtualOptions(),
+                test: static shown =>
+                {
+                    shown.ScrollTo(offset: 10_005);
+                    IReadOnlyList<(int, string, double)> atFirst = shown.Places;
+
+                    foreach (List<int>? items in new[] { new List<int> { 1, 2, 3 }, null })
+                    {
+                        try
+                        {
+                            shown.List.ItemsSource = items;
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            shown.Settle();
+                        }
+                    }
+
+                    return (atFirst, shown.Places);
+                });
+
+        await Assert.That(before.Count).IsEqualTo(expected: 11);
+        await Assert.That(after).IsEquivalentTo(expected: before, ordering: CollectionOrdering.Matching);
     }
 
     private static VirtualOptions VariedRows() =>

@@ -129,8 +129,9 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
     // The panel that the control found last.
     private Panel? panel;
 
-    // True from a change of a container until the layout after it is done. That layout can move the offset.
-    private bool areContainersChanging;
+    // True from a change of a container, or from the time when a hidden list shows again, until the layout after it is
+    // done. That layout can move the offset.
+    private bool isLayoutChanging;
 
     // True while the control scrolls.
     private bool isOwnScroll;
@@ -157,6 +158,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         this.SetVirtualizationMode();
 
         this.LayoutUpdated += (_, _) => this.FollowLayout();
+        this.IsVisibleChanged += (_, e) => this.isLayoutChanging |= e.NewValue is true;
 
         this.AddHandler(
             routedEvent: ScrollViewer.ScrollChangedEvent,
@@ -355,7 +357,7 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
 
         if (hasContainer)
         {
-            this.areContainersChanging = true;
+            this.isLayoutChanging = true;
             this.items.Replace(change: itemChange);
         }
 
@@ -526,29 +528,26 @@ public class VirtualizingItemsControl : ItemsControl, IVirtualListView
         this.controller.FollowLayout();
 
         // The scroll viewer can report the scroll of this layout after this event.
-        if (this.areContainersChanging)
+        if (this.isLayoutChanging)
         {
-            this.Post(action: () => this.areContainersChanging = false);
+            this.Post(action: () => this.isLayoutChanging = false);
         }
     }
 
-    // A panel of WPF moves the offset in a layout when containers change, and when the screen changes. The control
-    // moves it when it scrolls. Each other move is a scroll of the user. A VirtualizingRowPanel calls FollowScroll.
+    // A panel of WPF moves the offset in a layout when containers change, when the screen changes, and when a hidden
+    // list shows again. The control moves it when it scrolls. Each other move is a scroll of the user. The scroll area
+    // does not tell the two apart: with rows of different heights, a scroll of the user changes its estimate too. A
+    // VirtualizingRowPanel calls FollowScroll.
     private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        (double offset, double viewport, double extent) =
-            this.IsFromLeftToRight
-                ? (e.HorizontalChange, e.ViewportWidthChange, e.ExtentWidthChange)
-                : (e.VerticalChange, e.ViewportHeightChange, e.ExtentHeightChange);
-
-        // A layout can change the offset together with the scroll area, for example when a hidden list shows again. That
-        // is not a scroll of the user.
         bool isScroll =
-            Math.Abs(value: offset) > 0.0 && Math.Abs(value: viewport) <= 0.0 && Math.Abs(value: extent) <= 0.0;
+            this.IsFromLeftToRight
+                ? Math.Abs(value: e.HorizontalChange) > 0.0 && Math.Abs(value: e.ViewportWidthChange) <= 0.0
+                : Math.Abs(value: e.VerticalChange) > 0.0 && Math.Abs(value: e.ViewportHeightChange) <= 0.0;
 
         if (isScroll
             && !this.isOwnScroll
-            && !this.areContainersChanging
+            && !this.isLayoutChanging
             && this.FindPanel() is not VirtualizingRowPanel
             && ReferenceEquals(objA: e.OriginalSource, objB: this.ScrollerOfTheList()))
         {
