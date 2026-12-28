@@ -29,7 +29,8 @@ it a limited height, so that it scrolls and makes containers only for the rows o
 
 Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it is when the row
 comes into view. A click on a row taller than the screen scrolled back to the top of that row, and
-in a list with rows wider than the screen, each arrow key scrolled back to the left.
+Page Down could not get past it. In a list with rows wider than the screen, each arrow key scrolled
+back to the left.
 
 Fixed: a VirtualizingRowPanel shows a list whose items are their own containers, such as a ListBox
 of ListBoxItem or an ItemsControl of elements. After a shown item was replaced, each later layout
@@ -40,7 +41,8 @@ Fixed: with a VirtualizingStackPanel in pixel mode and rows of different heights
 VirtualizingItemsControl no longer loses a scroll request that came while the list was hidden.
 
 Fixed: a VirtualizingItemsControl still shows the rows of its Source after it refuses an
-ItemsSource. An app that caught the exception had a control that showed no rows.
+ItemsSource. An app that caught the exception had a control that showed the list that the app set,
+or no rows after a null.
 
 0.5.0
 
