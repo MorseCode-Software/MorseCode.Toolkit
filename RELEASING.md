@@ -129,8 +129,9 @@ this table.
 
 The first 1.0.0 isn't a release of one package. Every range that a published 0.x package has for
 another package here ends before 1.0.0, so a package at 1.0.0 pairs with none of the published ones
-above it. All the libraries go to 1.0.0 together, in all the waves, one after the other without a
-break.
+above it. All seven packages go to 1.0.0 together, in all the waves, one after the other without a
+break. That includes `MorseCode.Controls.UI`, which has no public API, and `MorseCode.Analyzers`,
+which no other package depends on.
 
 It starts with SodaFlow 7. The packages here wait for it, because their ranges end before the next
 major version of SodaFlow.
@@ -143,7 +144,7 @@ major version of SodaFlow.
    a release candidate.
 3. **Correct the texts that say the packages are before 1.0**: the root `README.md`,
    `docs/index.md`, and the first line and "Version ranges" of `docs/docs/packages.md`. Write the
-   upgrade page for 1.0.0, in `docs/docs/upgrading.md`.
+   upgrade page for 1.0.0, in `docs/docs/upgrading.md`, with the new ids of the continuation rules.
 4. **Release a candidate.** Go through all the waves with `1.0.0-rc.1`. Each package then depends on
    the candidates of the others. A stable package can't depend on a candidate, so don't mix the two.
 5. **Try the candidate** in the samples and in an application.
@@ -173,16 +174,14 @@ What to know about the candidate:
 - MC0003 stays a warning by default.
 - The documentation site shows only the current version. The pages for 0.x don't stay online.
 
-The continuation rules get new ids, MC0101 to MC0108, in place of the ones from MC1001. That doesn't
-wait for 1.0.0: it's for the next minor version of `MorseCode.StagedConstruction`.
+Three changes to `MorseCode.StagedConstruction` wait for 1.0.0, and don't go into a 0.4.0 before it:
 
-### To settle before 1.0.0
+- The continuation rules get new ids, MC0101 to MC0107, in place of MC1001 to MC1007.
+- A new rule reports a second use of a handle. It ships with the new ids, as MC0108.
+- `Unwrap` on `Constructor<T>` and `Stage<,,>` gives a value only for a result of that handle.
 
-These two are open. Settle them before the first candidate:
-
-- Does `MorseCode.Controls.UI`, which has no public API, take the number 1.0.0 with the others?
-- Does `MorseCode.Analyzers` go to 1.0.0 at the same time? Nothing depends on it, so nothing makes
-  it.
+A 0.4.0 would be a breaking version, because it's below 1.0.0. `MorseCode.Mvvm` 0.3.0 doesn't accept
+it, so it would need a release of every package above it, and 1.0.0 needs all of them again.
 
 ### Rehearse it
 
