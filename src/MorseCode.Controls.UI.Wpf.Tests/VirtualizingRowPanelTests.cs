@@ -25,6 +25,9 @@ public sealed class VirtualizingRowPanelTests
     // The layout gives lengths in whole pixels of the screen. Thus, a place can differ by a part of a pixel.
     private const double Tolerance = 0.5;
 
+    // The times that a test presses each key.
+    private const int Presses = 8;
+
     [Test]
     public async Task EachRowStartsAtTheSumOfTheLengthsBeforeIt()
     {
@@ -410,6 +413,30 @@ public sealed class VirtualizingRowPanelTests
         await Assert.That(row.End).IsLessThanOrEqualTo(maximum: ShownList.Screen + Tolerance);
     }
 
+    // The shortest scroll puts a row from below at the end of the screen, and a row from above at the start.
+    [Test]
+    public async Task ScrollIntoViewPutsARowAtTheNearestEdgeOfTheScreen()
+    {
+        (IReadOnlyList<ShownRow> fromAbove, IReadOnlyList<ShownRow> fromBelow) =
+            await ShownList.Run(
+                items: Rows(count: 1000, length: Varied),
+                test: static list =>
+                {
+                    list.ScrollIntoView(index: 700);
+                    IReadOnlyList<ShownRow> first = list.Rows;
+                    list.ScrollIntoView(index: 999);
+                    list.ScrollIntoView(index: 700);
+
+                    return (first, list.Rows);
+                });
+
+        await Assert.That(fromAbove.Single(predicate: static row => row.Index == 700).End)
+            .IsEqualTo(expected: ShownList.Screen)
+            .Within(tolerance: Tolerance);
+
+        await Assert.That(StartOf(rows: fromBelow, index: 700)).IsEqualTo(expected: 0).Within(tolerance: Tolerance);
+    }
+
     [Test]
     public async Task ScrollIntoViewShowsALongRowFromItsStartAndLeavesARowThatShows()
     {
@@ -474,6 +501,47 @@ public sealed class VirtualizingRowPanelTests
 
                     return selected;
                 });
+    }
+
+    // A row that is higher than the screen must not hold the keys. Each press selects a further row.
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    [Arguments(Key.Down, Key.Up)]
+    [Arguments(Key.PageDown, Key.PageUp)]
+    public async Task TheKeysGoPastARowThatIsHigherThanTheScreen(Key down, Key up)
+    {
+        (IReadOnlyList<int> selectedDown, IReadOnlyList<int> selectedUp) =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static index => index == 50 ? 500 : 40),
+                test: list =>
+                {
+                    list.ScrollIntoView(index: 48);
+                    list.Focus(index: 48);
+
+                    return (Press(list: list, key: down), Press(list: list, key: up));
+                });
+
+        await Assert.That(selectedDown).IsInOrder();
+        await Assert.That(selectedDown.Distinct().Count()).IsEqualTo(expected: Presses);
+        await Assert.That(selectedDown).Contains(expected: 50);
+        await Assert.That(selectedUp).IsInDescendingOrder();
+        await Assert.That(selectedUp.Distinct().Count()).IsEqualTo(expected: Presses);
+        await Assert.That(selectedUp[index: Presses - 1]).IsLessThan(maximum: 50);
+
+        return;
+
+        static IReadOnlyList<int> Press(ShownList list, Key key) =>
+        [
+            .. Enumerable.Range(start: 0, count: Presses)
+                .Select(
+                    selector: _ =>
+                    {
+                        list.Press(key: key);
+
+                        return list.List.SelectedIndex;
+                    })
+        ];
     }
 
     [Test]
@@ -655,6 +723,43 @@ public sealed class VirtualizingRowPanelTests
         await Assert.That(extent).IsEqualTo(expected: 0);
         await Assert.That(shown.Single().Id).IsEqualTo(expected: 7);
         await Assert.That(shown.Single().Start).IsEqualTo(expected: 0).Within(tolerance: Tolerance);
+    }
+
+    // Rows with no length start at the same place as the row after them. A scroll to that place starts at the first of
+    // them. Thus, the rows are on the screen, and not above it, when their lengths come together with the scroll.
+    [Test]
+    public async Task AScrollToRowsWithNoLengthShowsTheFirstOfThemWhenTheirLengthsCome()
+    {
+        ObservableCollection<PanelRow> rows =
+            Rows(count: 100, length: static index => index is >= 50 and < 53 ? 0 : 40);
+
+        IReadOnlyList<ShownRow> shown =
+            await ShownList.Run(
+                items: rows,
+                test: list =>
+                {
+                    list.ScrollIntoView(index: 53);
+                    double offset = list.Scroller.VerticalOffset + StartOf(rows: list.Rows, index: 53);
+
+                    foreach (PanelRow row in rows.Skip(count: 50).Take(count: 3))
+                    {
+                        row.Length = 40;
+                    }
+
+                    // The scroll viewer scrolls after a layout. The panel must get the scroll and the lengths in one
+                    // layout.
+                    if (list.Panel is IScrollInfo panel)
+                    {
+                        panel.SetVerticalOffset(offset: offset);
+                    }
+
+                    list.Settle();
+
+                    return list.Rows;
+                });
+
+        await Assert.That(StartOf(rows: shown, index: 50)).IsEqualTo(expected: 0).Within(tolerance: Tolerance);
+        await Assert.That(FillsTheScreen(shown: shown, rows: rows)).IsTrue();
     }
 
     // The content of a row can come after the first layout.
@@ -886,6 +991,63 @@ public sealed class VirtualizingRowPanelTests
         await Assert.That(shown.Single(predicate: static row => row.Index == 3).End)
             .IsEqualTo(expected: ShownList.Screen)
             .Within(tolerance: Tolerance);
+    }
+
+    // A click on a row brings it into view. A row that covers the whole screen shows as much as it can.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ARowThatCoversTheScreenStaysInItsPlaceWhenItComesIntoView(bool isWithPosition)
+    {
+        (double before, double after) =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static index => index == 50 ? 500 : 40),
+                test: list =>
+                {
+                    list.ScrollIntoView(index: 50);
+                    list.ScrollTo(offset: list.Scroller.VerticalOffset + 150);
+                    double offset = list.Scroller.VerticalOffset;
+
+                    if (isWithPosition)
+                    {
+                        list.ScrollIntoView(index: 50);
+                    }
+                    else
+                    {
+                        list.Rows.Single().Container.BringIntoView();
+                        list.Settle();
+                    }
+
+                    return (offset, list.Scroller.VerticalOffset);
+                });
+
+        await Assert.That(after).IsEqualTo(expected: before);
+    }
+
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    public async Task AKeyThatSelectsTheNextRowDoesNotScrollAcrossRowsWiderThanTheScreen()
+    {
+        (double before, double after, int selected) =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static _ => 40),
+                options: new ListOptions { Across = 600 },
+                test: static list =>
+                {
+                    list.List.SelectedIndex = 1;
+                    list.Focus(index: 1);
+                    list.Scroller.ScrollToHorizontalOffset(offset: 100);
+                    list.Settle();
+                    double offset = list.Scroller.HorizontalOffset;
+                    list.Press(key: Key.Down);
+
+                    return (offset, list.Scroller.HorizontalOffset, list.List.SelectedIndex);
+                });
+
+        await Assert.That(before).IsEqualTo(expected: 100);
+        await Assert.That(selected).IsEqualTo(expected: 2);
+        await Assert.That(after).IsEqualTo(expected: before);
     }
 
     [Test]

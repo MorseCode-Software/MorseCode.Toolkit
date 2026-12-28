@@ -343,7 +343,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         // The position of a row with no container is after a child. The first child of the range then comes next.
         int first = position.Offset > 0 ? position.Index + 1 : position.Index;
 
-        if (first >= 0 && args.ItemUICount > 0)
+        if (first < 0 || args.ItemUICount == 0)
+        {
+            return;
+        }
+
+        if (args.Action == NotifyCollectionChangedAction.Replace)
+        {
+            this.ReplaceContainers(first: args.Position, count: args.ItemUICount);
+        }
+        else
         {
             this.RemoveInternalChildRange(index: first, range: args.ItemUICount);
         }
@@ -382,13 +391,16 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
     }
 
     // The distance to scroll so that a range shows. The start and the end of the range are from the start of the
-    // screen. A range that is longer than the screen shows from its start.
+    // screen. A range that covers the screen already shows as much as it can, and stays. A different range that is
+    // longer than the screen shows from its start.
     private static double Distance(double start, double end, double length) =>
-        start < 0 || end - start > length
-            ? start
-            : end > length
-                ? end - length
-                : 0.0;
+        start <= 0 && end >= length
+            ? 0.0
+            : start < 0 || end - start > length
+                ? start
+                : end > length
+                    ? end - length
+                    : 0.0;
 
     // A user can set the wheel to scroll by a page. The number of lines is then -1.
     private static double WheelLength(double page) =>
@@ -778,6 +790,33 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
         return this.lengths.LengthOf(index: index);
     }
 
+    // Puts the containers of new items in the place of the containers of the old items. The generator tells the panel
+    // about a replace only when the old item or the new item is its own container. It has the new container at the
+    // position already.
+    private void ReplaceContainers(GeneratorPosition first, int count)
+    {
+        IItemContainerGenerator generator = this.ItemContainerGenerator;
+
+        using (generator.StartAt(
+                   position: first,
+                   direction: GeneratorDirection.Forward,
+                   allowStartAtRealizedItem: true))
+        {
+            for (int child = first.Index; child < first.Index + count; child++)
+            {
+                UIElement container = NextContainer(generator: generator, isNew: out _);
+
+                this.RemoveInternalChildRange(index: child, range: 1);
+                this.InsertInternalChild(index: child, child: container);
+                generator.PrepareItemContainer(container: container);
+            }
+        }
+    }
+
+    private static UIElement NextContainer(IItemContainerGenerator generator, out bool isNew) =>
+        generator.GenerateNext(isNewlyRealized: out isNew) as UIElement
+        ?? throw new InvalidOperationException(message: "The container of a row must be a UIElement.");
+
     // The container of a position. A new one becomes a child at its place in the order of the positions.
     private UIElement ContainerFor(int index)
     {
@@ -794,10 +833,7 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
                    direction: GeneratorDirection.Forward,
                    allowStartAtRealizedItem: true))
         {
-            if (generator.GenerateNext(isNewlyRealized: out bool isNew) is not UIElement container)
-            {
-                throw new InvalidOperationException(message: "The container of a row must be a UIElement.");
-            }
+            UIElement container = NextContainer(generator: generator, isNew: out bool isNew);
 
             this.InsertInternalChild(index: position.Index + 1, child: container);
             generator.PrepareItemContainer(container: container);
@@ -834,7 +870,10 @@ public sealed class VirtualizingRowPanel : VirtualizingPanel, IScrollInfo
 
             this.departed.Add(item: index);
 
-            if (recycling is null)
+            // The generator gives a recycled container to a different item. An item that is its own container must not
+            // go there.
+            if (recycling is null
+                || ReferenceEquals(objA: this.InternalChildren[index: child], objB: this.owner?.Items[index: index]))
             {
                 generator.Remove(position: position, count: 1);
             }
