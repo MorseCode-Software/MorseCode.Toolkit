@@ -25,6 +25,9 @@ public sealed class VirtualizingRowPanelTests
     // The layout gives lengths in whole pixels of the screen. Thus, a place can differ by a part of a pixel.
     private const double Tolerance = 0.5;
 
+    // The times that a test presses each key.
+    private const int Presses = 8;
+
     [Test]
     public async Task EachRowStartsAtTheSumOfTheLengthsBeforeIt()
     {
@@ -498,6 +501,47 @@ public sealed class VirtualizingRowPanelTests
 
                     return selected;
                 });
+    }
+
+    // A row that is higher than the screen must not hold the keys. Each press selects a further row.
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    [Arguments(Key.Down, Key.Up)]
+    [Arguments(Key.PageDown, Key.PageUp)]
+    public async Task TheKeysGoPastARowThatIsHigherThanTheScreen(Key down, Key up)
+    {
+        (IReadOnlyList<int> selectedDown, IReadOnlyList<int> selectedUp) =
+            await ShownList.Run(
+                items: Rows(count: 100, length: static index => index == 50 ? 500 : 40),
+                test: list =>
+                {
+                    list.ScrollIntoView(index: 48);
+                    list.Focus(index: 48);
+
+                    return (Press(list: list, key: down), Press(list: list, key: up));
+                });
+
+        await Assert.That(selectedDown).IsInOrder();
+        await Assert.That(selectedDown.Distinct().Count()).IsEqualTo(expected: Presses);
+        await Assert.That(selectedDown).Contains(expected: 50);
+        await Assert.That(selectedUp).IsInDescendingOrder();
+        await Assert.That(selectedUp.Distinct().Count()).IsEqualTo(expected: Presses);
+        await Assert.That(selectedUp.Last()).IsLessThan(maximum: 50);
+
+        return;
+
+        static IReadOnlyList<int> Press(ShownList list, Key key) =>
+        [
+            .. Enumerable.Range(start: 0, count: Presses)
+                .Select(
+                    selector: _ =>
+                    {
+                        list.Press(key: key);
+
+                        return list.List.SelectedIndex;
+                    })
+        ];
     }
 
     [Test]

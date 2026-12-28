@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
 namespace MorseCode.Controls.UI.Wpf.Tests;
@@ -89,6 +90,13 @@ public sealed class VirtualizingRowPanelOwnContainerTests
                     }
 
                     Step(name: "a removed item", change: () => items.RemoveAt(index: 1));
+                    Step(name: "a move on the screen", change: () => items.Move(oldIndex: 3, newIndex: 1));
+                    Step(name: "a move off the screen", change: () => items.Move(oldIndex: 2, newIndex: 70));
+                    Step(name: "a move onto the screen", change: () => items.Move(oldIndex: 70, newIndex: 2));
+
+                    Step(
+                        name: "a new item between two others",
+                        change: () => items.Insert(index: 2, item: Item(kind: kind, index: 215)));
 
                     return result;
 
@@ -107,6 +115,48 @@ public sealed class VirtualizingRowPanelOwnContainerTests
                 });
 
         await Assert.That(wrong).IsEmpty();
+    }
+
+    // The panel keeps the container that has the focus also off the screen. The generator reports its new item too.
+    [Test]
+    [NotInParallel(constraintKey: ShownList.FocusKey)]
+    [Retry(times: ShownList.FocusRetries)]
+    [Arguments(VirtualizationMode.Recycling)]
+    [Arguments(VirtualizationMode.Standard)]
+    public async Task AFocusedItemThatGetsReplacedOffTheScreenShowsItsNewItem(VirtualizationMode mode)
+    {
+        ObservableCollection<object> items =
+        [
+            .. Enumerable.Range(start: 0, count: Count).Select(selector: static index => $"text {index}")
+        ];
+
+        (bool hadFocus, IReadOnlyList<string> wrong, object? shown) =
+            await ShownList.Run<(bool, IReadOnlyList<string>, object?)>(
+                items: items,
+                test: list =>
+                {
+                    VirtualizingPanel.SetVirtualizationMode(element: list.List, value: mode);
+                    list.Settle();
+                    items[index: 3] = new ListBoxItem { Content = "own 3", Height = RowHeight };
+                    list.Settle();
+                    ListBoxItem focused = list.Focus(index: 3);
+                    list.ScrollTo(offset: 1500);
+                    bool isFocused = focused.IsKeyboardFocused;
+                    items[index: 3] = new ListBoxItem { Content = "own 203", Height = RowHeight };
+                    list.Settle();
+                    list.ScrollTo(offset: 0);
+
+                    object? content =
+                        list.List.ItemContainerGenerator.ContainerFromIndex(index: 3) is ListBoxItem container
+                            ? container.Content
+                            : null;
+
+                    return (isFocused, [.. WrongRows(list: list.List)], content);
+                });
+
+        await Assert.That(hadFocus).IsTrue();
+        await Assert.That(wrong).IsEmpty();
+        await Assert.That(shown).IsEqualTo(expected: "own 203");
     }
 
     private static object Item(string kind, int index) =>
