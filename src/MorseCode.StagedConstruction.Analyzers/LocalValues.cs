@@ -152,6 +152,18 @@ internal sealed class LocalValues
             : null;
 
     /// <summary>
+    ///     Gives the control flow graph of a function of the continuation, or of the
+    ///     continuation itself.
+    /// </summary>
+    /// <param name="function">The lambda, the local function, or the body of a method.</param>
+    /// <param name="cancellationToken">Stops the search when the compiler cancels the analysis.</param>
+    /// <returns>The graph, or null if the function has none.</returns>
+    public PlacedGraph? GraphOf(IOperation function, CancellationToken cancellationToken) =>
+        this.SymbolOf(function: function) is { } symbol
+            ? this.Graph(function: symbol, cancellationToken: cancellationToken)?.CallsAndLambdas
+            : null;
+
+    /// <summary>
     ///     Gives true if <paramref name="reference" /> reads the variable. The target
     ///     of an assignment or of a deconstruction, and an out argument, only
     ///     write it.
@@ -220,7 +232,7 @@ internal sealed class LocalValues
 
         // The graph does not hold the body of a lambda. Thus, at most one lambda in the graph holds the span.
         IFlowAnonymousFunctionOperation? lambda =
-            graph.Blocks.SelectMany(selector: Roots)
+            graph.Blocks.SelectMany(selector: FlowGraph.Roots)
                 .SelectMany(selector: static root => root.DescendantsAndSelf())
                 .OfType<IFlowAnonymousFunctionOperation>()
                 .FirstOrDefault(predicate: candidate => candidate.Syntax.Span.Contains(span: span));
@@ -251,14 +263,13 @@ internal sealed class LocalValues
             : Find(graph: body, function: function, span: span, cancellationToken: cancellationToken);
     }
 
-    // The operations of a block that have no parent: its statements and the value of its branch.
-    private static IEnumerable<IOperation> Roots(BasicBlock block) =>
-        block.BranchValue is { } value ? block.Operations.Append(element: value) : block.Operations;
-
     // An operation of the continuation has the body of a method as its owner only when that method is
     // the continuation.
     private IMethodSymbol? OwnerOf(IOperation operation) =>
-        OperationTree.Owner(operation: operation) switch
+        this.SymbolOf(function: OperationTree.Owner(operation: operation));
+
+    private IMethodSymbol? SymbolOf(IOperation? function) =>
+        function switch
         {
             IAnonymousFunctionOperation lambda => lambda.Symbol,
             ILocalFunctionOperation local => local.Symbol,
@@ -492,9 +503,14 @@ internal sealed class LocalValues
         private readonly Dictionary<ILocalSymbol, HashSet<Definition>[]> atEntry =
             new(comparer: SymbolEqualityComparer.Default);
 
+        public PlacedGraph CallsAndLambdas { get; }
+
         public FunctionGraph(ControlFlowGraph graph)
         {
             this.graph = graph;
+
+            Dictionary<SyntaxNode, List<(int Block, int Position)>> callsAndLambdas = [];
+            this.CallsAndLambdas = new PlacedGraph(graph: graph, places: callsAndLambdas);
 
             // A write can have a capture as its target. Thus, the constructor records each capture before it
             // records the writes. A capture is always a statement of a block, and not an operand.
@@ -507,12 +523,18 @@ internal sealed class LocalValues
             foreach (BasicBlock block in graph.Blocks)
             {
                 int position = 0;
-                IEnumerable<IOperation> operations = Roots(block: block).SelectMany(selector: InOrder);
+                IEnumerable<IOperation> operations = FlowGraph.Roots(block: block).SelectMany(selector: FlowGraph.InOrder);
 
                 foreach (IOperation operation in operations)
                 {
                     this.places.Add(key: operation, value: (block.Ordinal, position));
                     this.Record(operation: operation, block: block, position: position);
+
+                    if (operation is IInvocationOperation or IFlowAnonymousFunctionOperation)
+                    {
+                        Add(key: operation.Syntax, item: (block.Ordinal, position), to: callsAndLambdas);
+                    }
+
                     position++;
                 }
             }
@@ -558,69 +580,6 @@ internal sealed class LocalValues
             return last is not null
                 ? [last]
                 : this.AtEntry(local: local, cancellationToken: cancellationToken)[place.Block];
-        }
-
-        // Each operation of a tree before the operation that uses it. A lambda has no operations in this
-        // graph, because it has a graph of its own.
-        private static IEnumerable<IOperation> InOrder(IOperation root) =>
-            root.ChildOperations.SelectMany(selector: InOrder).Append(element: root);
-
-        // The try region that a catch, a filter, or a finally region follows, if the block starts one. An
-        // exception can occur at each operation in the try region, thus each write in it can get to the
-        // handler. A catch after a filter runs only when the filter gives true. Thus, it gets its writes
-        // from the branch out of the filter, and the filter gets the writes of the try region.
-        private static IEnumerable<ControlFlowRegion> Protected(BasicBlock block)
-        {
-            for (ControlFlowRegion? region = block.EnclosingRegion;
-                 region is not null && region.FirstBlockOrdinal == block.Ordinal;
-                 region = region.EnclosingRegion)
-            {
-                if (region.Kind is not (ControlFlowRegionKind.Catch
-                    or ControlFlowRegionKind.Filter
-                    or ControlFlowRegionKind.Finally))
-                {
-                    continue;
-                }
-
-                ControlFlowRegion? owner = region.EnclosingRegion;
-
-                if (owner is { Kind: ControlFlowRegionKind.FilterAndHandler })
-                {
-                    if (region.Kind == ControlFlowRegionKind.Catch)
-                    {
-                        continue;
-                    }
-
-                    owner = owner.EnclosingRegion;
-                }
-
-                if (owner is { Kind: ControlFlowRegionKind.TryAndCatch or ControlFlowRegionKind.TryAndFinally })
-                {
-                    yield return owner.NestedRegions[0];
-                }
-            }
-        }
-
-        // A branch can occur if its source can run, and if a constant condition does not prevent it. The
-        // graph keeps the exit of while (true) as a branch, but the code leaves that loop only at a break.
-        private static bool IsTaken(ControlFlowBranch branch)
-        {
-            BasicBlock source = branch.Source;
-
-            if (!source.IsReachable)
-            {
-                return false;
-            }
-
-            if (source.ConditionKind == ControlFlowConditionKind.None
-                || source.BranchValue?.ConstantValue is not { HasValue: true, Value: bool condition })
-            {
-                return true;
-            }
-
-            bool isConditionalTaken = condition == (source.ConditionKind == ControlFlowConditionKind.WhenTrue);
-
-            return branch.IsConditionalSuccessor == isConditionalTaken;
         }
 
         private static bool IsInFinally(BasicBlock block)
@@ -808,7 +767,7 @@ internal sealed class LocalValues
                 {
                     HashSet<Definition> reaching = [];
 
-                    foreach (ControlFlowBranch branch in block.Predecessors.Where(predicate: IsTaken))
+                    foreach (ControlFlowBranch branch in block.Predecessors.Where(predicate: FlowGraph.IsTaken))
                     {
                         reaching.UnionWith(
                             other: last[branch.Source.Ordinal] is { } definition
@@ -816,7 +775,7 @@ internal sealed class LocalValues
                                 : entry[branch.Source.Ordinal]);
                     }
 
-                    foreach (ControlFlowRegion region in Protected(block: block))
+                    foreach (ControlFlowRegion region in FlowGraph.Protected(block: block))
                     {
                         for (int ordinal = region.FirstBlockOrdinal; ordinal <= region.LastBlockOrdinal; ordinal++)
                         {

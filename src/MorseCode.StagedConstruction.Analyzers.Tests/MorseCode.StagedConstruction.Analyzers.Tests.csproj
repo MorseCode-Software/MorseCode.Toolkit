@@ -42,6 +42,7 @@
     <ItemGroup>
         <Compile Include="ContinuationAnalyzerTests.cs"/>
         <Compile Include="Samples.cs"/>
+        <Compile Include="SecondUseTests.cs"/>
     </ItemGroup>
 
     <!--

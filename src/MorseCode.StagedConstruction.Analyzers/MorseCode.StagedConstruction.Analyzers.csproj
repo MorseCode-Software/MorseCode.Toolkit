@@ -46,10 +46,13 @@
         <Compile Include="Continuation.cs"/>
         <Compile Include="ContinuationAnalyzer.cs"/>
         <Compile Include="ContinuationRules.cs"/>
+        <Compile Include="FlowGraph.cs"/>
+        <Compile Include="HandleUses.cs"/>
         <Compile Include="KnownSymbols.cs"/>
         <Compile Include="LocalRead.cs"/>
         <Compile Include="LocalValues.cs"/>
         <Compile Include="OperationTree.cs"/>
+        <Compile Include="PlacedGraph.cs"/>
     </ItemGroup>
 
 </Project>

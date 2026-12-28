@@ -145,4 +145,24 @@ internal static class ContinuationRules
             + "a method, to a type that is not a stage or a handle, to a field, or into a lambda that can run "
             + "after the continuation returns.",
             helpLinkUri: HelpLink + "#mc1007");
+
+    /// <summary>
+    ///     The continuation uses a handle that an earlier call certainly used.
+    /// </summary>
+    public static readonly DiagnosticDescriptor HandleUsedAgain =
+        // ReSharper disable once ArrangeObjectCreationWhenTypeEvident - The release tracking of the Roslyn 4.4 rules (RS2002) finds a rule only where the new names its type.
+        new DiagnosticDescriptor(
+            id: "MC1008",
+            title: "A continuation uses a handle a second time",
+            messageFormat:
+            "The call to {0} uses a handle that an earlier call already used, and it throws: use the result of the "
+            + "earlier call",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true,
+            description:
+            "A handle can be used one time only. Construct, Select, and Advance each use it, and the next call on it "
+            + "throws InvalidOperationException. The rule reports a call only when each path to it has an earlier call "
+            + "on the same handle.",
+            helpLinkUri: HelpLink + "#mc1008");
 }

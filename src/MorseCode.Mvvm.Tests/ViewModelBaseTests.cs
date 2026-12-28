@@ -865,7 +865,7 @@ public sealed class ViewModelBaseTests
     [Test]
     public async Task SecondConstructFails()
     {
-#pragma warning disable MC1001 // The first Construct is used up for its value, so that the second call is the one under test.
+#pragma warning disable MC1001, MC1008 // The first Construct is used up for its value, so that the second call is the one under test.
         Exception caught =
             Catch(
                 action: static () =>
@@ -877,7 +877,7 @@ public sealed class ViewModelBaseTests
 
                             return construct.Construct(constructor: static viewModelBase => viewModelBase);
                         }));
-#pragma warning restore MC1001
+#pragma warning restore MC1001, MC1008
 
         await Assert.That(caught).IsTypeOf<InvalidOperationException>();
         await Assert.That(caught.Message).Contains(expected: "Construct was already called");

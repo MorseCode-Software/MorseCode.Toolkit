@@ -1032,7 +1032,7 @@ internal sealed class ContinuationAnalyzerTests
     public async Task ASelectThatIsNotUsedIsReported()
     {
         const string select = "Select(selector: static values => values)";
-        const string rest = $"return construct.Construct({Samples.Make});";
+        const string rest = "return Done.Of(value: new Thing(values: new Values()));";
 
         string[] samples =
         [
@@ -1040,7 +1040,7 @@ internal sealed class ContinuationAnalyzerTests
             $"_ = construct.{select}; {rest}",
             $"construct.{select}.{select}; {rest}",
             $"(Use.Flag ? construct : construct.{select}).{select}; {rest}",
-            $"Constructor<Values> next = construct; next.{select}; return next.Construct({Samples.Make});",
+            $"Constructor<Values> next = construct; next.{select}; {rest}",
             $"Transaction.RunVoid(() => construct.{select}); {rest}"
         ];
 
@@ -1284,7 +1284,7 @@ internal sealed class ContinuationAnalyzerTests
                                   }
                                   catch (InvalidOperationException)
                                   {
-                                      made = construct.Construct({{Samples.Make}});
+                                      made = Done.Of(value: new Thing(values: new Values()));
                                   }
 
                                   return made;
@@ -2034,7 +2034,7 @@ internal sealed class ContinuationAnalyzerTests
                                  next = construct;
                                  _ = next.Construct({Samples.Make}).Value;
 
-                                 return construct.Construct({Samples.Make});
+                                 return Done.Of(value: new Thing(values: new Values()));
                                  """)
                 .ConfigureAwait(continueOnCapturedContext: false);
 
@@ -2667,7 +2667,7 @@ internal sealed class ContinuationAnalyzerTests
         [
             "first ?? construct",
             $"first ?? (Use.Flag ? construct : {select})",
-            $"output.Length switch {{ 0 => construct, 1 => {select}, _ => first ?? construct }}"
+            "output.Length switch { 0 => construct, 1 => first.Select(selector: static values => values), _ => first ?? construct }"
         ];
 
         foreach (string value in kept)
@@ -4207,7 +4207,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(found[0].GetMessage()).Contains(expected: "is in a lambda that is given to Now");
     }
 
-    // Six rules are warnings. The seventh reports where the analyzer stops, and it is information.
+    // Each rule is a warning, but not MC1007. That one reports where the analyzer stops, and it is information.
     [Test]
     public async Task TheRulesHaveTheirSeverities()
     {
@@ -4218,7 +4218,7 @@ internal sealed class ContinuationAnalyzerTests
 
         await Assert.That(severities.Keys.OrderBy(keySelector: static id => id))
             .IsEquivalentTo(
-                expected: ["MC1001", "MC1002", "MC1003", "MC1004", "MC1005", "MC1006", "MC1007"],
+                expected: ["MC1001", "MC1002", "MC1003", "MC1004", "MC1005", "MC1006", "MC1007", "MC1008"],
                 ordering: CollectionOrdering.Matching);
 
         await Assert.That(
@@ -4227,7 +4227,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(severities.Values.Count(predicate: static severity => severity == DiagnosticSeverity.Warning))
-            .IsEqualTo(expected: 6);
+            .IsEqualTo(expected: 7);
     }
 
     // Each sample has a local variable that reads its own value in its declaration. That does not compile,

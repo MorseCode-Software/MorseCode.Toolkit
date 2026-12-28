@@ -27,8 +27,8 @@ namespace MorseCode.StagedConstruction.Analyzers;
 ///         <c>StageContinuation</c> and whose second parameter is a
 ///         <c>Constructor</c> or a <c>Stage</c>. The function is a lambda, or a
 ///         local function or a method that a method group names. The analyzer
-///         reads a method only where the compilation has its body. Six rules are
-///         warnings, and each reports only what it can prove. The seventh is
+///         reads a method only where the compilation has its body. Each rule but
+///         MC1007 is a warning, and reports only what it can prove. MC1007 is
 ///         information: it reports where the handle goes to code that the other
 ///         rules cannot follow.
 ///     </para>
@@ -50,7 +50,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             ContinuationRules.ForeignHandleReturned,
             ContinuationRules.BaseValuesNotUsed,
             ContinuationRules.HandleNotUsed,
-            ContinuationRules.HandleLeaves);
+            ContinuationRules.HandleLeaves,
+            ContinuationRules.HandleUsedAgain);
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -147,7 +148,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             .Concat(second: ReturnedValues(continuation: continuation, cancellationToken: cancellationToken))
             .Concat(second: Calls(continuation: continuation))
             .Concat(second: HandleLeaves(continuation: continuation))
-            .Concat(second: NewValues(continuation: continuation));
+            .Concat(second: NewValues(continuation: continuation))
+            .Concat(second: LaterUses(continuation: continuation));
     }
 
     // A local function is always in the file of the delegate. A method is in that file when the part of it
@@ -709,6 +711,16 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             descriptor: ContinuationRules.HandleLeaves,
             location: reference.Syntax.GetLocation(),
             messageArgs: [continuation.Handle.Name, reason]);
+
+    // MC1008, for each call on the handle that is certainly not the first one.
+    private static IEnumerable<Diagnostic> LaterUses(Continuation continuation) =>
+        continuation.LaterUses()
+            .Select(
+                selector: static call =>
+                    Diagnostic.Create(
+                        descriptor: ContinuationRules.HandleUsedAgain,
+                        location: OperationTree.NameLocation(operation: call),
+                        messageArgs: [call.TargetMethod.Name]));
 
     // Where the handle goes, as text for the message, or null if the analyzer can follow it there.
     private static string? Destination(Continuation continuation, IOperation reference)
