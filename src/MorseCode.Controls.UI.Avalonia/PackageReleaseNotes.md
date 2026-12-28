@@ -1,5 +1,10 @@
 0.3.3
 
+Changed: a handler of RunOnDispatcher runs before the layout, right after the bound values of its
+transaction, as in the package for WPF. It ran after the layout, so the view could show the bound
+values without the work of the handler. A handler that reads the size or the position of a control
+gets those from before the change. To get the new ones, call UpdateLayout on the control first.
+
 Fixed: the Tab key stops on a VirtualizingItemsControl, and the keys scroll it. The control can now
 get the keyboard focus. With the focus on the control, the arrow keys scroll one line, Page Up and
 Page Down scroll one page, and Home and End scroll to the start and to the end of the list. The
@@ -10,7 +15,7 @@ This changes the tab order of a window that has the control. The list is one mor
 its rows. A click on a row that cannot get the focus now moves the focus to the list. The theme
 shows its focus adorner on the list when the focus comes from the keyboard, and a style of the app
 that selects :focus or :focus-within can now match the list. Set Focusable to False on the control
-to get the behavior of 0.3.2.
+to get the behavior of 0.3.2, in which the keys do not scroll the list either.
 
 Fixed: a VirtualizingRowPanel that has no limit of its length, and that no scroll viewer scrolls,
 shows each row. It made containers for one length of the window only, and the other rows could not
@@ -21,13 +26,35 @@ that its own scroll viewer scrolls does not change. A long list in such a place 
 to show than before. Give it a limited height, so that it scrolls and makes containers only for the
 rows on the screen.
 
+Fixed: a VirtualizingRowPanel leaves a row that covers the whole screen where it is when you click
+it or move to it with a key. It scrolled back to the start of the row.
+
+Fixed: the rows of a VirtualizingRowPanel no longer show one pixel apart, or one pixel over each
+other, after a scroll to a part of a pixel.
+
+Fixed: a VirtualizingItemsControl still shows the rows of its Source after it refuses an
+ItemsSource. An app that caught the exception had a control that showed the list that the app set.
+
+Fixed: when a new list has an item that is equal to the selected one, the closed ComboBox shows the
+new object. It showed the old one, also when its text was different.
+
+Fixed: a ComboBox with SelectedItem and SelectedValue both bound selects the right item when a view
+model changes the list and the two together, in each order. The selection was lost in many cases, on
+Avalonia 11 also when the new list still had the item.
+
+Fixed: an index that is set on a ComboBox before its list, for example in XAML, selects its item
+when the list comes. It selected nothing.
+
+Fixed: a ComboBox with only SelectedIndex bound selects the item of an index that the view model
+sets again after a new list. It selected nothing, and wrote -1 to the view model.
+
 Fixed: a VirtualizingItemsControl with the VirtualizingStackPanel of Avalonia as its ItemsPanel, and
 rows of different heights, stays where the user or a request scrolled it. After rows came in place
 of placeholders, that panel could show a different part of the list, the control asked for the rows
 of that part, and the two parts changed places at each layout without end. The control now scrolls
 back to the first part. The default panel of the control does not change.
 
-The fix is in MorseCode.Controls.UI, and this package now depends on it at [0.1.1, 0.2.0-0.0).
+The last fix is in MorseCode.Controls.UI, and this package now depends on it at [0.1.1, 0.2.0-0.0).
 
 0.3.2
 

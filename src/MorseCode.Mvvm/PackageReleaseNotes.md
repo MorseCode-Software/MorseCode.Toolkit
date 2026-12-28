@@ -1,3 +1,7 @@
+0.3.1
+
+Changed: the package has tags of its own on nuget.org. The library did not change.
+
 0.3.0
 
 Breaking: this version needs the SodaFlow 6.1 release, through SodaFlow.Bindable.ObjectModel 5.1.1,
