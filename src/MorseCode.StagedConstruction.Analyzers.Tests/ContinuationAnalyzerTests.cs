@@ -399,7 +399,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(found[0].GetMessage()).Contains(expected: "is in a lambda that is given to MatchAsync");
     }
@@ -425,23 +425,23 @@ internal sealed class ContinuationAnalyzerTests
     // reports, with the same text, for each. The samples are one or more for each rule. The last three
     // follow the handle and the result through local variables. That needs the graph of the function.
     [Test]
-    [Arguments("MC1001", "return Done.Of(value: construct.Construct(MAKE).Value);")]
-    [Arguments("MC1002", "_ = construct.Construct(MAKE); return Done.Of(value: new Thing(values: new Values()));")]
-    [Arguments("MC1003", "return Use.Flag ? construct.Construct(MAKE) : null!;")]
-    [Arguments("MC1004", "return Transaction.Run(f: () => Use.Flag ? construct.Construct(MAKE) : FOREIGN);")]
-    [Arguments("MC1005", "return construct.Construct(constructor: static _ => new Thing(values: new Values()));")]
-    [Arguments("MC1005", "return construct.Select(selector: static _ => new Values()).Construct(MAKE);")]
-    [Arguments("MC1006 MC1004", "return FOREIGN;")]
-    [Arguments("MC1006 MC1003", "return Inner(); static Constructed<Thing> Inner() => null!;")]
-    [Arguments("MC1007", "return Helpers.Finish(handle: construct);")]
-    [Arguments("MC1007", "return Helpers.Later(f: () => construct.Construct(MAKE));")]
-    [Arguments("MC1007", "return Helpers.MakeLater(make: construct.Construct<Thing>);")]
+    [Arguments("MC0101", "return Done.Of(value: construct.Construct(MAKE).Value);")]
+    [Arguments("MC0102", "_ = construct.Construct(MAKE); return Done.Of(value: new Thing(values: new Values()));")]
+    [Arguments("MC0103", "return Use.Flag ? construct.Construct(MAKE) : null!;")]
+    [Arguments("MC0104", "return Transaction.Run(f: () => Use.Flag ? construct.Construct(MAKE) : FOREIGN);")]
+    [Arguments("MC0105", "return construct.Construct(constructor: static _ => new Thing(values: new Values()));")]
+    [Arguments("MC0105", "return construct.Select(selector: static _ => new Values()).Construct(MAKE);")]
+    [Arguments("MC0106 MC0104", "return FOREIGN;")]
+    [Arguments("MC0106 MC0103", "return Inner(); static Constructed<Thing> Inner() => null!;")]
+    [Arguments("MC0107", "return Helpers.Finish(handle: construct);")]
+    [Arguments("MC0107", "return Helpers.Later(f: () => construct.Construct(MAKE));")]
+    [Arguments("MC0107", "return Helpers.MakeLater(make: construct.Construct<Thing>);")]
     [Arguments(
-        "MC1007 MC1004",
+        "MC0107 MC0104",
         "Constructor<Values> next = construct; if (Use.Flag) { next = Constructor.From(values: new Values()); } "
         + "return next.Construct(MAKE);")]
     [Arguments(
-        "MC1004",
+        "MC0104",
         "Constructed<Thing> made = construct.Construct(MAKE); if (Use.Flag) { made = FOREIGN; } return made;")]
     [Arguments(
         "",
@@ -582,13 +582,13 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0103"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: found))
             .IsEquivalentTo(expected: ["next", "null"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: local))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
     }
 
     // The analyzer examines a method for each delegate that names it. Two delegates give the same reports
@@ -615,7 +615,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(Reports(found: found).Distinct().Count()).IsEqualTo(expected: 2);
 
         await Assert.That(Ids(found: found).Distinct())
-            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0103"], ordering: CollectionOrdering.Matching);
     }
 
     // A method can be in a different file from the delegate that names it. The analyzer reads the method
@@ -656,7 +656,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0103"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: found))
             .IsEquivalentTo(expected: ["null"], ordering: CollectionOrdering.Matching);
@@ -678,7 +678,7 @@ internal sealed class ContinuationAnalyzerTests
                                   Base.Create<Thing>(continuation: (output, construct) => null!);
                           }
                           """),
-                ["MC1006", "MC1003"]),
+                ["MC0106", "MC0103"]),
             (Samples.With(
                     code: $$"""
                             public static class Use
@@ -701,7 +701,7 @@ internal sealed class ContinuationAnalyzerTests
                                 }
                             }
                             """),
-                ["MC1007", "MC1004"]),
+                ["MC0107", "MC0104"]),
             (Samples.With(
                     code: $$"""
                             public sealed class Maker
@@ -725,7 +725,7 @@ internal sealed class ContinuationAnalyzerTests
                                 public static Thing Second() => Base.Create<Thing>(continuation: new Maker().Extended);
                             }
                             """),
-                ["MC1006", "MC1003", "MC1006", "MC1004"])
+                ["MC0106", "MC0103", "MC0106", "MC0104"])
         ];
 
         foreach ((string code, string[] expected) in samples)
@@ -780,7 +780,7 @@ internal sealed class ContinuationAnalyzerTests
             await AnalyzeEachFile(files: files).ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: all))
-            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0103"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(each.SelectMany(selector: static file => file.Local)).IsEmpty();
     }
@@ -899,7 +899,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(found).IsEmpty();
     }
 
-    // MC1001. A read of Value directly from the call does not keep the Constructed. The call is
+    // MC0101. A read of Value directly from the call does not keep the Constructed. The call is
     // Construct in the first sample, and Advance in the second.
     [Test]
     public async Task ValueReadDirectlyFromTheCallIsReported()
@@ -925,7 +925,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: construct))
-            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0101"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: construct))
             .IsEquivalentTo(expected: ["Value"], ordering: CollectionOrdering.Matching);
@@ -937,12 +937,12 @@ internal sealed class ContinuationAnalyzerTests
                 + "that call: return the result, or keep it in a variable and return that");
 
         await Assert.That(Ids(found: advance))
-            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0101"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(advance[0].GetMessage()).Contains(expected: "the call to Advance");
     }
 
-    // MC1001. Unwrap on the handle gives the value and does not keep the Constructed, as Value does. The handle is
+    // MC0101. Unwrap on the handle gives the value and does not keep the Constructed, as Value does. The handle is
     // a Constructor in the first sample, and a Stage in the second. In the third, a variable keeps the Constructed,
     // thus the call is correct.
     [Test]
@@ -978,18 +978,18 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: direct))
-            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0101"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: direct))
             .IsEquivalentTo(expected: ["Unwrap"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: ofStage))
-            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0101"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(kept).IsEmpty();
     }
 
-    // MC1001. A conditional access reads Value from the call as a member access does. In the second
+    // MC0101. A conditional access reads Value from the call as a member access does. In the second
     // sample, more members follow Value. In the third, a variable keeps the Constructed, thus the read is
     // correct.
     [Test]
@@ -1027,7 +1027,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1001 on Value: Value is read directly from the call to Construct, so the continuation cannot "
+                    "MC0101 on Value: Value is read directly from the call to Construct, so the continuation cannot "
                     + "return the result of that call: return the result, or keep it in a variable and return that"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -1038,7 +1038,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(kept).IsEmpty();
     }
 
-    // MC1002. A statement that is only the call, and an assignment of the call to a discard.
+    // MC0102. A statement that is only the call, and an assignment of the call to a discard.
     [Test]
     public async Task AResultThatIsNotUsedIsReported()
     {
@@ -1063,7 +1063,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1002", "MC1002"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0102", "MC0102"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: found))
             .IsEquivalentTo(expected: ["Construct", "Construct"], ordering: CollectionOrdering.Matching);
@@ -1072,14 +1072,14 @@ internal sealed class ContinuationAnalyzerTests
             .IsEqualTo(expected: "The result of the call to Construct is not used: return it from the continuation");
     }
 
-    // MC1002. A Select uses the handle, thus only the handle that it gives can make the result. When the code does
+    // MC0102. A Select uses the handle, thus only the handle that it gives can make the result. When the code does
     // not keep that handle, each later call on the first one throws. In a chain, the report is on the last Select.
-    // MC1007 does not name the handle too, because MC1002 says what is wrong.
+    // MC0107 does not name the handle too, because MC0102 says what is wrong.
     [Test]
     public async Task ASelectThatIsNotUsedIsReported()
     {
         const string select = "Select(selector: static values => values)";
-        const string rest = $"return construct.Construct({Samples.Make});";
+        const string rest = "return Done.Of(value: new Thing(values: new Values()));";
 
         string[] samples =
         [
@@ -1087,7 +1087,7 @@ internal sealed class ContinuationAnalyzerTests
             $"_ = construct.{select}; {rest}",
             $"construct.{select}.{select}; {rest}",
             $"(Use.Flag ? construct : construct.{select}).{select}; {rest}",
-            $"Constructor<Values> next = construct; next.{select}; return next.Construct({Samples.Make});",
+            $"Constructor<Values> next = construct; next.{select}; {rest}",
             $"Transaction.RunVoid(() => construct.{select}); {rest}"
         ];
 
@@ -1097,7 +1097,7 @@ internal sealed class ContinuationAnalyzerTests
                 await AnalyzeBody(statements: statements).ConfigureAwait(continueOnCapturedContext: false);
 
             await Assert.That(Ids(found: found))
-                .IsEquivalentTo(expected: ["MC1002"], ordering: CollectionOrdering.Matching)
+                .IsEquivalentTo(expected: ["MC0102"], ordering: CollectionOrdering.Matching)
                 .Because(message: statements);
 
             await Assert.That(Covered(found: found))
@@ -1137,8 +1137,8 @@ internal sealed class ContinuationAnalyzerTests
         }
     }
 
-    // MC1003. A null on one path, and a continuation that is only a null. The second one does not use
-    // its handle either, which is MC1006.
+    // MC0103. A null on one path, and a continuation that is only a null. The second one does not use
+    // its handle either, which is MC0106.
     [Test]
     public async Task ANullReturnIsReported()
     {
@@ -1160,16 +1160,16 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: onePath))
-            .IsEquivalentTo(expected: ["MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0103"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(onePath[0].GetMessage())
             .IsEqualTo(expected: "The continuation returns null: return the result of its handle construct");
 
         await Assert.That(Ids(found: only))
-            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0103"], ordering: CollectionOrdering.Matching);
     }
 
-    // MC1004. Each sample returns the result of a handle from Constructor.From on one path. The path
+    // MC0104. Each sample returns the result of a handle from Constructor.From on one path. The path
     // is one side of a conditional, a catch, a Select with two local variables, and the function of
     // Transaction.Run. On the other path, the continuation uses its own handle, thus no other rule
     // reports.
@@ -1225,7 +1225,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: onePath))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: onePath))
             .IsEquivalentTo(expected: [Samples.Foreign], ordering: CollectionOrdering.Matching);
@@ -1237,23 +1237,23 @@ internal sealed class ContinuationAnalyzerTests
                 + "handle construct");
 
         await Assert.That(Ids(found: inACatch))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: throughVariables))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: throughVariables))
             .IsEquivalentTo(expected: ["made"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: inATransaction))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
     }
 
-    // MC1004 follows a returned local variable to each value that can get to the return. A subsequent write
+    // MC0104 follows a returned local variable to each value that can get to the return. A subsequent write
     // replaces an earlier write. The analyzer follows a chain of variables, and each path through a branch,
     // a loop, and a try statement counts. An out argument and a write in a lambda give a value that the analyzer cannot
     // know, thus they give no report. Before, the analyzer read only the declaration of the variable. The
-    // chain does not use the handle, which is MC1006.
+    // chain does not use the handle, which is MC0106.
     [Test]
     public async Task AReturnedVariableIsFollowedToEachValueThatCanGetToTheReturn()
     {
@@ -1331,7 +1331,7 @@ internal sealed class ContinuationAnalyzerTests
                                   }
                                   catch (InvalidOperationException)
                                   {
-                                      made = construct.Construct({{Samples.Make}});
+                                      made = Done.Of(value: new Thing(values: new Values()));
                                   }
 
                                   return made;
@@ -1363,19 +1363,19 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(replaced).IsEmpty();
 
         await Assert.That(Ids(found: chain))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: chain))
             .IsEquivalentTo(expected: ["construct", "second"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: branch))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(loopThatRunsOnce).IsEmpty();
         await Assert.That(loopLeftAtABreak).IsEmpty();
 
         await Assert.That(Ids(found: tryAndCatch))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(outArgument).IsEmpty();
         await Assert.That(writtenInALambda).IsEmpty();
@@ -1384,7 +1384,7 @@ internal sealed class ContinuationAnalyzerTests
     // A write in a finally block and a write through a ref local can occur out of the order of the graph.
     // Thus, the variable gives no value, and no report. A lambda can read a variable of the continuation at
     // any time. Thus, it gets a value only from a variable with one write. In the last sample, that write
-    // is the result of a different handle. That sample does not use the handle, which is MC1006.
+    // is the result of a different handle. That sample does not use the handle, which is MC0106.
     [Test]
     public async Task AVariableThatCanChangeOutOfOrderIsNotFollowed()
     {
@@ -1445,7 +1445,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(readInALambdaAfterTwoWrites).IsEmpty();
 
         await Assert.That(Ids(found: readInALambdaAfterOneWrite))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
     }
 
     // A deconstruction writes each variable in its tuple. Thus, the declaration does not get to the return. A
@@ -1521,7 +1521,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(refConditional).IsEmpty();
 
         await Assert.That(Ids(found: otherWrites))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
     }
 
     // When the value of an assignment holds control flow, the graph of the compiler puts the target in a
@@ -1624,7 +1624,7 @@ internal sealed class ContinuationAnalyzerTests
     }
 
     // The assignment replaces the handle with a handle from Constructor.From on each path. Thus, the variable
-    // is not the handle at its read, and MC1005 does not examine the function of Construct. The result of
+    // is not the handle at its read, and MC0105 does not examine the function of Construct. The result of
     // that Construct is the result of a different handle.
     [Test]
     public async Task AVariableThatGetsAConditionalOfOtherHandlesIsNotTheHandle()
@@ -1642,7 +1642,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
     }
 
     // The assignment is the only write of the variable. Each value of its conditional gets to the return, as
@@ -1661,7 +1661,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: found))
             .IsEquivalentTo(expected: ["made"], ordering: CollectionOrdering.Matching);
@@ -1669,7 +1669,7 @@ internal sealed class ContinuationAnalyzerTests
 
     // The graph makes a ??= into a test for null and an assignment to a capture of the variable. Thus, the
     // variable can hold the handle from Constructor.From at the call to Construct. The continuation does not
-    // use its handle, which is MC1006.
+    // use its handle, which is MC0106.
     [Test]
     public async Task ACoalescingAssignmentGivesItsValueToTheVariable()
     {
@@ -1684,11 +1684,11 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
     }
 
     // The target of a ??= is a test of the variable for null, and then a write to it. These two do not move
-    // the handle, thus MC1007 does not report the target. The target is the handle, which is never null. Thus,
+    // the handle, thus MC0107 does not report the target. The target is the handle, which is never null. Thus,
     // the variable never gets the handle from Constructor.From, and the declaration keeps the handle.
     [Test]
     public async Task TheTargetOfACoalescingAssignmentIsNotAUseOfTheHandle()
@@ -1745,7 +1745,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(kept).IsEmpty();
 
         await Assert.That(Ids(found: different))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(different[0].GetMessage())
             .IsEqualTo(expected: "The handle construct is stored in next, and the analyzer cannot follow it there");
@@ -1754,7 +1754,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is stored in next, and the analyzer cannot follow "
+                    "MC0107 on construct: The handle construct is stored in next, and the analyzer cannot follow "
                     + "it there"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -1797,9 +1797,9 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is stored in next, and the analyzer cannot follow "
+                    "MC0107 on construct: The handle construct is stored in next, and the analyzer cannot follow "
                     + "it there",
-                    $"MC1004 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
+                    $"MC0104 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
                     + "from Constructor.From, and not the result of its handle construct"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -1809,7 +1809,7 @@ internal sealed class ContinuationAnalyzerTests
     // control flow. In the samples, the target is an out argument, a variable of a deconstruction, and the
     // target of a compound assignment. Each is a write with a value that the analyzer cannot know. Thus, the
     // result of the other handle gives no report. In the last sample, each added lambda holds the handle and
-    // is not an argument, which is MC1007.
+    // is not an argument, which is MC0107.
     [Test]
     public async Task AWriteToACaptureWithoutAKnownValueMakesTheValueUnknown()
     {
@@ -1853,7 +1853,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(deconstruction).IsEmpty();
 
         await Assert.That(Ids(found: compoundAssignment))
-            .IsEquivalentTo(expected: ["MC1007", "MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0107"], ordering: CollectionOrdering.Matching);
     }
 
     // Two variables that read each other in a loop end the search at a read that it found before. A write in a
@@ -1916,13 +1916,13 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: loop))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: loop))
             .IsEquivalentTo(expected: ["construct", "made"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: filter))
-            .IsEquivalentTo(expected: ["MC1004", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(filterThatWrites).IsEmpty();
     }
@@ -2006,19 +2006,19 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(writeThatCannotRun).IsEmpty();
 
         await Assert.That(Ids(found: conditionalAccess))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: conditionalAccess))
             .IsEquivalentTo(expected: ["maybe"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: elementOfAForeach))
-            .IsEquivalentTo(expected: ["MC1007", "MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0107"], ordering: CollectionOrdering.Matching);
     }
 
     // A local variable is the handle at a read only where each value that can get to the read is the
     // handle. Thus, a write that replaces the handle with a different handle ends the rules for the handle.
     // A write that is not a declaration can start them. A write to the variable and an out argument do
-    // not use the handle, thus MC1007 does not report them. Before, the declaration alone made a variable
+    // not use the handle, thus MC0107 does not report them. Before, the declaration alone made a variable
     // the handle, at each read.
     [Test]
     public async Task AVariableIsTheHandleOnlyWhereEachValueIsTheHandle()
@@ -2081,7 +2081,7 @@ internal sealed class ContinuationAnalyzerTests
                                  next = construct;
                                  _ = next.Construct({Samples.Make}).Value;
 
-                                 return construct.Construct({Samples.Make});
+                                 return Done.Of(value: new Thing(values: new Values()));
                                  """)
                 .ConfigureAwait(continueOnCapturedContext: false);
 
@@ -2106,24 +2106,24 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(replacedByAnOutArgument).IsEmpty();
 
         await Assert.That(Ids(found: replacedOnOnePath))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: replacedOnOnePath))
             .IsEquivalentTo(expected: ["construct"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: assignedThenValue))
-            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0101"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: selectedInALoop))
-            .IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0101"], ordering: CollectionOrdering.Matching);
     }
 
-    // MC1004 also follows a local variable that holds a handle, or a lambda that a returned call runs. In
+    // MC0104 also follows a local variable that holds a handle, or a lambda that a returned call runs. In
     // the first sample, the handle in the variable is from Constructor.From on one path. Thus, the read of
-    // the variable is not the handle, and the write of the handle into it is MC1007. In the second, a
+    // the variable is not the handle, and the write of the handle into it is MC0107. In the second, a
     // subsequent write replaces the handle from Constructor.From. The read is the handle, thus no rule
     // reports. In the third sample, a subsequent write replaces the lambda that returns the result of the
-    // handle. The first lambda holds the handle and is not an argument, which is MC1007.
+    // handle. The first lambda holds the handle and is not an argument, which is MC0107.
     [Test]
     public async Task AHandleAndALambdaInAVariableAreFollowedToEachValue()
     {
@@ -2162,12 +2162,12 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: handleOnOnePath))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(handleReplaced).IsEmpty();
 
         await Assert.That(Ids(found: lambdaReplaced))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: lambdaReplaced))
             .IsEquivalentTo(expected: ["construct", Samples.Foreign], ordering: CollectionOrdering.Matching);
@@ -2188,13 +2188,13 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: nullReturned))
-            .IsEquivalentTo(expected: ["MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0103"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(nullReturned[0].GetMessage())
             .IsEqualTo(expected: "The continuation returns null: return the result of its handle construct");
 
         await Assert.That(Ids(found: foreignReturned))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(foreignReturned[0].GetMessage())
             .IsEqualTo(
@@ -2229,7 +2229,7 @@ internal sealed class ContinuationAnalyzerTests
 
     // A call that the continuation returns can give the value of a lambda as the result. This is also
     // true when a local variable holds the lambda or the value of the call. A lambda in a variable also
-    // gets MC1007, because the analyzer does not follow the handle into it.
+    // gets MC0107, because the analyzer does not follow the handle into it.
     [Test]
     public async Task ALambdaThatAReturnedCallRunsIsExaminedThroughALocalVariable()
     {
@@ -2262,10 +2262,10 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: lambdaInAVariable))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: valueInAVariable))
-            .IsEquivalentTo(expected: ["MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0103"], ordering: CollectionOrdering.Matching);
     }
 
     // A call of a local variable that holds a lambda gives the value of that lambda, as Transaction.Run
@@ -2315,7 +2315,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: called))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: called)[1]).IsEqualTo(expected: Samples.Foreign);
 
@@ -2326,17 +2326,17 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: Reports(found: called), ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: twoLambdas))
-            .IsEquivalentTo(expected: ["MC1007", "MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0103"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: twoLambdas))
             .IsEquivalentTo(expected: ["construct", "null"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: fromAHelper))
-            .IsEquivalentTo(expected: ["MC1006"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106"], ordering: CollectionOrdering.Matching);
     }
 
     // A helper method makes the Constructed here. The analyzer cannot prove where it comes from, thus
-    // MC1004 does not report it. The continuation does not use its handle, which is MC1006.
+    // MC0104 does not report it. The continuation does not use its handle, which is MC0106.
     [Test]
     public async Task AResultFromAHelperIsNotReportedAsTheResultOfADifferentHandle()
     {
@@ -2347,10 +2347,10 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1006"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106"], ordering: CollectionOrdering.Matching);
     }
 
-    // MC1005. The function for Construct with a discard, and with a parameter that it does not read.
+    // MC0105. The function for Construct with a discard, and with a parameter that it does not read.
     [Test]
     public async Task AFunctionThatDoesNotReadTheValuesOfTheBaseIsReported()
     {
@@ -2369,7 +2369,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: discard))
-            .IsEquivalentTo(expected: ["MC1005"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0105"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: discard))
             .IsEquivalentTo(expected: ["_"], ordering: CollectionOrdering.Matching);
@@ -2384,7 +2384,7 @@ internal sealed class ContinuationAnalyzerTests
                 + "values of the base");
     }
 
-    // MC1005. A Select on the handle gets the values of the base as Construct does. In the first three
+    // MC0105. A Select on the handle gets the values of the base as Construct does. In the first three
     // samples, the function for Select does not read them. The Select is on the handle, on a Select of the
     // handle, and on a variable that holds the handle. In the fourth sample, the function of the Select and
     // the function of Construct do not read them. The last three give no report: a Select on a handle from
@@ -2453,7 +2453,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: onTheHandle))
-            .IsEquivalentTo(expected: ["MC1005"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0105"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: onTheHandle))
             .IsEquivalentTo(expected: ["_"], ordering: CollectionOrdering.Matching);
@@ -2465,16 +2465,16 @@ internal sealed class ContinuationAnalyzerTests
                 + "of the base");
 
         await Assert.That(Ids(found: onASelect))
-            .IsEquivalentTo(expected: ["MC1005"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0105"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: onASelect))
             .IsEquivalentTo(expected: ["unused"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: onAVariable))
-            .IsEquivalentTo(expected: ["MC1005"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0105"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: both))
-            .IsEquivalentTo(expected: ["MC1005", "MC1005"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0105", "MC0105"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: both))
             .IsEquivalentTo(expected: ["first", "second"], ordering: CollectionOrdering.Matching);
@@ -2486,8 +2486,8 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(methodGroup).IsEmpty();
     }
 
-    // MC1006. The handle as a discard, and the handle with a name that the continuation does not read.
-    // The second sample also returns the result of Constructor.From, which is MC1004.
+    // MC0106. The handle as a discard, and the handle with a name that the continuation does not read.
+    // The second sample also returns the result of Constructor.From, which is MC0104.
     [Test]
     public async Task AHandleThatIsNotUsedIsReported()
     {
@@ -2502,7 +2502,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: discard))
-            .IsEquivalentTo(expected: ["MC1006"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: discard))
             .IsEquivalentTo(expected: ["_"], ordering: CollectionOrdering.Matching);
@@ -2514,12 +2514,12 @@ internal sealed class ContinuationAnalyzerTests
                 + "handle and return the result");
 
         await Assert.That(Ids(found: named))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: named)[0]).IsEqualTo(expected: "construct");
     }
 
-    // MC1007. The handle given to a helper method, to a type that is not a stage or a handle, and to a
+    // MC0107. The handle given to a helper method, to a type that is not a stage or a handle, and to a
     // field. Each is correct code here, and the rule says only that the analyzer stops.
     [Test]
     public async Task AHandleThatGoesToCodeTheAnalyzerDoesNotReadIsReported()
@@ -2556,7 +2556,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: method))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: method))
             .IsEquivalentTo(expected: ["construct"], ordering: CollectionOrdering.Matching);
@@ -2566,19 +2566,19 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(method[0].GetMessage())
             .IsEqualTo(expected: "The handle construct is given to Finish, and the analyzer cannot follow it there");
 
-        await Assert.That(Ids(found: type)).IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+        await Assert.That(Ids(found: type)).IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
         await Assert.That(type[0].GetMessage()).Contains(expected: "is given to the constructor of Holder");
 
         await Assert.That(Ids(found: field))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(field[0].GetMessage()).Contains(expected: "is stored in Helpers.Kept");
     }
 
     // A conditional in a declaration gives one of its branches to the variable. Thus, the declaration
-    // stores a handle that is a branch, and MC1007 examines that store. In the first two samples, each
+    // stores a handle that is a branch, and MC0107 examines that store. In the first two samples, each
     // branch is the handle, and the variable keeps it. In the third, one branch is a different handle.
-    // In the fourth, the conditional is an argument. It is the handle, thus MC1007 names the method.
+    // In the fourth, the conditional is an argument. It is the handle, thus MC0107 names the method.
     [Test]
     public async Task AConditionalThatADeclarationStoresIsExaminedAsThatStore()
     {
@@ -2621,7 +2621,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(nested).IsEmpty();
 
         await Assert.That(Ids(found: different))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(different[0].GetMessage())
             .IsEqualTo(expected: "The handle construct is stored in next, and the analyzer cannot follow it there");
@@ -2630,9 +2630,9 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
+                    "MC0107 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
                     + "there",
-                    "MC1007 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
+                    "MC0107 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
                     + "there"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -2691,14 +2691,14 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(replaced).IsEmpty();
 
         await Assert.That(Ids(found: different))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Reports(found: different))
             .IsEquivalentTo(expected: Reports(found: declared), ordering: CollectionOrdering.Matching);
     }
 
     // A null coalescing and a switch expression give one of their values to the variable, as a
-    // conditional does. Thus, MC1007 examines the store of a handle that is an operand of a ?? or the value
+    // conditional does. Thus, MC0107 examines the store of a handle that is an operand of a ?? or the value
     // of an arm. Each sample is a declaration and then the same value in an assignment. A variable whose
     // values are all the handle keeps it. When one value is a different handle, the reports are the reports
     // of a conditional with the same values. A ?? that is an argument is not a store. Its left side is the
@@ -2714,7 +2714,7 @@ internal sealed class ContinuationAnalyzerTests
         [
             "first ?? construct",
             $"first ?? (Use.Flag ? construct : {select})",
-            $"output.Length switch {{ 0 => construct, 1 => {select}, _ => first ?? construct }}"
+            "output.Length switch { 0 => construct, 1 => first.Select(selector: static values => values), _ => first ?? construct }"
         ];
 
         foreach (string value in kept)
@@ -2753,7 +2753,7 @@ internal sealed class ContinuationAnalyzerTests
         ];
 
         await Assert.That(Ids(found: conditional))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
 
         foreach (string write in different)
         {
@@ -2829,9 +2829,9 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is stored in first, and the analyzer cannot follow "
+                    "MC0107 on construct: The handle construct is stored in first, and the analyzer cannot follow "
                     + "it there",
-                    $"MC1004 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
+                    $"MC0104 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
                     + "from Constructor.From, and not the result of its handle construct"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -2899,9 +2899,9 @@ internal sealed class ContinuationAnalyzerTests
                 .IsEquivalentTo(
                     expected:
                     [
-                        "MC1007 on construct: The handle construct is stored in next, and the analyzer cannot follow "
+                        "MC0107 on construct: The handle construct is stored in next, and the analyzer cannot follow "
                         + "it there",
-                        $"MC1004 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
+                        $"MC0104 on next.Construct({Samples.Make}): The continuation returns the result of a handle "
                         + "from Constructor.From, and not the result of its handle construct"
                     ],
                     ordering: CollectionOrdering.Matching)
@@ -2910,8 +2910,8 @@ internal sealed class ContinuationAnalyzerTests
     }
 
     // A ?? whose left side is the handle always gives that side. Thus, the ?? is the handle, as a Select of
-    // the handle is. The rules examine a call on it as a call on the handle, and MC1007 examines the use of
-    // the ??. Here MC1001 reports Value read from Construct on the ??, and MC1007 names Finish.
+    // the handle is. The rules examine a call on it as a call on the handle, and MC0107 examines the use of
+    // the ??. Here MC0101 reports Value read from Construct on the ??, and MC0107 names Finish.
     [Test]
     public async Task ACoalescingWhoseLeftSideIsTheHandleIsTheHandle()
     {
@@ -2942,22 +2942,22 @@ internal sealed class ContinuationAnalyzerTests
             await AnalyzeBody(statements: $"return Helpers.Finish(handle: construct ?? {other});")
                 .ConfigureAwait(continueOnCapturedContext: false);
 
-        await Assert.That(Ids(found: value)).IsEquivalentTo(expected: ["MC1001"], ordering: CollectionOrdering.Matching);
+        await Assert.That(Ids(found: value)).IsEquivalentTo(expected: ["MC0101"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Reports(found: argument))
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
+                    "MC0107 on construct: The handle construct is given to Finish, and the analyzer cannot follow it "
                     + "there"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
 
     // A ?? whose left side can be null or a different handle is not the handle. Thus, Construct on it is not
-    // a call on the handle, and MC1007 reports the handle in it. The samples have a variable that is null on
+    // a call on the handle, and MC0107 reports the handle in it. The samples have a variable that is null on
     // one path, a field, and a conditional with a different handle on the left. In the first and the third,
-    // Construct can use the handle from Constructor.From, and MC1004 reports that.
+    // Construct can use the handle from Constructor.From, and MC0104 reports that.
     [Test]
     public async Task ACoalescingWhoseLeftSideIsNotTheHandleIsNotTheHandle()
     {
@@ -2969,11 +2969,11 @@ internal sealed class ContinuationAnalyzerTests
             ("Constructor<Values>? first = Use.Flag ? construct : null; "
              + $"return (first ?? {other}).Construct({Samples.Make});",
                 "is stored in first",
-                ["MC1007", "MC1004"]),
-            ($"return (Helpers.Kept ?? construct).Construct({Samples.Make});", expression, ["MC1007"]),
+                ["MC0107", "MC0104"]),
+            ($"return (Helpers.Kept ?? construct).Construct({Samples.Make});", expression, ["MC0107"]),
             ($"return ((Use.Flag ? construct : {other}) ?? {other}).Construct({Samples.Make});",
                 expression,
-                ["MC1004", "MC1007"])
+                ["MC0104", "MC0107"])
         ];
 
         foreach ((string statements, string reason, string[] ids) in samples)
@@ -2988,7 +2988,7 @@ internal sealed class ContinuationAnalyzerTests
             await Assert.That(Reports(found: found))
                 .Contains(
                     expected:
-                    $"MC1007 on construct: The handle construct {reason}, and the analyzer cannot follow it there")
+                    $"MC0107 on construct: The handle construct {reason}, and the analyzer cannot follow it there")
                 .Because(message: statements);
         }
     }
@@ -3029,8 +3029,8 @@ internal sealed class ContinuationAnalyzerTests
         }
     }
 
-    // MC1001, MC1002, and MC1005 report a call on a conditional or a switch expression that is the handle.
-    // MC1007 names the place where that expression goes, for each name of the handle in it.
+    // MC0101, MC0102, and MC0105 report a call on a conditional or a switch expression that is the handle.
+    // MC0107 names the place where that expression goes, for each name of the handle in it.
     [Test]
     public async Task ACallOnAChoiceThatIsTheHandleGetsTheRulesOfTheHandle()
     {
@@ -3047,10 +3047,10 @@ internal sealed class ContinuationAnalyzerTests
             choices.SelectMany<string, (string Statements, string[] Expected)>(
                 selector: static choice =>
                 [
-                    ($"return Done.Of(value: {choice}.Construct({Samples.Make}).Value);", ["MC1001"]),
-                    ($"{choice}.Construct({Samples.Make}); {done}", ["MC1002"]),
-                    ($"return {choice}.Construct(constructor: static _ => new Thing(values: new Values()));", ["MC1005"]),
-                    ($"return Helpers.Finish(handle: {choice});", ["MC1007", "MC1007"])
+                    ($"return Done.Of(value: {choice}.Construct({Samples.Make}).Value);", ["MC0101"]),
+                    ($"{choice}.Construct({Samples.Make}); {done}", ["MC0102"]),
+                    ($"return {choice}.Construct(constructor: static _ => new Thing(values: new Values()));", ["MC0105"]),
+                    ($"return Helpers.Finish(handle: {choice});", ["MC0107", "MC0107"])
                 ]);
 
         foreach ((string statements, string[] expected) in samples)
@@ -3063,7 +3063,7 @@ internal sealed class ContinuationAnalyzerTests
                 .Because(message: statements);
 
             await Assert.That(
-                    found.Where(predicate: static diagnostic => diagnostic.Id == "MC1007")
+                    found.Where(predicate: static diagnostic => diagnostic.Id == "MC0107")
                         .All(
                             predicate: static diagnostic =>
                                 diagnostic.GetMessage().Contains(value: "is given to Finish")))
@@ -3122,9 +3122,9 @@ internal sealed class ContinuationAnalyzerTests
     }
 
     // A conditional, a ??, or a switch expression can be the instance of Construct or of Select. When one of
-    // its values comes from Constructor.From, MC1004 reports the result, as it does when a variable holds the
-    // same expression. A field can hold any handle, thus it gives no MC1004. A value that the compiler knows
-    // cannot occur gives none. In each sample, the expected ids are also the ids of MC1004 for the variable.
+    // its values comes from Constructor.From, MC0104 reports the result, as it does when a variable holds the
+    // same expression. A field can hold any handle, thus it gives no MC0104. A value that the compiler knows
+    // cannot occur gives none. In each sample, the expected ids are also the ids of MC0104 for the variable.
     [Test]
     public async Task EachValueOfAChoiceThatIsTheInstanceOfConstructIsRead()
     {
@@ -3162,11 +3162,11 @@ internal sealed class ContinuationAnalyzerTests
                         statements: $"Constructor<Values> next = {value}; return next.Construct({Samples.Make});")
                     .ConfigureAwait(continueOnCapturedContext: false);
 
-            await Assert.That(Ids(found: stored).Contains(value: "MC1004"))
+            await Assert.That(Ids(found: stored).Contains(value: "MC0104"))
                 .IsEqualTo(expected: isForeign)
                 .Because(message: $"stored: {value}");
 
-            await Assert.That(Ids(found: direct).Contains(value: "MC1004"))
+            await Assert.That(Ids(found: direct).Contains(value: "MC0104"))
                 .IsEqualTo(expected: isForeign)
                 .Because(message: $"direct: {value}");
         }
@@ -3253,10 +3253,10 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: different))
-            .IsEquivalentTo(expected: ["MC1007", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107", "MC0104"], ordering: CollectionOrdering.Matching);
     }
 
-    // MC1007. A tuple that holds the handle is not a return, thus the message names the tuple. The first
+    // MC0107. A tuple that holds the handle is not a return, thus the message names the tuple. The first
     // sample makes the tuple for a deconstruction, and the second keeps the tuple in a variable. A
     // lambda that returns the handle keeps the message of a return.
     [Test]
@@ -3293,7 +3293,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is put in a tuple, and the analyzer cannot follow it "
+                    "MC0107 on construct: The handle construct is put in a tuple, and the analyzer cannot follow it "
                     + "there"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -3305,20 +3305,20 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct is returned from a lambda, and the analyzer cannot "
+                    "MC0107 on construct: The handle construct is returned from a lambda, and the analyzer cannot "
                     + "follow it there"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
 
-    // MC1007. A local function that returns the handle is not a lambda, thus the message names the local
+    // MC0107. A local function that returns the handle is not a lambda, thus the message names the local
     // function. In the second sample, the continuation is a method that a method group names, and the
     // local function is in that method.
     [Test]
     public async Task AHandleThatALocalFunctionReturnsIsReportedWithTheNameOfTheFunction()
     {
         const string expected =
-            "MC1007 on construct: The handle construct is returned from the local function Get, and the analyzer "
+            "MC0107 on construct: The handle construct is returned from the local function Get, and the analyzer "
             + "cannot follow it there";
 
         IReadOnlyList<Diagnostic> inALambda =
@@ -3360,7 +3360,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(expected: [expected], ordering: CollectionOrdering.Matching);
     }
 
-    // MC1007. A lambda holds the handle, and nothing says that its receiver calls it before the
+    // MC0107. A lambda holds the handle, and nothing says that its receiver calls it before the
     // receiver returns. The receiver is a method without InstantHandle, a function of a cell, and a
     // variable.
     [Test]
@@ -3409,23 +3409,23 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: method))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(method[0].GetMessage())
             .IsEqualTo(
                 expected: "The handle construct is in a lambda that is given to Later, which can call it after the "
                           + "continuation returns, and the analyzer cannot follow it there");
 
-        await Assert.That(Ids(found: cell)).IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+        await Assert.That(Ids(found: cell)).IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
         await Assert.That(cell[0].GetMessage()).Contains(expected: "is in a lambda that is given to Map");
 
         await Assert.That(Ids(found: variable))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(variable[0].GetMessage()).Contains(expected: "is in a lambda that is not an argument");
     }
 
-    // MC1007. A local function runs where the code uses it. A call by its name runs it there, and a
+    // MC0107. A local function runs where the code uses it. A call by its name runs it there, and a
     // delegate made from it runs where the delegate goes, as a lambda does.
     [Test]
     public async Task AHandleInALocalFunctionIsFollowedToEachUseOfTheFunction()
@@ -3463,7 +3463,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: later))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: later))
             .IsEquivalentTo(expected: ["construct"], ordering: CollectionOrdering.Matching);
@@ -3474,13 +3474,13 @@ internal sealed class ContinuationAnalyzerTests
                           + "the continuation returns, and the analyzer cannot follow it there");
 
         await Assert.That(Ids(found: variable))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(variable[0].GetMessage())
             .Contains(expected: "is in the local function Make, which is used as a value that is not an argument");
 
         await Assert.That(Ids(found: inALambda))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(inALambda[0].GetMessage()).Contains(expected: "is in a lambda that is given to Later");
         await Assert.That(byName).IsEmpty();
@@ -3488,7 +3488,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(recursive).IsEmpty();
     }
 
-    // MC1007. A method of the handle as a method group makes a delegate that holds the handle. The delegate
+    // MC0107. A method of the handle as a method group makes a delegate that holds the handle. The delegate
     // runs where it goes, as a lambda does. The first three samples give it to a method without
     // InstantHandle: directly, from a variable that holds the handle, and from a Select. The fourth keeps
     // it in a variable. In the last two, the receiver calls it before the receiver returns: a parameter
@@ -3541,7 +3541,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: later))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: later))
             .IsEquivalentTo(expected: ["construct"], ordering: CollectionOrdering.Matching);
@@ -3552,19 +3552,19 @@ internal sealed class ContinuationAnalyzerTests
                           + "after the continuation returns, and the analyzer cannot follow it there");
 
         await Assert.That(Ids(found: fromAVariable))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: fromAVariable))
             .IsEquivalentTo(expected: ["next"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: fromASelect))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(fromASelect[0].GetMessage())
             .Contains(expected: "is in the method group Construct, which MakeLater gets");
 
         await Assert.That(Ids(found: variable))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(variable[0].GetMessage())
             .Contains(expected: "is in the method group Construct, which is used as a value that is not an argument");
@@ -3573,11 +3573,11 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(known).IsEmpty();
     }
 
-    // MC1003 and MC1004 read the returns of a local function that the continuation calls by its name. They
+    // MC0103 and MC0104 read the returns of a local function that the continuation calls by its name. They
     // do this when the value of the call is the result. A variable can hold the value of the call. A call
     // whose value is not the result gives no report. A local function that calls itself ends the search. The
     // last three samples put the local function in a local function, in a lambda that a call runs, and make
-    // it generic. The analyzer finds the graph of each. None of the samples uses the handle, which is MC1006.
+    // it generic. The analyzer finds the graph of each. None of the samples uses the handle, which is MC0106.
     [Test]
     public async Task TheReturnsOfALocalFunctionThatGivesTheResultAreRead()
     {
@@ -3697,41 +3697,41 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: foreign))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: nullReturn))
-            .IsEquivalentTo(expected: ["MC1006", "MC1003"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0103"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: nullReturn))
             .IsEquivalentTo(expected: ["construct", "null"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: variableInTheFunction))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: variableInTheFunction))
             .IsEquivalentTo(expected: ["construct", "made"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: variableThatHoldsTheCall))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(notTheResult).IsEmpty();
 
         await Assert.That(Ids(found: callsItself))
-            .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
         IReadOnlyList<Diagnostic>[] inOtherFunctions = [inALocalFunction, inALambda, generic];
 
         foreach (IReadOnlyList<Diagnostic> found in inOtherFunctions)
         {
             await Assert.That(Ids(found: found))
-                .IsEquivalentTo(expected: ["MC1006", "MC1004"], ordering: CollectionOrdering.Matching);
+                .IsEquivalentTo(expected: ["MC0106", "MC0104"], ordering: CollectionOrdering.Matching);
 
             await Assert.That(Covered(found: found))
                 .IsEquivalentTo(expected: ["construct", "made"], ordering: CollectionOrdering.Matching);
         }
     }
 
-    // MC1007 and MC1004. A pattern at the top of a test that declares a variable stores the value that it
+    // MC0107 and MC0104. A pattern at the top of a test that declares a variable stores the value that it
     // tests in the variable, as a declaration does. A pattern that declares no variable only tests the value.
     [Test]
     public async Task APatternThatDeclaresAVariableStoresTheValueThatItTests()
@@ -3793,7 +3793,7 @@ internal sealed class ContinuationAnalyzerTests
         foreach (IReadOnlyList<Diagnostic> found in new[] { isVar, property, both, switchExpression, switchStatement })
         {
             await Assert.That(Ids(found: found))
-                .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+                .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
             await Assert.That(Covered(found: found))
                 .IsEquivalentTo(expected: ["h"], ordering: CollectionOrdering.Matching);
@@ -3808,12 +3808,12 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(tested).IsEmpty();
 
         await Assert.That(Ids(found: foreign))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
     }
 
     // A method group of a local function gives the returns of the function, as a lambda that calls it does. A
     // call can get it directly, in new, or in a variable, and a call of the variable runs it. The local
-    // function can be generic. None of the samples uses the handle, which is MC1006.
+    // function can be generic. None of the samples uses the handle, which is MC0106.
     [Test]
     [Arguments("return Transaction.Run(Inner);")]
     [Arguments("return Helpers.Later(f: Inner);")]
@@ -3852,7 +3852,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1006", "MC1003", "MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106", "MC0103", "MC0104"], ordering: CollectionOrdering.Matching);
     }
 
     // No report for a method group whose function does not give the result: the variable is not run, the
@@ -3899,7 +3899,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    $"MC1004 on {Samples.Foreign}: The continuation returns the result of a handle from "
+                    $"MC0104 on {Samples.Foreign}: The continuation returns the result of a handle from "
                     + "Constructor.From, and not the result of its handle construct"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -3932,7 +3932,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1004"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0104"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Covered(found: found)).IsEquivalentTo(expected: ["r"], ordering: CollectionOrdering.Matching);
     }
@@ -3961,11 +3961,11 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(Reports(found: leaves))
             .IsEquivalentTo(
                 expected:
-                ["MC1007 on h: The handle construct is given to Finish, and the analyzer cannot follow it there"],
+                ["MC0107 on h: The handle construct is given to Finish, and the analyzer cannot follow it there"],
                 ordering: CollectionOrdering.Matching);
 
         await Assert.That(Ids(found: notUsed))
-            .IsEquivalentTo(expected: ["MC1002"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0102"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(kept).IsEmpty();
     }
@@ -4010,7 +4010,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(found).IsEmpty();
     }
 
-    // The parameter gets a new value, and the analyzer does not follow it after that. One MC1007 marks the
+    // The parameter gets a new value, and the analyzer does not follow it after that. One MC0107 marks the
     // place, and not a second one for the handle on the right side. The new value can be a Select of the
     // handle, which is correct code, or a different handle.
     [Test]
@@ -4033,7 +4033,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(Reports(found: found))
             .IsEquivalentTo(
                 expected:
-                [$"MC1007 on construct: The handle construct {reason}, and the analyzer cannot follow it there"],
+                [$"MC0107 on construct: The handle construct {reason}, and the analyzer cannot follow it there"],
                 ordering: CollectionOrdering.Matching);
     }
 
@@ -4104,7 +4104,7 @@ internal sealed class ContinuationAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct gets a new value in an assignment, and the analyzer "
+                    "MC0107 on construct: The handle construct gets a new value in an assignment, and the analyzer "
                     + "cannot follow it there"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -4135,15 +4135,15 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: before))
-            .IsEquivalentTo(expected: ["MC1002", "MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0102", "MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Reports(found: rightSide))
             .IsEquivalentTo(
                 expected:
                 [
-                    "MC1007 on construct: The handle construct gets a new value in an assignment, and the analyzer "
+                    "MC0107 on construct: The handle construct gets a new value in an assignment, and the analyzer "
                     + "cannot follow it there",
-                    "MC1007 on construct: The handle construct is given to Wrap, and the analyzer cannot follow it "
+                    "MC0107 on construct: The handle construct is given to Wrap, and the analyzer cannot follow it "
                     + "there"
                 ],
                 ordering: CollectionOrdering.Matching);
@@ -4192,7 +4192,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(Reports(found: found))
             .IsEquivalentTo(
                 expected:
-                [$"MC1007 on {covered}: The handle construct {reason}, and the analyzer cannot follow it there"],
+                [$"MC0107 on {covered}: The handle construct {reason}, and the analyzer cannot follow it there"],
                 ordering: CollectionOrdering.Matching);
     }
 
@@ -4221,7 +4221,7 @@ internal sealed class ContinuationAnalyzerTests
         await Assert.That(Reports(found: found))
             .IsEquivalentTo(
                 expected:
-                ["MC1007 on construct: The handle construct is given to Same, and the analyzer cannot follow it there"],
+                ["MC0107 on construct: The handle construct is given to Same, and the analyzer cannot follow it there"],
                 ordering: CollectionOrdering.Matching);
     }
 
@@ -4249,12 +4249,24 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(found[0].GetMessage()).Contains(expected: "is in a lambda that is given to Now");
     }
 
-    // Six rules are warnings. The seventh reports where the analyzer stops, and it is information.
+    // The compiler of WPF in the .NET SDK has the ids from MC1000 for its messages. A NoWarn or a severity for an id that
+    // both have acts on the two of them. Thus, no rule has an id from MC1000.
+    [Test]
+    public async Task NoRuleHasAnIdOfTheWpfCompiler()
+    {
+        IEnumerable<string> ids =
+            new ContinuationAnalyzer().SupportedDiagnostics.Select(selector: static rule => rule.Id);
+
+        await Assert.That(ids.Where(predicate: static id => !id.StartsWith(value: "MC0", comparisonType: StringComparison.Ordinal)))
+            .IsEmpty();
+    }
+
+    // Each rule is a warning, but not MC0107. That one reports where the analyzer stops, and it is information.
     [Test]
     public async Task TheRulesHaveTheirSeverities()
     {
@@ -4265,22 +4277,22 @@ internal sealed class ContinuationAnalyzerTests
 
         await Assert.That(severities.Keys.OrderBy(keySelector: static id => id))
             .IsEquivalentTo(
-                expected: ["MC1001", "MC1002", "MC1003", "MC1004", "MC1005", "MC1006", "MC1007"],
+                expected: ["MC0101", "MC0102", "MC0103", "MC0104", "MC0105", "MC0106", "MC0107", "MC0108"],
                 ordering: CollectionOrdering.Matching);
 
         await Assert.That(
                 severities.Where(predicate: static pair => pair.Value == DiagnosticSeverity.Info)
                     .Select(selector: static pair => pair.Key))
-            .IsEquivalentTo(expected: ["MC1007"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0107"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(severities.Values.Count(predicate: static severity => severity == DiagnosticSeverity.Warning))
-            .IsEqualTo(expected: 6);
+            .IsEqualTo(expected: 7);
     }
 
     // Each sample has a local variable that reads its own value in its declaration. That does not compile,
     // but an editor analyzes the code while the user types it. The search for the source of the handle must
     // stop. The time limit makes the test fail if the search does not stop. The continuation does not use
-    // its handle, which is MC1006.
+    // its handle, which is MC0106.
     [Test]
     [Timeout(timeoutInMilliseconds: 60_000)]
     [Arguments("Constructor<Values> other = other.Select(selector: static values => values);")]
@@ -4300,7 +4312,7 @@ internal sealed class ContinuationAnalyzerTests
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(Ids(found: found))
-            .IsEquivalentTo(expected: ["MC1006"], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: ["MC0106"], ordering: CollectionOrdering.Matching);
     }
 
     // Each case of a switch in a loop gives the variable a Select of its own value. Thus, each write can get

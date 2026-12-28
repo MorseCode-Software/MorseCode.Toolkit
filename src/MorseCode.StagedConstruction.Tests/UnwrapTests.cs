@@ -111,14 +111,14 @@ public sealed class UnwrapTests
     {
         string made = CreateBase(continuation: static (output, next) => next.Construct(constructor: values => output + values));
 
-#pragma warning disable MC1004, MC1006 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
+#pragma warning disable MC0104, MC0106 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
         Exception caught =
             Catching.Catch(
                 action: static () =>
                     _ = CreateBase(
                         continuation: static (output, _) =>
                             Constructor.From(values: 0).Construct(constructor: values => output + values)));
-#pragma warning restore MC1004, MC1006
+#pragma warning restore MC0104, MC0106
 
         await Assert.That(made).IsEqualTo(expected: "value 1");
         await Assert.That(caught).IsTypeOf<InvalidOperationException>();
@@ -158,7 +158,7 @@ public sealed class UnwrapTests
     {
         Stage<int, int, Stage<string, string, Constructor<string>>> stage = TwoStages();
 
-#pragma warning disable MC1004, MC1006 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
+#pragma warning disable MC0104, MC0106 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
         Constructed<string> result =
             stage.Advance(
                 input: 1,
@@ -167,7 +167,7 @@ public sealed class UnwrapTests
                         input: "text",
                         continuation: static (output, _) =>
                             Constructor.From(values: "other").Construct(constructor: values => output + values)));
-#pragma warning restore MC1004, MC1006
+#pragma warning restore MC0104, MC0106
 
         Exception caught = Catching.Catch(action: () => _ = stage.Unwrap(result: result));
 
@@ -202,13 +202,13 @@ public sealed class UnwrapTests
                 input: 1,
                 continuation: static (_, construct) => construct.Construct(constructor: static values => values));
 
-#pragma warning disable MC1004, MC1006 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
+#pragma warning disable MC0104, MC0106 // The continuation that breaks the two rules is the input under test: Unwrap must refuse its result at run time.
         Constructed<int> wrongResult =
             wrong.Advance(
                 input: 1,
                 continuation: static (_, _) =>
                     Constructor.From(values: 1).Construct(constructor: static values => values));
-#pragma warning restore MC1004, MC1006
+#pragma warning restore MC0104, MC0106
 
         Exception caught = Catching.Catch(action: () => _ = wrong.Unwrap(result: wrongResult));
 
@@ -263,9 +263,9 @@ public sealed class UnwrapTests
     {
         IsItsOwnNext stage = new();
         Constructed<object> other = OfADifferentHandle();
-#pragma warning disable MC1006 // The continuation that breaks the rule is the input under test: Unwrap must refuse its result at run time.
+#pragma warning disable MC0106 // The continuation that breaks the rule is the input under test: Unwrap must refuse its result at run time.
         Constructed<object> result = stage.Advance(input: 1, continuation: (_, _) => other);
-#pragma warning restore MC1006
+#pragma warning restore MC0106
 
         Exception caught = Catching.Catch(action: () => _ = stage.Unwrap(result: result));
 

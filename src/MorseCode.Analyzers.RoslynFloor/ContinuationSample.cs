@@ -2,7 +2,7 @@ namespace MorseCode.Analyzers.RoslynFloor;
 
 /// <summary>
 ///     The code that the program compiles for the continuation analyzer of
-///     MorseCode.StagedConstruction, MC1001 to MC1007.
+///     MorseCode.StagedConstruction, MC0101 to MC0108.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -18,7 +18,7 @@ namespace MorseCode.Analyzers.RoslynFloor;
 ///     </para>
 ///     <para>
 ///         Each mark gives a position, as <see cref="Sample" /> tells. The text of
-///         a mark on MC1007 tells where the handle goes. Thus, the program
+///         a mark on MC0107 tells where the handle goes. Thus, the program
 ///         also examines the result of the analysis, and not only the rule. The
 ///         sample declares <c>Transaction</c>, <c>Maybe</c>, and
 ///         <c>InstantHandle</c> itself, with the names that the analyzer knows. A
@@ -273,7 +273,7 @@ internal static class ContinuationSample
                         Constructor<Values> next = output.Length switch
                         {
                             0 => construct,
-                            1 => construct.Select(selector: static values => values),
+                            1 => first.Select(selector: static values => values),
                             _ => first ?? construct
                         };
                         Constructor<Values> thrown;
@@ -371,13 +371,13 @@ internal static class ContinuationSample
                 construct.Construct(constructor: static values => new Thing(values: values));
         }
 
-        // MC1001 to MC1006. Each mark is on the token where the report starts.
+        // MC0101 to MC0106, and MC0108. Each mark is on the token where the report starts.
         public static class Warnings
         {
             public static Thing ValueRead() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        Done.Of(value: construct.Construct(constructor: static values => new Thing(values: values))./* at: MC1001 "the call to Construct" */ Value));
+                        Done.Of(value: construct.Construct(constructor: static values => new Thing(values: values))./* at: MC0101 "the call to Construct" */ Value));
 
             public static Thing ValueReadFromAdvance() =>
                 Staged.Create(
@@ -386,13 +386,13 @@ internal static class ContinuationSample
                             value: stage.Advance(
                                     input: 1,
                                     continuation: static (second, construct) => construct.Construct(constructor: static values => new Thing(values: values)))
-                                ./* at: MC1001 "the call to Advance" */ Value));
+                                ./* at: MC0101 "the call to Advance" */ Value));
 
             public static Thing ValueReadByAConditionalAccess() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Thing? thing = construct.Construct(constructor: static values => new Thing(values: values))?./* at: MC1001 */ Value;
+                        Thing? thing = construct.Construct(constructor: static values => new Thing(values: values))?./* at: MC0101 */ Value;
 
                         return Done.Of(value: thing!);
                     });
@@ -403,9 +403,9 @@ internal static class ContinuationSample
                     {
                         Constructor<Values> next;
                         next = construct;
-                        _ = next.Construct(constructor: static values => new Thing(values: values))./* at: MC1001 */ Value;
+                        _ = next.Construct(constructor: static values => new Thing(values: values))./* at: MC0101 */ Value;
 
-                        return construct.Construct(constructor: static values => new Thing(values: values));
+                        return Done.Of(value: new Thing(values: new Values()));
                     });
 
             public static Thing ResultNotUsed() =>
@@ -414,11 +414,11 @@ internal static class ContinuationSample
                     {
                         if (Helpers.Flag)
                         {
-                            construct./* at: MC1002 */ Construct(constructor: static values => new Thing(values: values));
+                            construct./* at: MC0102 */ Construct(constructor: static values => new Thing(values: values));
                         }
                         else
                         {
-                            _ = construct./* at: MC1002 */ Construct(constructor: static values => new Thing(values: values));
+                            _ = construct./* at: MC0102 */ Construct(constructor: static values => new Thing(values: values));
                         }
 
                         return Done.Of(value: new Thing(values: new Values()));
@@ -428,21 +428,55 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        construct./* at: MC1002 "the call to Select" */ Select(selector: static values => values);
+                        construct./* at: MC0102 "the call to Select" */ Select(selector: static values => values);
 
-                        return construct.Construct(constructor: static values => new Thing(values: values));
+                        return construct./* at: MC0108 "The call to Construct" */ Construct(constructor: static values => new Thing(values: values));
+                    });
+
+            public static Thing HandleUsedAgainAfterBranches() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        Constructed<Thing> made;
+
+                        if (Helpers.Flag)
+                        {
+                            made = construct.Construct(constructor: static values => new Thing(values: values));
+                        }
+                        else
+                        {
+                            made = construct.Construct(constructor: static values => new Thing(values: values));
+                        }
+
+                        Constructed<Thing> again = construct./* at: MC0108 */ Construct(constructor: static values => new Thing(values: values));
+
+                        return Helpers.Flag ? made : again;
+                    });
+
+            public static Thing HandleUsedAgainInACatch() =>
+                Base.Create(
+                    continuation: static (output, construct) =>
+                    {
+                        try
+                        {
+                            return construct.Construct(constructor: static values => new Thing(values: values));
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            return construct.Construct(constructor: static values => new Thing(values: values));
+                        }
                     });
 
             public static Thing ValueReadFromACoalescingOnTheHandle() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        Done.Of(value: (construct ?? Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values))./* at: MC1001 "the call to Construct" */ Value));
+                        Done.Of(value: (construct ?? Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values))./* at: MC0101 "the call to Construct" */ Value));
 
             public static Thing ResultOfACoalescingOnTheHandleNotUsed() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        (construct ?? Constructor.From(values: new Values()))./* at: MC1002 */ Construct(constructor: static values => new Thing(values: values));
+                        (construct ?? Constructor.From(values: new Values()))./* at: MC0102 */ Construct(constructor: static values => new Thing(values: values));
 
                         return Done.Of(value: new Thing(values: new Values()));
                     });
@@ -451,24 +485,24 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                         ((Helpers.Flag ? construct : construct.Select(selector: static values => values)) ?? Constructor.From(values: new Values()))
-                            .Construct(constructor: static /* at: MC1005 "given to Construct" */ _ => new Thing(values: new Values())));
+                            .Construct(constructor: static /* at: MC0105 "given to Construct" */ _ => new Thing(values: new Values())));
 
             public static Thing NullOnOnePath() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                         Helpers.Flag
                             ? construct.Construct(constructor: static values => new Thing(values: values))
-                            : /* at: MC1003 "its handle construct" */ null!);
+                            : /* at: MC0103 "its handle construct" */ null!);
 
             public static Thing OnlyDefault() =>
-                Base.Create<Thing>(continuation: static (output, /* at: MC1006 */ _) => /* at: MC1003 */ default!);
+                Base.Create<Thing>(continuation: static (output, /* at: MC0106 */ _) => /* at: MC0103 */ default!);
 
             public static Thing NullInATransaction() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
                         Constructed<Thing> made =
-                            Transaction.Run(f: () => Helpers.Flag ? construct.Construct(constructor: static values => new Thing(values: values)) : /* at: MC1003 */ null!);
+                            Transaction.Run(f: () => Helpers.Flag ? construct.Construct(constructor: static values => new Thing(values: values)) : /* at: MC0103 */ null!);
 
                         return made;
                     });
@@ -481,14 +515,14 @@ internal static class ContinuationSample
                             continuation: static (second, construct) =>
                                 Helpers.Flag
                                     ? construct.Construct(constructor: static values => new Thing(values: values))
-                                    : /* at: MC1003 "its handle construct" */ null!));
+                                    : /* at: MC0103 "its handle construct" */ null!));
 
             public static Thing ForeignOnOnePath() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                         Helpers.Flag
                             ? construct.Construct(constructor: static values => new Thing(values: values))
-                            : /* at: MC1004 "its handle construct" */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing));
+                            : /* at: MC0104 "its handle construct" */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing));
 
             public static Thing ForeignInACatch() =>
                 Base.Create(
@@ -500,7 +534,7 @@ internal static class ContinuationSample
                         }
                         catch (InvalidOperationException)
                         {
-                            return /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
+                            return /* at: MC0104 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
                         }
                     });
 
@@ -511,7 +545,7 @@ internal static class ContinuationSample
                         Constructor<Thing> other = Constructor.From(values: new Thing(values: new Values()));
                         Constructed<Thing> made = other.Select(selector: static thing => thing).Construct(constructor: static thing => thing);
 
-                        return Helpers.Flag ? construct.Construct(constructor: static values => new Thing(values: values)) : /* at: MC1004 */ made;
+                        return Helpers.Flag ? construct.Construct(constructor: static values => new Thing(values: values)) : /* at: MC0104 */ made;
                     });
 
             public static Thing ForeignInATransaction() =>
@@ -520,7 +554,7 @@ internal static class ContinuationSample
                         Transaction.Run(
                             f: () => Helpers.Flag
                                 ? construct.Construct(constructor: static values => new Thing(values: values))
-                                : /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing)));
+                                : /* at: MC0104 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing)));
 
             public static Thing ForeignByAConditionalAssignment() =>
                 Base.Create(
@@ -531,93 +565,93 @@ internal static class ContinuationSample
                             ? Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing)
                             : construct.Construct(constructor: static values => new Thing(values: values));
 
-                        return /* at: MC1004 */ made;
+                        return /* at: MC0104 */ made;
                     });
 
             public static Thing ForeignByACoalescingAssignment() =>
                 Base.Create(
-                    continuation: static (output, /* at: MC1006 */ construct) =>
+                    continuation: static (output, /* at: MC0106 */ construct) =>
                     {
                         Constructor<Thing>? other = null;
                         other ??= Constructor.From(values: new Thing(values: new Values()));
 
-                        return /* at: MC1004 */ other.Construct(constructor: static thing => thing);
+                        return /* at: MC0104 */ other.Construct(constructor: static thing => thing);
                     });
 
             public static Thing ForeignFromALambdaInAVariable() =>
                 Base.Create(
-                    continuation: static (output, /* at: MC1006 */ construct) =>
+                    continuation: static (output, /* at: MC0106 */ construct) =>
                     {
-                        Func<Constructed<Thing>> make = () => /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
+                        Func<Constructed<Thing>> make = () => /* at: MC0104 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
 
                         return make();
                     });
 
             public static Thing ForeignFromALocalFunction() =>
                 Base.Create(
-                    continuation: static (output, /* at: MC1006 */ construct) =>
+                    continuation: static (output, /* at: MC0106 */ construct) =>
                     {
                         return Inner();
 
-                        Constructed<Thing> Inner() => /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
+                        Constructed<Thing> Inner() => /* at: MC0104 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
                     });
 
             public static Thing MethodGroupOfALocalFunction() =>
                 Base.Create(
-                    continuation: static (output, /* at: MC1006 */ construct) =>
+                    continuation: static (output, /* at: MC0106 */ construct) =>
                     {
                         return Helpers.Now(f: Inner);
 
-                        Constructed<Thing> Inner() => /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
+                        Constructed<Thing> Inner() => /* at: MC0104 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
                     });
 
             public static Thing NullFromALocalFunction() =>
                 Base.Create(
-                    continuation: static (output, /* at: MC1006 */ construct) =>
+                    continuation: static (output, /* at: MC0106 */ construct) =>
                     {
                         return Inner();
 
-                        Constructed<Thing> Inner() => /* at: MC1003 */ null!;
+                        Constructed<Thing> Inner() => /* at: MC0103 */ null!;
                     });
 
             public static Thing ConstructDropsTheValues() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        construct.Construct(constructor: static /* at: MC1005 "given to Construct does not read its parameter _" */ _ => new Thing(values: new Values())));
+                        construct.Construct(constructor: static /* at: MC0105 "given to Construct does not read its parameter _" */ _ => new Thing(values: new Values())));
 
             public static Thing SelectDropsTheValues() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        construct.Select(selector: static /* at: MC1005 "given to Select" */ first => new Values())
-                            .Construct(constructor: static /* at: MC1005 "given to Construct" */ second => new Thing(values: new Values())));
+                        construct.Select(selector: static /* at: MC0105 "given to Select" */ first => new Values())
+                            .Construct(constructor: static /* at: MC0105 "given to Construct" */ second => new Thing(values: new Values())));
 
             public static Thing HandleNotUsed() =>
-                Base.Create(continuation: static (output, /* at: MC1006 "does not use its handle _" */ _) => Done.Of(value: new Thing(values: new Values())));
+                Base.Create(continuation: static (output, /* at: MC0106 "does not use its handle _" */ _) => Done.Of(value: new Thing(values: new Values())));
 
             public static Thing NamedLocalFunction()
             {
                 return Base.Create<Thing>(continuation: Build);
 
-                static Constructed<Thing> Build(string output, Constructor<Values> /* at: MC1006 */ next) =>
-                    /* at: MC1004 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
+                static Constructed<Thing> Build(string output, Constructor<Values> /* at: MC0106 */ next) =>
+                    /* at: MC0104 */ Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static thing => thing);
             }
 
             public static Thing NamedMethod() => Base.Create<Thing>(continuation: Build);
 
-            private static Constructed<Thing> Build(string output, Constructor<Values> /* at: MC1006 */ next) => /* at: MC1003 */ null!;
+            private static Constructed<Thing> Build(string output, Constructor<Values> /* at: MC0106 */ next) => /* at: MC0103 */ null!;
         }
 
-        // MC1007. The text of each mark tells where the handle goes.
+        // MC0107. The text of each mark tells where the handle goes.
         public static class Leaves
         {
             public static Thing GivenToAMethod() =>
-                Base.Create(continuation: static (output, construct) => Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ construct));
+                Base.Create(continuation: static (output, construct) => Helpers.Finish(handle: /* at: MC0107 "is given to Finish" */ construct));
 
             public static Thing GivenToAConstructor() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Holder holder = new(handle: /* at: MC1007 "is given to the constructor of Holder" */ construct);
+                        Holder holder = new(handle: /* at: MC0107 "is given to the constructor of Holder" */ construct);
 
                         return holder.Handle.Construct(constructor: static values => new Thing(values: values));
                     });
@@ -626,7 +660,7 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Helpers.Kept = /* at: MC1007 "is stored in Helpers.Kept" */ construct;
+                        Helpers.Kept = /* at: MC0107 "is stored in Helpers.Kept" */ construct;
 
                         return Helpers.Kept.Construct(constructor: static values => new Thing(values: values));
                     });
@@ -635,14 +669,14 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Constructor<Values> next = /* at: MC1007 "is stored in next" */ construct;
+                        Constructor<Values> next = /* at: MC0107 "is stored in next" */ construct;
 
                         if (Helpers.Flag)
                         {
                             next = Constructor.From(values: new Values());
                         }
 
-                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                        return /* at: MC0104 */ next.Construct(constructor: static values => new Thing(values: values));
                     });
 
             public static Thing ConditionalWithADifferentHandle() =>
@@ -650,9 +684,9 @@ internal static class ContinuationSample
                     continuation: static (output, construct) =>
                     {
                         Constructor<Values> next;
-                        next = Helpers.Flag ? /* at: MC1007 "is stored in next" */ construct : Constructor.From(values: new Values());
+                        next = Helpers.Flag ? /* at: MC0107 "is stored in next" */ construct : Constructor.From(values: new Values());
 
-                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                        return /* at: MC0104 */ next.Construct(constructor: static values => new Thing(values: values));
                     });
 
             public static Thing SwitchWithADifferentHandle() =>
@@ -661,11 +695,11 @@ internal static class ContinuationSample
                     {
                         Constructor<Values> next = output.Length switch
                         {
-                            0 => /* at: MC1007 "is stored in next" */ construct,
+                            0 => /* at: MC0107 "is stored in next" */ construct,
                             _ => Constructor.From(values: new Values())
                         };
 
-                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                        return /* at: MC0104 */ next.Construct(constructor: static values => new Thing(values: values));
                     });
 
             public static Thing CoalescingWithAField() =>
@@ -673,7 +707,7 @@ internal static class ContinuationSample
                     continuation: static (output, construct) =>
                     {
                         Constructor<Values>? cached = Helpers.Kept;
-                        Constructor<Values> next = cached ?? /* at: MC1007 "is stored in next" */ construct;
+                        Constructor<Values> next = cached ?? /* at: MC0107 "is stored in next" */ construct;
 
                         return next.Construct(constructor: static values => new Thing(values: values));
                     });
@@ -683,15 +717,15 @@ internal static class ContinuationSample
                     continuation: static (output, construct) =>
                     {
                         Constructor<Values>? next = Constructor.From(values: new Values());
-                        next ??= /* at: MC1007 "is stored in next" */ construct;
+                        next ??= /* at: MC0107 "is stored in next" */ construct;
 
-                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                        return /* at: MC0104 */ next.Construct(constructor: static values => new Thing(values: values));
                     });
 
             public static Thing CoalescingOnTheHandleGivenToAMethod() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ construct ?? Constructor.From(values: new Values())));
+                        Helpers.Finish(handle: /* at: MC0107 "is given to Finish" */ construct ?? Constructor.From(values: new Values())));
 
             public static Thing CoalescingOnTheHandleStoredInAField() =>
                 Base.Create(
@@ -699,8 +733,8 @@ internal static class ContinuationSample
                     {
                         Helpers.Kept =
                             (Helpers.Flag
-                                ? /* at: MC1007 "is stored in Helpers.Kept" */ construct
-                                : /* at: MC1007 "is stored in Helpers.Kept" */ construct.Select(selector: static values => values))
+                                ? /* at: MC0107 "is stored in Helpers.Kept" */ construct
+                                : /* at: MC0107 "is stored in Helpers.Kept" */ construct.Select(selector: static values => values))
                             ?? Constructor.From(values: new Values());
 
                         return construct.Construct(constructor: static values => new Thing(values: values));
@@ -710,53 +744,53 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Constructor<Values> next = (Helpers.Kept ?? /* at: MC1007 "is stored in next" */ construct) ?? Constructor.From(values: new Values());
+                        Constructor<Values> next = (Helpers.Kept ?? /* at: MC0107 "is stored in next" */ construct) ?? Constructor.From(values: new Values());
 
-                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                        return /* at: MC0104 */ next.Construct(constructor: static values => new Thing(values: values));
                     });
 
             public static Thing LeftSideThatCanBeNull() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Constructor<Values> next = (Helpers.Flag ? /* at: MC1007 "is stored in next" */ construct : null) ?? Constructor.From(values: new Values());
+                        Constructor<Values> next = (Helpers.Flag ? /* at: MC0107 "is stored in next" */ construct : null) ?? Constructor.From(values: new Values());
 
-                        return /* at: MC1004 */ next.Construct(constructor: static values => new Thing(values: values));
+                        return /* at: MC0104 */ next.Construct(constructor: static values => new Thing(values: values));
                     });
 
             public static Thing CoalescingAsTheInstanceWithAFieldOnTheLeft() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        (Helpers.Kept ?? /* at: MC1007 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
+                        (Helpers.Kept ?? /* at: MC0107 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
 
             public static Thing ConditionalAsTheInstanceWithADifferentHandle() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        /* at: MC1004 */ (Helpers.Flag ? /* at: MC1007 "is used in an expression" */ construct : Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values)));
+                        /* at: MC0104 */ (Helpers.Flag ? /* at: MC0107 "is used in an expression" */ construct : Constructor.From(values: new Values())).Construct(constructor: static values => new Thing(values: values)));
 
             public static Thing SwitchAsTheInstanceWithADifferentHandle() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        /* at: MC1004 */ (output.Length switch { 0 => /* at: MC1007 "is used in an expression" */ construct, _ => Constructor.From(values: new Values()) }).Construct(constructor: static values => new Thing(values: values)));
+                        /* at: MC0104 */ (output.Length switch { 0 => /* at: MC0107 "is used in an expression" */ construct, _ => Constructor.From(values: new Values()) }).Construct(constructor: static values => new Thing(values: values)));
 
             public static Thing CoalescingAsTheInstanceWithADifferentHandle() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        /* at: MC1004 */ (Constructor.From(values: new Values()) ?? /* at: MC1007 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
+                        /* at: MC0104 */ (Constructor.From(values: new Values()) ?? /* at: MC0107 "is used in an expression" */ construct).Construct(constructor: static values => new Thing(values: values)));
 
             public static Thing ConditionalArgument() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                         Helpers.Finish(
                             handle: Helpers.Flag
-                                ? /* at: MC1007 "is given to Finish" */ construct
-                                : /* at: MC1007 "is given to Finish" */ construct));
+                                ? /* at: MC0107 "is given to Finish" */ construct
+                                : /* at: MC0107 "is given to Finish" */ construct));
 
             public static Thing InATuple() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        (Constructor<Values> next, int count) = (/* at: MC1007 "is put in a tuple" */ construct, 1);
+                        (Constructor<Values> next, int count) = (/* at: MC0107 "is put in a tuple" */ construct, 1);
 
                         return next.Construct(constructor: static values => new Thing(values: values));
                     });
@@ -765,7 +799,7 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Func<Constructor<Values>> get = () => /* at: MC1007 "is returned from a lambda" */ construct;
+                        Func<Constructor<Values>> get = () => /* at: MC0107 "is returned from a lambda" */ construct;
 
                         return get().Construct(constructor: static values => new Thing(values: values));
                     });
@@ -776,19 +810,19 @@ internal static class ContinuationSample
                     {
                         return Get().Construct(constructor: static values => new Thing(values: values));
 
-                        Constructor<Values> Get() => /* at: MC1007 "is returned from the local function Get" */ construct;
+                        Constructor<Values> Get() => /* at: MC0107 "is returned from the local function Get" */ construct;
                     });
 
             public static Thing InALambdaThatCanRunLater() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        Helpers.Later(f: () => /* at: MC1007 "is in a lambda that is given to Later, which can call it after the continuation returns" */ construct.Construct(constructor: static values => new Thing(values: values))));
+                        Helpers.Later(f: () => /* at: MC0107 "is in a lambda that is given to Later, which can call it after the continuation returns" */ construct.Construct(constructor: static values => new Thing(values: values))));
 
             public static Thing InALambdaInAVariable() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Func<Constructed<Thing>> later = () => /* at: MC1007 "is in a lambda that is not an argument" */ construct.Construct(constructor: static values => new Thing(values: values));
+                        Func<Constructed<Thing>> later = () => /* at: MC0107 "is in a lambda that is not an argument" */ construct.Construct(constructor: static values => new Thing(values: values));
 
                         return later();
                     });
@@ -797,7 +831,7 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Constructed<Thing> Make() => /* at: MC1007 "is in the local function Make, which Later gets" */ construct.Construct(constructor: static values => new Thing(values: values));
+                        Constructed<Thing> Make() => /* at: MC0107 "is in the local function Make, which Later gets" */ construct.Construct(constructor: static values => new Thing(values: values));
 
                         return Helpers.Later(f: Make);
                     });
@@ -806,7 +840,7 @@ internal static class ContinuationSample
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Constructed<Thing> Make() => /* at: MC1007 "is in the local function Make, which is used as a value that is not an argument" */ construct.Construct(constructor: static values => new Thing(values: values));
+                        Constructed<Thing> Make() => /* at: MC0107 "is in the local function Make, which is used as a value that is not an argument" */ construct.Construct(constructor: static values => new Thing(values: values));
 
                         Func<Constructed<Thing>> kept = Make;
 
@@ -816,13 +850,13 @@ internal static class ContinuationSample
             public static Thing MethodGroupThatCanRunLater() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        Helpers.MakeLater(make: /* at: MC1007 "is in the method group Construct, which MakeLater gets" */ construct.Construct<Thing>));
+                        Helpers.MakeLater(make: /* at: MC0107 "is in the method group Construct, which MakeLater gets" */ construct.Construct<Thing>));
 
             public static Thing MethodGroupInAVariable() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        Func<Func<Values, Thing>, Constructed<Thing>> make = /* at: MC1007 "is in the method group Construct, which is used as a value that is not an argument" */ construct.Construct<Thing>;
+                        Func<Func<Values, Thing>, Constructed<Thing>> make = /* at: MC0107 "is in the method group Construct, which is used as a value that is not an argument" */ construct.Construct<Thing>;
 
                         return make(static values => new Thing(values: values));
                     });
@@ -830,7 +864,7 @@ internal static class ContinuationSample
             public static Thing Pattern() =>
                 Base.Create(
                     continuation: static (output, construct) =>
-                        construct switch { var h => Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ h) });
+                        construct switch { var h => Helpers.Finish(handle: /* at: MC0107 "is given to Finish" */ h) });
 
             public static Thing NegatedPattern() =>
                 Base.Create(
@@ -841,14 +875,14 @@ internal static class ContinuationSample
                             throw new InvalidOperationException();
                         }
 
-                        return Helpers.Finish(handle: /* at: MC1007 "is given to Finish" */ h);
+                        return Helpers.Finish(handle: /* at: MC0107 "is given to Finish" */ h);
                     });
 
             public static Thing NewValueOfTheParameter() =>
                 Base.Create(
                     continuation: static (output, construct) =>
                     {
-                        /* at: MC1007 "gets a new value in an assignment" */ construct = construct.Select(selector: static values => values);
+                        /* at: MC0107 "gets a new value in an assignment" */ construct = construct.Select(selector: static values => values);
 
                         return construct.Construct(constructor: static values => new Thing(values: values));
                     });
@@ -861,7 +895,7 @@ internal static class ContinuationSample
 
                 Constructor<Values> Get()
                 {
-                    return /* at: MC1007 "is returned from the local function Get" */ construct;
+                    return /* at: MC0107 "is returned from the local function Get" */ construct;
                 }
             }
         }

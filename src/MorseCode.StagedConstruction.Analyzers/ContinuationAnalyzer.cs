@@ -27,8 +27,8 @@ namespace MorseCode.StagedConstruction.Analyzers;
 ///         <c>StageContinuation</c> and whose second parameter is a
 ///         <c>Constructor</c> or a <c>Stage</c>. The function is a lambda, or a
 ///         local function or a method that a method group names. The analyzer
-///         reads a method only where the compilation has its body. Six rules are
-///         warnings, and each reports only what it can prove. The seventh is
+///         reads a method only where the compilation has its body. Each rule but
+///         MC0107 is a warning, and reports only what it can prove. MC0107 is
 ///         information: it reports where the handle goes to code that the other
 ///         rules cannot follow.
 ///     </para>
@@ -50,7 +50,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             ContinuationRules.ForeignHandleReturned,
             ContinuationRules.BaseValuesNotUsed,
             ContinuationRules.HandleNotUsed,
-            ContinuationRules.HandleLeaves);
+            ContinuationRules.HandleLeaves,
+            ContinuationRules.HandleUsedAgain);
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -147,7 +148,8 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             .Concat(second: ReturnedValues(continuation: continuation, cancellationToken: cancellationToken))
             .Concat(second: Calls(continuation: continuation))
             .Concat(second: HandleLeaves(continuation: continuation))
-            .Concat(second: NewValues(continuation: continuation));
+            .Concat(second: NewValues(continuation: continuation))
+            .Concat(second: LaterUses(continuation: continuation));
     }
 
     // A local function is always in the file of the delegate. A method is in that file when the part of it
@@ -337,7 +339,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             cancellationToken: cancellationToken);
     }
 
-    // MC1006. A continuation that only throws returns no value, thus it has no result to get wrong.
+    // MC0106. A continuation that only throws returns no value, thus it has no result to get wrong.
     private static IEnumerable<Diagnostic> HandleNotUsed(Continuation continuation)
     {
         bool isUsed =
@@ -360,7 +362,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         ];
     }
 
-    // MC1003 and MC1004, for each value that the continuation can return.
+    // MC0103 and MC0104, for each value that the continuation can return.
     private static IEnumerable<Diagnostic> ReturnedValues(
         Continuation continuation,
         CancellationToken cancellationToken)
@@ -578,7 +580,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // MC1001 and MC1002, for each call to Construct, Advance, or Select on the handle. MC1005, for each call to
+    // MC0101 and MC0102, for each call to Construct, Advance, or Select on the handle. MC0105, for each call to
     // Construct or Select on the handle.
     private static IEnumerable<Diagnostic> Calls(Continuation continuation) =>
         from call in continuation.Operations.OfType<IInvocationOperation>()
@@ -592,7 +594,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                 .Concat(second: getsBaseValues ? BaseValues(call: call) : [])
         select diagnostic;
 
-    // MC1001 and MC1002, for the Constructed that the call gives, or for the handle that a Select gives.
+    // MC0101 and MC0102, for the Constructed that the call gives, or for the handle that a Select gives.
     private static IEnumerable<Diagnostic> Result(Continuation continuation, IInvocationOperation call) =>
         ResultUser(call: call) switch
         {
@@ -645,7 +647,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
                 .FirstOrDefault()
             : OperationTree.User(operation: call);
 
-    // MC1005, for the function that the call gives the values of the base.
+    // MC0105, for the function that the call gives the values of the base.
     private static IEnumerable<Diagnostic> BaseValues(IInvocationOperation call)
     {
         if (UnusedBaseValues(call: call) is not { } parameter)
@@ -687,7 +689,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
         return isRead || !OperationTree.ReturnsValue(function: function) ? null : parameter;
     }
 
-    // MC1007, for each place that names the handle.
+    // MC0107, for each place that names the handle.
     private static IEnumerable<Diagnostic> HandleLeaves(Continuation continuation) =>
         from reference in continuation.Operations
         where continuation.IsHandleName(operation: reference)
@@ -700,7 +702,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             location: reference.Syntax.GetLocation(),
             messageArgs: [continuation.Handle.Name, reason]);
 
-    // MC1007, for each place that gives the parameter of the handle a new value. The analyzer does not follow
+    // MC0107, for each place that gives the parameter of the handle a new value. The analyzer does not follow
     // the parameter after that, also when the new value is a Select of the handle.
     private static IEnumerable<Diagnostic> NewValues(Continuation continuation) =>
         from reference in continuation.Operations
@@ -720,6 +722,16 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             descriptor: ContinuationRules.HandleLeaves,
             location: reference.Syntax.GetLocation(),
             messageArgs: [continuation.Handle.Name, reason]);
+
+    // MC0108, for each call on the handle that is certainly not the first one.
+    private static IEnumerable<Diagnostic> LaterUses(Continuation continuation) =>
+        continuation.LaterUses()
+            .Select(
+                selector: static call =>
+                    Diagnostic.Create(
+                        descriptor: ContinuationRules.HandleUsedAgain,
+                        location: OperationTree.NameLocation(operation: call),
+                        messageArgs: [call.TargetMethod.Name]));
 
     // Where the handle goes, as text for the message, or null if the analyzer can follow it there.
     private static string? Destination(Continuation continuation, IOperation reference)
@@ -780,7 +792,7 @@ public sealed class ContinuationAnalyzer : DiagnosticAnalyzer
             IBinaryOperation or IIsTypeOperation or INameOfOperation => null,
             ISimpleAssignmentOperation { Target: IDiscardOperation } => null,
 
-            // A Select that is the whole statement drops its handle. MC1002 reports it.
+            // A Select that is the whole statement drops its handle. MC0102 reports it.
             IExpressionStatementOperation => null,
 
             // NewValues reports an assignment to the parameter of the handle.

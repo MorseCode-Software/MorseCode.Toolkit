@@ -476,7 +476,7 @@ internal static partial class Program
                     message: found.Match.Groups[groupname: "message"].Value));
     }
 
-    // A mark with a position, such as `/* at: MC1007 "is stored in next" */`. The `gap` group is a lookahead.
+    // A mark with a position, such as `/* at: MC0107 "is stored in next" */`. The `gap` group is a lookahead.
     // Thus, the expression also finds the mark after it.
     [GeneratedRegex(
         pattern: """

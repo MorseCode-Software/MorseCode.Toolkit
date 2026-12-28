@@ -553,7 +553,7 @@ The analyzers compile against Roslyn 4.4.0, the oldest version that loads them.
   the type with the change, including a part in another file, and is not offered when that adds an
   error. It does not look at the callers, which are often in another type or project. That is why a
   parameter of a ref struct gets `scoped in`.
-- **MC1007** knows by name the SodaFlow members that run their function before they return. The
+- **MC0107** knows by name the SodaFlow members that run their function before they return. The
   other way to know is `[InstantHandle]`, and that attribute is conditional: a library that does not
   define `JETBRAINS_ANNOTATIONS` does not carry it in its assembly.
 

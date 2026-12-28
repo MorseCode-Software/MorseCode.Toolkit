@@ -59,6 +59,9 @@ public class ContinuationAnalyzerBenchmarks
         {
             public static TResult Create<TResult>(StageContinuation<string, Constructor<Values>, TResult> continuation) =>
                 continuation(output: "output", next: Constructor.From(values: new Values())).Value;
+
+            public static Constructed<Thing> Made() =>
+                Constructor.From(values: new Thing(values: new Values())).Construct(constructor: static made => made);
         }
 
         """;
@@ -167,14 +170,15 @@ public class ContinuationAnalyzerBenchmarks
          """;
 
     // A continuation that returns a local variable, which a loop, branches, a conditional expression, and a
-    // try statement write. Each value comes from the handle, thus the analyzer reports nothing.
+    // try statement write. No call is certain to be the second use of the handle, thus the analyzer reports nothing. The
+    // compiler does its own work for each report, and that is not a part of the measurement.
     private static string LocalsAndBranches(int index) =>
         $$"""
               public static Thing Branches{{index}}(bool flag, int count) =>
                   Base.Create(
                       continuation: (output, construct) =>
                       {
-                          Constructed<Thing> made = construct.Construct(constructor: static values => new Thing(values: values));
+                          Constructed<Thing> made = flag ? construct.Construct(constructor: static values => new Thing(values: values)) : Base.Made();
 
                           for (int step = 0; step < count; step++)
                           {
