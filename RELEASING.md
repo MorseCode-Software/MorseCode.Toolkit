@@ -167,9 +167,16 @@ the tree shows whether they exist, which is why they're listed here.
 3. **A ruleset for the release tags.** A tag ruleset that targets `morsecode-*` and restricts who
    may create, move, and delete a matching tag, with the person who releases on its bypass list.
    Then no other account can start a release or move a tag that published.
+4. **The tag rule of the `github-pages` environment.** The job that publishes the documentation site
+   runs in it, and the environment allows only the branches and tags that its settings name. Under
+   Environments, `github-pages`, "Deployment branches and tags", add a tag rule for `morsecode-*`
+   beside the rule for `main`. Keep the rule for `main`, because a run by hand needs it. Without the
+   tag rule, GitHub refuses to publish the site for a tag. The package still releases, and the site
+   stays as it was until someone runs the workflow by hand.
 
-The first release after a change to any of these is its test, because only a tag runs the Publish
-job. Do it with a prerelease version, such as `x.y.z-rc.1`, of a package that is due for a release.
+The first release after a change to one of the first three is its test, because only a tag runs the
+Publish job. Do it with a prerelease version, such as `x.y.z-rc.1`, of a package that is due for a
+release. The tag rule needs a stable tag for its test, because a prerelease doesn't publish the site.
 
 ## Rehearse a release
 
@@ -203,21 +210,51 @@ would stand in for the released ones on your machine, because both have the same
 Run the release-order check of step 1 in your own clone, not in the scratch clone. There,
 `origin/main` is the `main` of the clone it was made from, which can be behind.
 
+## Publish the documentation site
+
+The [documentation site](https://morsecode-software.github.io/MorseCode.Toolkit/) describes the
+released packages. Pushing a stable tag of any package builds the site from the tagged commit and
+publishes it, with `.github/workflows/docs.yml`. A push to `main` and a pull request only build it.
+
+These tags publish nothing:
+
+- a prerelease, such as `morsecode-mvvm-x.y.z-rc.1`;
+- a tag on a commit that isn't on `main`, such as a patch from a branch of an earlier major;
+- a tag on a commit of `main` when a later commit already has a stable tag.
+
+The site takes the pages of the whole commit. When you release one package while `main` holds
+unreleased changes to another, the site shows those early too. In a release of several waves, the
+first tag already publishes the pages of the last wave.
+
+The site doesn't wait for the Publish job or for your approval, so it can be ahead of nuget.org for
+a while. Several tags on one commit start several runs that publish the same pages. GitHub can
+cancel one that waits for another, and that does no harm. Push each tag on its own, as step 3 says:
+more than three tags in one push start no run at all.
+
+To publish between two releases, for a correction to a page, run the workflow by hand:
+
+```bash
+gh workflow run docs.yml --ref main
+```
+
+It publishes the pages of `main` as they are, with everything on `main` that isn't released yet.
+
 ## After a release
 
 The samples reference published packages at a pinned version. Moving them to the new version is a
 change of its own, made in a pull request with the lock files that the restore rewrites.
 
-The site is built from `main`, so a page can describe a version before nuget.org lists it. Such a
-page says so in a note under its title:
+The site can show a page before nuget.org lists the version that the page describes. Such a page
+says so in a note under its title:
 
 ```markdown
 > [!NOTE]
 > This page describes version x.y.z, which is not yet on nuget.org.
 ```
 
-Remove each note, in a pull request, once nuget.org lists the version of the package that the page
-needs:
+The tagged commit has those notes too, so the site shows them after the release. Remove each note,
+in a pull request, once nuget.org lists the version of the package that the page needs, and then
+[publish the site by hand](#publish-the-documentation-site):
 
 - `MorseCode.StagedConstruction`: `docs/docs/staged-construction.md` and `docs/docs/multi-stage.md`.
 - `MorseCode.Mvvm`: `docs/docs/view-models.md`, and `docs/docs/continuation-rules.md`, whose

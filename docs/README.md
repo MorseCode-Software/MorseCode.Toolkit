@@ -2,7 +2,10 @@
 
 The MorseCode Toolkit documentation site. Built with [DocFX](https://dotnet.github.io/docfx/)
 and published to GitHub Pages by [`.github/workflows/docs.yml`](../.github/workflows/docs.yml)
-on each push to `main` that changes `docs/`, `src/`, the .NET tool manifest, or that workflow.
+at each stable release of a package, or when someone runs that workflow by hand from `main`. A pull
+request, and a push to `main` that changes `docs/`, `src/`, the .NET tool manifest, or that
+workflow, only build it. [Publish the documentation
+site](../RELEASING.md#publish-the-documentation-site) in `RELEASING.md` gives the details.
 
 ## Build it locally
 
