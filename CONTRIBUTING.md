@@ -83,7 +83,8 @@ A user wants the public API and how to use it in practice, and trusts that the l
 and optimized. Hold every change to those files, as its author and as its reviewer, to these rules:
 
 1. **The current state only.** Say what the library does now. No history ("used to", "no longer",
-   "as before"). The release notes record what changed.
+   "as before"). The release notes record what changed. The one exception is the upgrade page,
+   `docs/docs/upgrading.md`, which says what a user changes between two versions.
 2. **No performance characteristics of any kind.** No figures (bytes, milliseconds, percentages,
    tables), and no qualitative claims either: "cheap", "free", "without a copy", "the most expensive
    part". They describe an implementation that can change.

@@ -125,6 +125,71 @@ lists `MorseCode.StagedConstruction`, whether or not `MorseCode.Analyzers` is ou
 The project references between the packages decide the waves, so a change to one of those changes
 this table.
 
+## The first 1.0.0
+
+The first 1.0.0 isn't a release of one package. Every range that a published 0.x package has for
+another package here ends before 1.0.0, so a package at 1.0.0 pairs with none of the published ones
+above it. All seven packages go to 1.0.0 together, in all the waves, one after the other without a
+break. That includes `MorseCode.Controls.UI`, which has no public API, and `MorseCode.Analyzers`,
+which no other package depends on.
+
+It starts with SodaFlow 7. The packages here wait for it, because their ranges end before the next
+major version of SodaFlow.
+
+1. **Move to SodaFlow 7.** Raise the version of each SodaFlow package in the projects, and commit
+   the lock files that the restore rewrites. For a prerelease of SodaFlow, such as `7.0.0-rc.1`,
+   write the whole range in the project, such as `[7.0.0-rc.1, 8.0.0-0.0)`:
+   `src/Directory.Build.props` adds the upper bound only to a version of three numbers.
+2. **Write the release notes.** The first line of each `PackageReleaseNotes.md` is `1.0.0`, also for
+   a release candidate.
+3. **Correct the texts that say the packages are before 1.0**: the root `README.md`,
+   `docs/index.md`, and the first line and "Version ranges" of `docs/docs/packages.md`. Write the
+   upgrade page for 1.0.0, in `docs/docs/upgrading.md`, with the new ids of the continuation rules.
+4. **Release a candidate.** Go through all the waves with `1.0.0-rc.1`. Each package then depends on
+   the candidates of the others. A stable package can't depend on a candidate, so don't mix the two.
+5. **Try the candidate** in the samples and in an application.
+6. **Release 1.0.0** in all the waves again. If a fix came after the candidate, release a candidate
+   with the fix first, such as `1.0.0-rc.2`.
+
+What to know about the candidate:
+
+- Someone who tries it needs the candidate of every package they reference. With
+  `MorseCode.Controls.UI.Avalonia` 0.3.2 beside `MorseCode.Mvvm` `1.0.0-rc.1`, the restore gives
+  NU1608. The other way around, it fails with NU1605.
+- One published package takes a candidate with no warning: `MorseCode.Mvvm` 0.1.0, whose range for
+  `MorseCode.StagedConstruction` is `[0.1.0, 1.0.0)`. NuGet sorts `1.0.0-rc.1` before 1.0.0.
+- `Verify-Binary-Compatibility` compares no published package with the candidate, because no range
+  of a published package holds 1.0.0.
+
+### Decided for 1.0.0
+
+- No package has a build for .NET 6, whatever SodaFlow 7 does. An app on .NET 6 or .NET 7 takes the
+  .NET Standard 2.0 build.
+- The range for Avalonia on .NET 10 ends before the next major version of Avalonia, as the range for
+  the other frameworks does.
+- Each package of controls depends on one exact version of `MorseCode.Controls.UI`, because it calls
+  the internal members of that package. So a release of `MorseCode.Controls.UI` needs a release of
+  both.
+- `Constructed<TResult>.Value` stays public.
+- MC0003 stays a warning by default.
+- The documentation site shows only the current version. The pages for 0.x don't stay online.
+
+Three changes to `MorseCode.StagedConstruction` wait for 1.0.0, and don't go into a 0.4.0 before it:
+
+- The continuation rules get new ids, MC0101 to MC0107, in place of MC1001 to MC1007.
+- A new rule reports a second use of a handle. It ships with the new ids, as MC0108.
+- `Unwrap` on `Constructor<T>` and `Stage<,,>` gives a value only for a result of that handle.
+
+A 0.4.0 would be a breaking version, because it's below 1.0.0. `MorseCode.Mvvm` 0.3.0 doesn't accept
+it, so it would need a release of every package above it, and 1.0.0 needs all of them again.
+
+### Rehearse it
+
+[Rehearse a release](#rehearse-a-release) works for all the packages at once. In the scratch clone,
+put a section `1.0.0` at the top of each `PackageReleaseNotes.md`, commit it, and tag that commit
+for each package with `1.0.0-rc.1`. Pack once, and then publish to the folder in the order of the
+waves. The folder can start empty, because no package depends on a published one.
+
 ## When the check stops a release
 
 The Publish job's first step, "Verify dependencies are published", reads the package it's about to
