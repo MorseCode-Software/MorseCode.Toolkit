@@ -56,8 +56,10 @@ Every cast expression, whatever the conversion is:
   method that converts each element. For a `DictionaryEntry`, it says to use a generic dictionary or
   suppress the rule, because `OfType<DictionaryEntry>()` finds no entries in an `IDictionary` that
   is a `Dictionary<TKey, TValue>`. From version 0.1.4, for a `dynamic` sequence, or one with
-  `dynamic` elements, it says to change the code so that the conversion isn't necessary, because
-  `OfType` can't be called on a `dynamic` value. A loop with `var`, or with a type that the elements convert to
+  `dynamic` elements, it says to change the code so that the conversion isn't necessary. `OfType`
+  can't be called on a `dynamic` value. It can be called on a `List<dynamic>`, but it leaves out each
+  element of another type, also one that the `foreach` would convert, such as an `int` in
+  `foreach (long number in values)`. A loop with `var`, or with a type that the elements convert to
   implicitly, isn't reported. A query over a type that implements more than one `IEnumerable<T>` has
   no single element type. `Cast` reads it through the non-generic `IEnumerable`, so each element
   converts from `object`: `from byte number in both` is reported, and `from object value in both`
