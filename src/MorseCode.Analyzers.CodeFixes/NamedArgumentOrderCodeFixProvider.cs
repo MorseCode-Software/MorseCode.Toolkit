@@ -54,6 +54,11 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
 
     private const string ChangesEvaluationKey = "MC0001.ChangesEvaluationOrder";
 
+    // ITypeParameterSymbol.AllowsRefLikeType, or null. It is newer than the Roslyn of this project. A Roslyn without it
+    // does not know the constraint either, thus no type parameter can be a ref struct there.
+    private static readonly System.Reflection.PropertyInfo? AllowsRefLikeType =
+        typeof(ITypeParameterSymbol).GetProperty(name: "AllowsRefLikeType");
+
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds => ImmutableArray.Create(item: RuleId);
 
@@ -253,8 +258,11 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
             _ => expression
         };
 
-    // Not known counts as true.
-    private static bool CanBeARefStruct(ITypeSymbol? type) => type is not { IsRefLikeType: false };
+    // Not known counts as true. A type parameter with "allows ref struct" can be a ref struct, and IsRefLikeType is
+    // false for it.
+    private static bool CanBeARefStruct(ITypeSymbol? type) =>
+        type is not { IsRefLikeType: false }
+        || (type is ITypeParameterSymbol && AllowsRefLikeType?.GetValue(obj: type) is true);
 
     // For an argument with no keyword and a parameter with in. The compiler keeps a copy of the value, but not of a
     // field or an element in a ref struct, also through a struct in it. An object or an array on the way ends the

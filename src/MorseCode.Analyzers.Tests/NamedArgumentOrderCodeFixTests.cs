@@ -756,6 +756,8 @@ internal sealed class NamedArgumentOrderCodeFixTests
     [Arguments("In(b: await Task.FromResult(3), a: unchecked((d.AsSpan()[0])))")]
     [Arguments("InText(b: await Task.FromResult(3), a: texts.AsSpan()[0]!)")]
     [Arguments("In(b: await Task.FromResult(3), a: Take.GetPack(box).Cells[0])")]
+    [Arguments("Any(b: await Task.FromResult(3), a: Take.New<TRef>())")]
+    [Arguments("Any(b: await Task.FromResult(3), a: default(TRef))")]
     public async Task NoFixIsOfferedWhenAnAwaitWouldComeAfterAReferenceOrARefStruct(string call)
     {
         IReadOnlyList<CodeFixHarness.Offer> offers =
@@ -763,6 +765,39 @@ internal sealed class NamedArgumentOrderCodeFixTests
                     analyzer: new NamedArgumentOrderAnalyzer(),
                     provider: new NamedArgumentOrderCodeFixProvider(),
                     source: AwaitDeclarations.Replace(oldValue: "CALL", newValue: call))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // An override repeats no constraint. Thus, only the type parameter of the base says that it can be a ref struct.
+    [Test]
+    public async Task NoFixIsOfferedWhenAnOverrideHasATypeParameterThatCanBeARefStruct()
+    {
+        const string source =
+            """
+            using System.Threading.Tasks;
+
+            public abstract class Base
+            {
+                public abstract Task<int> Run<T>() where T : allows ref struct;
+
+                protected static T New<T>() where T : allows ref struct => default!;
+
+                protected static int Any<T>(T a, int b) where T : allows ref struct => b;
+            }
+
+            public sealed class Derived : Base
+            {
+                public override async Task<int> Run<T>() => Any(b: await Task.FromResult(3), a: New<T>());
+            }
+            """;
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: source)
                 .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(offers).IsEmpty();
