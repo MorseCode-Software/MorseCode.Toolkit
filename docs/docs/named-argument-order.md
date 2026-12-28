@@ -161,3 +161,11 @@ dotnet_diagnostic.MC0001.severity = error
 ```
 
 `none` turns it off, for a folder of generated code, for example.
+
+From version 0.2.0, the rules of this package are in the category `MorseCode`, so one line sets the
+severity of all of them:
+
+```ini
+[*.cs]
+dotnet_analyzer_diagnostic.category-MorseCode.severity = error
+```

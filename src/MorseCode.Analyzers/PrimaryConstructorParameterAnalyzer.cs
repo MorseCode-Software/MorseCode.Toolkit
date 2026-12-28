@@ -54,7 +54,7 @@ public sealed class PrimaryConstructorParameterAnalyzer : DiagnosticAnalyzer
             title: "A primary constructor parameter is not in",
             messageFormat: "The primary constructor parameter {0} of {1} is not in: write {2}, and copy the value to a "
                            + "field if a member reads it",
-            category: "Style",
+            category: "MorseCode",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             description: "Write each primary constructor parameter of a class or a struct as in, so that it is "

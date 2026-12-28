@@ -951,19 +951,22 @@ internal sealed class ExplicitCastAnalyzerTests
         await Assert.That(found).IsEquivalentTo(expected: ["(int)"], ordering: CollectionOrdering.Matching);
     }
 
-    // The attribute is the other way to suppress the rule, for a whole method.
+    // The attribute is the other way to suppress the rule, for a whole method. The compiler finds the rule by its
+    // identifier. Thus, an attribute with a different category, such as the earlier category Style, also suppresses it.
     [Test]
-    public async Task ASuppressMessageAttributeSuppressesTheReport()
+    [Arguments("MorseCode")]
+    [Arguments("Style")]
+    public async Task ASuppressMessageAttributeSuppressesTheReport(string category)
     {
         IReadOnlyList<Diagnostic> found =
             await AnalyzerHarness.Analyze(
                     analyzer: new ExplicitCastAnalyzer(),
-                    source: """
+                    source: $$"""
                             using System.Diagnostics.CodeAnalysis;
 
                             public static class Calls
                             {
-                                [SuppressMessage("Style", "MC0002", Justification = "The caller proved the type.")]
+                                [SuppressMessage("{{category}}", "MC0002", Justification = "The caller proved the type.")]
                                 public static string Suppressed(object obj) => (string)obj;
 
                                 public static string Reported(object obj) => (string)obj;

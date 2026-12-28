@@ -57,7 +57,7 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
             id: "MC0002",
             title: "Avoid an explicit cast",
             messageFormat: "Avoid the explicit cast to {0}: {1}",
-            category: "Style",
+            category: "MorseCode",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             description: "An explicit cast tells the compiler to trust the writer. Keep the type of a value known, "

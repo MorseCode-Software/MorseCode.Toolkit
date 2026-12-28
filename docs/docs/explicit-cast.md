@@ -131,7 +131,7 @@ byte level = (byte)checkedLevel;
 An attribute works for a whole method:
 
 ```csharp
-[SuppressMessage("Style", "MC0002", Justification = "The generic caller proved the type.")]
+[SuppressMessage("MorseCode", "MC0002", Justification = "The generic caller proved the type.")]
 ```
 
 ## Installing it
@@ -164,3 +164,11 @@ dotnet_diagnostic.MC0002.severity = error
 ```
 
 `none` turns it off, for a folder where casts are normal, for example.
+
+From version 0.2.0, the rules of this package are in the category `MorseCode`, so one line sets the
+severity of all of them:
+
+```ini
+[*.cs]
+dotnet_analyzer_diagnostic.category-MorseCode.severity = error
+```
