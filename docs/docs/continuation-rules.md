@@ -36,11 +36,11 @@ handle, and no rule applies to that continuation.
 | [MC0107](#mc0107) | Info | The handle goes to code the analyzer can't follow |
 | [MC0108](#mc0108) | Warning | The continuation uses a handle a second time |
 
-These are the ids from version 0.4.0 of `MorseCode.StagedConstruction`. Some ids of earlier versions
+These are the ids from version 1.0.0 of `MorseCode.StagedConstruction`. Some ids of earlier versions
 are also ids of the WPF compiler. If you use an old id in `.editorconfig`, `NoWarn`, a `#pragma`, or a
 `[SuppressMessage]`, change it when you update the package:
 
-| Before 0.4.0 | From 0.4.0 |
+| Before 1.0.0 | From 1.0.0 |
 | --- | --- |
 | MC1001 | MC0101 |
 | MC1002 | MC0102 |
