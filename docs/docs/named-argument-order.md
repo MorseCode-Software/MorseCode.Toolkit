@@ -144,6 +144,12 @@ comment of `c` would land before the parenthesis, when the comment would land be
 argument on its line, and when it would land before a second `//` comment, after a comma that has a
 comment of its own.
 
+From version 0.1.4, the fix isn't offered either when it would put an argument with an `await` after
+a `Span<T>` or another ref struct, or after a reference that a method, a property, or an indexer
+returns. An async method can't keep those while the `await` runs, so the result wouldn't compile:
+`Fill(b: await Next(), a: items.AsSpan())` gets no fix. A reference to a variable, to an element of an
+array, or to a field of an object is fine, so `Bump(b: await Next(), a: ref count)` gets one.
+
 ## Changing its severity
 
 MC0001 is a warning, so a build with `-warnaserror` fails on it. Change its severity in

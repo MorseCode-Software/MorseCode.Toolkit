@@ -34,7 +34,8 @@ namespace MorseCode.Analyzers.CodeFixes;
 ///         The provider offers no fix where a directive is between the arguments,
 ///         because the directive guards the argument at its position. It offers
 ///         no fix where the move puts a comment to the end of a line before a
-///         token on the same line.
+///         token on the same line, or where the result would not compile because
+///         of a variable or an await.
 ///     </para>
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(NamedArgumentOrderCodeFixProvider))]
@@ -79,7 +80,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         {
             if (Find(root: root, diagnostic: diagnostic) is not { } target
                 || !KeepsTrivia(target: target)
-                || CanMove(model: model, list: target.List) is not { } keepsEvaluation)
+                || CanMove(model: model, target: target) is not { } keepsEvaluation)
             {
                 continue;
             }
@@ -129,7 +130,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                 .Where(
                     predicate: target =>
                         KeepsTrivia(target: target)
-                        && CanMove(model: model, list: target.List) is { } keepsEvaluation
+                        && CanMove(model: model, target: target) is { } keepsEvaluation
                         && (keepsEvaluation || !onlyWhereEvaluationStays))
         ];
 
@@ -172,20 +173,22 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     }
 
     // Null when the fix cannot move the arguments. That occurs when one argument declares or writes a variable
-    // that a different argument names. A new order can then put the use before the declaration or the write.
+    // that a different argument names. A new order can then put the use before the declaration or the write. It also
+    // occurs when the new order puts an await after an argument that cannot stay while the await runs.
     // Otherwise, true when the new order keeps the evaluation of the arguments.
-    private static bool? CanMove(SemanticModel model, SyntaxNode list)
+    private static bool? CanMove(SemanticModel model, Target target)
     {
         // The constructor arguments of an attribute are constants, typeof, and arrays of them, thus their
         // order has no effect.
-        if (list is not BaseArgumentListSyntax arguments)
+        if (target.List is not BaseArgumentListSyntax arguments)
         {
             return true;
         }
 
         if (arguments.Arguments.Any(
                 predicate: argument =>
-                    SetsANameOfAnother(model: model, argument: argument, arguments: arguments.Arguments)))
+                    SetsANameOfAnother(model: model, argument: argument, arguments: arguments.Arguments))
+            || PutsAnAwaitAfterAReference(model: model, arguments: arguments.Arguments, order: target.Order))
         {
             return null;
         }
@@ -202,6 +205,78 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         return effects == 0
                || (effects == 1 && evaluations.All(predicate: static evaluation => evaluation != Evaluation.Read));
     }
+
+    // True when the new order puts an argument with an await after one that was behind it, and the compiler cannot keep
+    // the value of that one while the await runs. The result then does not compile (CS4007, CS8178, or CS8325).
+    private static bool PutsAnAwaitAfterAReference(
+        SemanticModel model,
+        SeparatedSyntaxList<ArgumentSyntax> arguments,
+        IReadOnlyList<int> order) =>
+        Enumerable.Range(start: 0, count: order.Count)
+            .Where(predicate: position => HasAnAwait(argument: arguments[index: order[index: position]]))
+            .Any(
+                predicate: position =>
+                    order.Take(count: position)
+                        .Where(predicate: before => before > order[index: position])
+                        .Any(predicate: before => !StaysInAnAwait(model: model, argument: arguments[index: before])));
+
+    // An await in a lambda does not run when the argument does.
+    private static bool HasAnAwait(SyntaxNode argument) =>
+        argument.DescendantNodes(descendIntoChildren: static node => node is not AnonymousFunctionExpressionSyntax)
+            .Any(predicate: static node => node is AwaitExpressionSyntax);
+
+    // False for an argument that the compiler cannot keep while an await runs: a ref struct, also after a conversion,
+    // or a reference to a place that the async method cannot find again.
+    private static bool StaysInAnAwait(SemanticModel model, ArgumentSyntax argument)
+    {
+        TypeInfo type = model.GetTypeInfo(expression: argument.Expression);
+
+        // Roslyn has no operation for an expression in parentheses, but for the one inside them.
+        ExpressionSyntax expression = argument.Expression;
+
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        IOperation? operation = model.GetOperation(node: expression);
+
+        return argument.RefKindKeyword.IsKind(kind: SyntaxKind.None)
+            ? (type.ConvertedType ?? type.Type) is { IsRefLikeType: false }
+              && !(operation?.Parent is IArgumentOperation { Parameter.RefKind: not RefKind.None }
+                   && IsInARefStruct(model: model, expression: expression))
+            : operation is not null && HasAPlace(reference: operation);
+    }
+
+    // For an argument with no keyword and a parameter with in. The compiler keeps a copy of the value, but not of a
+    // member or an element of a ref struct, or of an element of a struct. A call itself gives a value.
+    private static bool IsInARefStruct(SemanticModel model, ExpressionSyntax expression) =>
+        expression switch
+        {
+            MemberAccessExpressionSyntax access =>
+                model.GetTypeInfo(expression: access.Expression).Type is { IsRefLikeType: true },
+            ElementAccessExpressionSyntax access =>
+                model.GetTypeInfo(expression: access.Expression).Type is { IsReferenceType: false },
+            _ => false
+        };
+
+    // True for a reference that the async method can find again after an await: a variable, an element of an array, a
+    // field of an object or of a type, and a field of a struct that has such a place itself. A call, a property, or an
+    // indexer that returns a reference gives it only one time. A case that is not known has no place.
+    private static bool HasAPlace(IOperation reference) =>
+        reference switch
+        {
+            IDeclarationExpressionOperation or IDiscardOperation => true,
+            { Type.IsRefLikeType: true } => false,
+            ILocalReferenceOperation
+                or IParameterReferenceOperation
+                or IInstanceReferenceOperation
+                or IArrayElementReferenceOperation
+                or IFieldReferenceOperation { Instance: null or { Type.IsReferenceType: true } } =>
+                true,
+            IFieldReferenceOperation { Instance: { } instance } => HasAPlace(reference: instance),
+            _ => false
+        };
 
     // True when the argument declares or writes a variable, and a different argument of the list has its name.
     private static bool SetsANameOfAnother(

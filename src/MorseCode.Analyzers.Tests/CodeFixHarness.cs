@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,6 +21,9 @@ namespace MorseCode.Analyzers.Tests;
 /// <remarks>
 ///     Each sample must compile, and so must each result of a fix. Thus, a
 ///     fix that makes code that does not compile fails the test that applies it.
+///     The compiler finds some errors only when it writes the assembly, such as a
+///     reference that must stay while an await runs. Thus, the harness also makes
+///     the compiler write it.
 /// </remarks>
 internal static class CodeFixHarness
 {
@@ -150,7 +154,7 @@ internal static class CodeFixHarness
             await document.Project.GetCompilationAsync().ConfigureAwait(continueOnCapturedContext: false)
             ?? throw new InvalidOperationException(message: "The sample has no compilation.");
 
-        ThrowOnErrors(diagnostics: compilation.GetDiagnostics(), what: "The sample");
+        ThrowOnErrors(compilation: compilation, what: "The sample");
 
         SyntaxTree tree =
             await document.GetSyntaxTreeAsync().ConfigureAwait(continueOnCapturedContext: false)
@@ -186,15 +190,19 @@ internal static class CodeFixHarness
             await result.Project.GetCompilationAsync().ConfigureAwait(continueOnCapturedContext: false)
             ?? throw new InvalidOperationException(message: "The result has no compilation.");
 
-        ThrowOnErrors(diagnostics: compilation.GetDiagnostics(), what: $"The result of '{action.Title}'");
+        ThrowOnErrors(compilation: compilation, what: $"The result of '{action.Title}'");
 
         SourceText text = await result.GetTextAsync().ConfigureAwait(continueOnCapturedContext: false);
 
         return text.ToString();
     }
 
-    private static void ThrowOnErrors(ImmutableArray<Diagnostic> diagnostics, string what)
+    private static void ThrowOnErrors(Compilation compilation, string what)
     {
+        using MemoryStream assembly = new();
+
+        ImmutableArray<Diagnostic> diagnostics = compilation.Emit(peStream: assembly).Diagnostics;
+
         if (diagnostics.FirstOrDefault(predicate: static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             is { } error)
         {

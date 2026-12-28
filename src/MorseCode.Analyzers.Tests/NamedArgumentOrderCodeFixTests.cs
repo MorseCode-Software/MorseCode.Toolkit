@@ -149,6 +149,72 @@ internal sealed class NamedArgumentOrderCodeFixTests
         }
         """;
 
+    // The declarations for the samples with an await. Each parameter a takes its argument in a different way.
+    private const string AwaitDeclarations =
+        """
+        using System;
+        using System.Runtime.CompilerServices;
+        using System.Threading.Tasks;
+
+        public struct Pack { public int X; public int[] Items; }
+
+        public ref struct View { public int X; }
+
+        public sealed class Box
+        {
+            public int V;
+
+            public Pack Inner;
+
+            public ref int this[int index] => ref V;
+
+            public ref int Item0 => ref V;
+        }
+
+        public static class Take
+        {
+            public static int Span(Span<int> a, int b) => a.Length + b;
+
+            public static int Text(ReadOnlySpan<char> a, int b) => a.Length + b;
+
+            public static int Any<T>(T a, int b) where T : allows ref struct => b;
+
+            public static int Write(ref DefaultInterpolatedStringHandler a, int b) => b;
+
+            public static int Middle(int c, Span<int> a, int b) => a.Length + b + c;
+
+            public static int Value(int a, int b) => a + b;
+
+            public static int Ref(ref int a, int b) => a + b;
+
+            public static int In(in int a, int b) => a + b;
+
+            public static int Out(out int a, int b) => a = b;
+
+            public static int OutSpan(out Span<int> a, int b) { a = default; return b; }
+
+            public static ref int Get(Box box) => ref box.V;
+
+            public static ref Pack GetPack(Box box) => ref box.Inner;
+
+            public static View NewView() => default;
+
+            public static int Late(Func<Task<int>> run) => run().Result;
+        }
+
+        public static class Sample
+        {
+            private static int field;
+
+            public static async Task<int> Run(Box box, int[] d, int n, string text, bool q)
+            {
+                await Task.Yield();
+                int result = Take.CALL;
+                return result + field;
+            }
+        }
+        """;
+
     // Arguments with no effect: constants, a parameter, and a field. A positional argument keeps its position,
     // and the values of a params array keep their order. Each fix keeps the evaluation, and its title says
     // only that it puts the arguments in order.
@@ -622,6 +688,100 @@ internal sealed class NamedArgumentOrderCodeFixTests
 
         await Assert.That(offers.Select(selector: static offer => offer.Title))
             .IsEquivalentTo(expected: [title], ordering: CollectionOrdering.Matching);
+    }
+
+    // An async method cannot keep a ref struct, or a reference that a call returns, while an await runs. A new order
+    // can put such an argument before the one with the await, and the result of the fix did not compile (CS4007,
+    // CS8178, or CS8325). Thus, the provider offers no fix.
+    [Test]
+    [Arguments("Span(b: await Task.FromResult(3), a: d.AsSpan())")]
+    [Arguments("Span(b: await Task.FromResult(3), a: d)")]
+    [Arguments("Span(b: await Task.FromResult(3), a: default)")]
+    [Arguments("Text(b: await Task.FromResult(3), a: text)")]
+    [Arguments("Text(b: await Task.FromResult(3), a: \"x\")")]
+    [Arguments("Any(b: await Task.FromResult(3), a: d.AsSpan())")]
+    [Arguments("Write(b: await Task.FromResult(3), a: $\"{n}\")")]
+    [Arguments("Span(b: q ? await Task.FromResult(3) : 1, a: d)")]
+    [Arguments("Middle(b: await Task.FromResult(3), c: 1, a: d)")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref Take.Get(box))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref (Take.Get(box)))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref box[0])")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref box.Item0)")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref Take.GetPack(box).X)")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref d.AsSpan()[0])")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref (q ? ref n : ref d[0]))")]
+    [Arguments("In(b: await Task.FromResult(3), a: in Take.Get(box))")]
+    [Arguments("In(b: await Task.FromResult(3), a: d.AsSpan()[0])")]
+    [Arguments("In(b: await Task.FromResult(3), a: (d.AsSpan()[0]))")]
+    [Arguments("In(b: await Task.FromResult(3), a: d.AsSpan()[^1])")]
+    [Arguments("In(b: await Task.FromResult(3), a: Take.NewView().X)")]
+    [Arguments("Out(b: await Task.FromResult(3), a: out Take.Get(box))")]
+    public async Task NoFixIsOfferedWhenAnAwaitWouldComeAfterAReferenceOrARefStruct(string call)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: AwaitDeclarations.Replace(oldValue: "CALL", newValue: call))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // The async method can keep the place of a variable, of an element of an array, and of a field of an object. It
+    // copies the value for a parameter with in and no keyword, and for a parameter that takes a value. An await in a
+    // lambda does not run during the call. An argument with a ref struct can also move to a place after the await, and
+    // two arguments that keep their order do not count. Each of these results compiles.
+    [Test]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref n)", "Ref(a: ref n, b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref (n))", "Ref(a: ref (n), b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref d[0])", "Ref(a: ref d[0], b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref box.V)", "Ref(a: ref box.V, b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref field)", "Ref(a: ref field, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Ref(b: await Task.FromResult(3), a: ref box.Inner.X)",
+        "Ref(a: ref box.Inner.X, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Ref(b: await Task.FromResult(3), a: ref Take.GetPack(box).Items[0])",
+        "Ref(a: ref Take.GetPack(box).Items[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: Take.Get(box))",
+        "In(a: Take.Get(box), b: await Task.FromResult(3))")]
+    [Arguments("In(b: await Task.FromResult(3), a: box[0])", "In(a: box[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "Value(b: await Task.FromResult(3), a: d.AsSpan()[0])",
+        "Value(a: d.AsSpan()[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "Value(b: await Task.FromResult(3), a: Take.Get(box))",
+        "Value(a: Take.Get(box), b: await Task.FromResult(3))")]
+    [Arguments("Out(b: await Task.FromResult(3), a: out _)", "Out(a: out _, b: await Task.FromResult(3))")]
+    [Arguments(
+        "OutSpan(b: await Task.FromResult(3), a: out Span<int> s)",
+        "OutSpan(a: out Span<int> s, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Span(b: Take.Late(async () => await Task.FromResult(3)), a: d)",
+        "Span(a: d, b: Take.Late(async () => await Task.FromResult(3)))")]
+    [Arguments(
+        "Middle(b: n, c: await Task.FromResult(3), a: d)",
+        "Middle(c: await Task.FromResult(3), a: d, b: n)")]
+    [Arguments(
+        "Middle(a: [1, 2], b: await Task.FromResult(3), c: 1)",
+        "Middle(c: 1, a: [1, 2], b: await Task.FromResult(3))")]
+    public async Task AnArgumentThatStaysWhileAnAwaitRunsGetsTheFix(string call, string expected)
+    {
+        string source = AwaitDeclarations.Replace(oldValue: "CALL", newValue: call);
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: source)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Result))
+            .IsEquivalentTo(
+                expected: [source.Replace(oldValue: call, newValue: expected)],
+                ordering: CollectionOrdering.Matching);
     }
 
     // One argument declares a variable, and a different argument names it. A new order can put the use before the

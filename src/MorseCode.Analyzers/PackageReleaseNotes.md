@@ -10,6 +10,11 @@ gives the variable its value, as in int x; Two(b: Set(), a: x), and the result d
 (CS0165). The fix is now not offered when one argument writes a variable that another one uses, also
 when the write or the use is in a local function that the argument calls or passes to a delegate.
 
+Fixed: the fix of MC0001 could move an await behind an argument that an async method cannot keep
+while the await runs: a Span<T> or another ref struct, or a reference that a method, a property, or
+an indexer returns, as in Fill(b: await Next(), a: items.AsSpan()). The result did not compile
+(CS4007, CS8178, or CS8325). The fix is now not offered there.
+
 Changed: the fix of MC0001 counts the read of a static field as an effect when the type of the field
 has a static constructor, because the first read runs that constructor. A read in the code of that
 type itself is still no effect, because the constructor has started there. The title of the fix then
