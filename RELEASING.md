@@ -160,15 +160,26 @@ What to know about the candidate:
 - `Verify-Binary-Compatibility` compares no published package with the candidate, because no range
   of a published package holds 1.0.0.
 
+### Decided for 1.0.0
+
+- No package has a build for .NET 6, whatever SodaFlow 7 does. An app on .NET 6 or .NET 7 takes the
+  .NET Standard 2.0 build.
+- The range for Avalonia on .NET 10 ends before the next major version of Avalonia, as the range for
+  the other frameworks does.
+- Each package of controls depends on one exact version of `MorseCode.Controls.UI`, because it calls
+  the internal members of that package. So a release of `MorseCode.Controls.UI` needs a release of
+  both.
+- `Constructed<TResult>.Value` stays public.
+- MC0003 stays a warning by default.
+- The documentation site shows only the current version. The pages for 0.x don't stay online.
+
+The continuation rules get new ids, MC0101 to MC0108, in place of the ones from MC1001. That doesn't
+wait for 1.0.0: it's for the next minor version of `MorseCode.StagedConstruction`.
+
 ### To settle before 1.0.0
 
-These are open. Settle each one before the first candidate, because a change after 1.0.0 waits for
-2.0.0:
+These two are open. Settle them before the first candidate:
 
-- Do the packages keep a build for .NET 6, which is out of support?
-- Does the range for Avalonia on .NET 10 end before the next major version of Avalonia?
-- Do the packages of controls accept a range of versions of `MorseCode.Controls.UI`, or one exact
-  version? They call its internal members.
 - Does `MorseCode.Controls.UI`, which has no public API, take the number 1.0.0 with the others?
 - Does `MorseCode.Analyzers` go to 1.0.0 at the same time? Nothing depends on it, so nothing makes
   it.
