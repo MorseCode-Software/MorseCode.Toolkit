@@ -50,6 +50,20 @@ internal sealed class SecondUseTests
     [Arguments($"construct = construct.{Select}; return construct.{Make};")]
     public Task ACallOnADifferentHandleIsNotReported(string statements) => Check(statements: statements);
 
+    // Unwrap reads the result of a handle and does not use the handle. Thus, it is no second use after a call, no matter
+    // how many times it comes, and no first use before a call. A second call is reported with an Unwrap between the two.
+    [Test]
+    [Arguments($"Constructed<Thing> made = construct.{Make}; _ = construct.Unwrap(made); return made;")]
+    [Arguments($"Constructed<Thing> made = construct.{Make}; _ = construct.Unwrap(made); _ = construct.Unwrap(made); return made;")]
+    [Arguments($"Constructed<Thing> made = construct.{Select}.{Make}; _ = construct.Unwrap(made); return made;")]
+    [Arguments($"try {{ _ = construct.Unwrap<Thing>(null!); }} catch (InvalidOperationException) {{ }} return construct.{Make};")]
+    [Arguments($"_ = construct.Unwrap<Thing>(null!); return construct.{Select}.{Make};")]
+    [Arguments($"Constructed<Thing> made = construct.{Make}; _ = construct.Unwrap(made); return construct.{Mark}{Make};")]
+    [Arguments($"Constructed<Thing> made = construct.{Select}.{Make}; _ = construct.Unwrap(made); return construct.{Mark}{Make};")]
+    [Arguments($"_ = construct.Unwrap(construct.{Make}); return construct.{Mark}{Make};")]
+    [Arguments($"return Pick.First(construct.{Make}, Done.Of(construct.Unwrap(construct.{Mark}{Make})));")]
+    public Task AnUnwrapIsNoUseOfTheHandle(string statements) => Check(statements: statements);
+
     // Two branches. Only one of them runs, thus the calls in them are not two uses. A call after the two branches is
     // the second use when each branch that comes to it has a call.
     [Test]
@@ -153,6 +167,25 @@ internal sealed class SecondUseTests
         await CheckAll(
                 source: Samples.OfStaged(
                     continuation: $"(output, stage) => output.Length > 0 ? stage.{advance} : stage.{advance}"))
+            .ConfigureAwait(continueOnCapturedContext: false);
+    }
+
+    [Test]
+    public async Task AnUnwrapOfAStageIsNoUseOfTheStage()
+    {
+        const string advance =
+            $"Advance(input: 1, continuation: static (text, construct) => construct.{Make})";
+
+        await CheckAll(
+                source: Samples.OfStaged(
+                    continuation:
+                    $"(output, stage) => {{ var made = stage.{advance}; _ = stage.Unwrap(made); return made; }}"))
+            .ConfigureAwait(continueOnCapturedContext: false);
+
+        await CheckAll(
+                source: Samples.OfStaged(
+                    continuation:
+                    $"(output, stage) => {{ _ = stage.Unwrap(stage.{advance}); return stage.{Mark}{advance}; }}"))
             .ConfigureAwait(continueOnCapturedContext: false);
     }
 

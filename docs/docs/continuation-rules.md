@@ -351,7 +351,8 @@ can go on after the member has returned.
 
 **The continuation uses a handle a second time.** `Construct`, `Select`, and `Advance` each use the
 handle, and a handle can be used one time only. The next call on it throws
-`InvalidOperationException`. The rule comes with version 1.0.0 of `MorseCode.StagedConstruction`.
+`InvalidOperationException`. `Unwrap` only reads a result, so it isn't a use, before a call or after
+it. The rule comes with version 1.0.0 of `MorseCode.StagedConstruction`.
 
 ```csharp
 (output, construct) =>
