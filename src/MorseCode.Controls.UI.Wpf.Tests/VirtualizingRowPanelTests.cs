@@ -527,7 +527,7 @@ public sealed class VirtualizingRowPanelTests
         await Assert.That(selectedDown).Contains(expected: 50);
         await Assert.That(selectedUp).IsInDescendingOrder();
         await Assert.That(selectedUp.Distinct().Count()).IsEqualTo(expected: Presses);
-        await Assert.That(selectedUp.Last()).IsLessThan(maximum: 50);
+        await Assert.That(selectedUp[index: Presses - 1]).IsLessThan(maximum: 50);
 
         return;
 
