@@ -223,23 +223,33 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
 
     // The names that a function finds in an argument, and in the local functions that the argument names. The
     // compiler follows the variables through a local function that the argument calls. A body can have variables of
-    // its own with the same names, thus only a variable from outside it counts there.
+    // its own with the same names, and so can the body around it. Thus, a variable of such a function does not count.
+    // A function around the argument can be one that the argument names too, when a function that it calls goes back
+    // to it. Its variables are those of the call, thus they count in each other function.
     private static IEnumerable<string> NamesOf(
         SemanticModel model,
         SyntaxNode argument,
-        System.Func<SyntaxNode, IEnumerable<SyntaxToken>> namesIn) =>
-        argument.DescendantNodesAndSelf()
+        System.Func<SyntaxNode, IEnumerable<SyntaxToken>> namesIn)
+    {
+        HashSet<SyntaxNode> functions = LocalFunctionsOf(model: model, argument: argument);
+
+        return argument.DescendantNodesAndSelf()
             .SelectMany(selector: namesIn)
             .Concat(
-                second: LocalFunctionsOf(model: model, argument: argument)
-                    .SelectMany(
-                        selector: function =>
-                            function.DescendantNodes()
-                                .SelectMany(selector: namesIn)
-                                .Where(
-                                    predicate: name =>
-                                        IsVariableFromOutside(model: model, name: name, function: function))))
+                second: functions.SelectMany(
+                    selector: function =>
+                        function.DescendantNodes()
+                            .SelectMany(selector: namesIn)
+                            .Where(
+                                predicate: name =>
+                                    IsVariableFromOutside(
+                                        model: model,
+                                        name: name,
+                                        functions: functions.Where(
+                                            predicate: other =>
+                                                other == function || !other.Span.Contains(span: argument.Span))))))
             .Select(selector: static name => name.ValueText);
+    }
 
     // The local functions that an argument names, and those that their bodies name. The set stops the walk at a
     // function that calls itself. A function that goes to a delegate, and has no call, counts too. The compiler needs
@@ -268,12 +278,17 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         return functions;
     }
 
-    private static bool IsVariableFromOutside(SemanticModel model, SyntaxToken name, SyntaxNode function) =>
+    // True for the name of a variable that none of the functions declares.
+    private static bool IsVariableFromOutside(
+        SemanticModel model,
+        SyntaxToken name,
+        IEnumerable<SyntaxNode> functions) =>
         name.Parent is IdentifierNameSyntax identifier
         && model.GetSymbolInfo(expression: identifier).Symbol
             is { Kind: SymbolKind.Local or SymbolKind.Parameter } variable
         && !variable.DeclaringSyntaxReferences.Any(
-            predicate: declaration => function.Span.Contains(span: declaration.Span));
+            predicate: declaration =>
+                functions.Any(predicate: function => function.Span.Contains(span: declaration.Span)));
 
     private static IEnumerable<SyntaxToken> NamesThatItUses(SyntaxNode node) =>
         node is IdentifierNameSyntax name && !NamesAMember(name: name) ? [name.Identifier] : [];

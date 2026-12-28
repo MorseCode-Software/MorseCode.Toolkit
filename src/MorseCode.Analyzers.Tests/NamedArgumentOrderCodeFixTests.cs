@@ -670,6 +670,55 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // A variable of a local function that the argument calls belongs to that function, also when a local function in it
+    // uses the variable. Thus, it is not the variable of the call that has the same name. Before, the provider offered
+    // no fix for these samples. In the last one, the function calls itself, and each call has its own variable.
+    [Test]
+    [Arguments(
+        "Outer()",
+        "static int Outer() { int n = 2; return Inner() + n; int Inner() { n = 5; return n; } }")]
+    [Arguments(
+        "Outer(2)",
+        "static int Outer(int n) { return Inner() + n; int Inner() { n = 5; return Deep(); int Deep() => n++; } }")]
+    [Arguments(
+        "Outer(2)",
+        "static int Outer(int n) { return n == 0 ? 0 : Inner(); int Inner() { n--; return Outer(n); } }")]
+    public async Task AVariableOfALocalFunctionAroundADifferentOneDoesNotStopTheFix(string call, string function)
+    {
+        string body = $"        int n = 1; result = Calls.Pair(b: {call}, a: n); {function}";
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => (offer.Key ?? string.Empty, offer.Result)))
+            .IsEquivalentTo(
+                expected:
+                [
+                    (ChangesEvaluationKey,
+                        Source(body: body.Replace(oldValue: $"b: {call}, a: n", newValue: $"a: n, b: {call}")))
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The call is in a local function, and a function that it calls also calls the function around the call. That
+    // function is thus one that the argument names, but its variable is still the one of the call. The result of the
+    // fix did not compile for the first sample (CS0165) without that difference.
+    [Test]
+    [Arguments(
+        "int Outer(int v) { int n; return v == 0 ? 0 : Calls.Pair(b: Inner(), a: n); "
+        + "int Inner() { n = 5; return Outer(0); } }")]
+    [Arguments(
+        "int Outer(int v) { int n = 1; return v == 0 ? 0 : Calls.Pair(b: Inner(), a: n); "
+        + "int Inner() { return Set() + Outer(0); int Set() { n = 5; return 1; } } }")]
+    public async Task NoFixIsOfferedWhenAFunctionWritesAVariableOfTheFunctionAroundTheCall(string function)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: $"        result = Outer(1); {function}")
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
     // No other argument names the variable that the first call writes, thus no read can come before the write,
     // and the call gets its fix. The second call writes a field of an object, which is not a name alone. The third
     // call writes a field of an object that a struct local refers to. That write does not write the local.
