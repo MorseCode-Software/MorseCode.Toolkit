@@ -574,6 +574,56 @@ internal sealed class NamedArgumentOrderCodeFixTests
             .IsEquivalentTo(expected: [title], ordering: CollectionOrdering.Matching);
     }
 
+    // The static constructor of a type has started before code of that type runs. Thus, a read of its static field
+    // there is only a read, also in a lambda and in a local function. The code of a nested type and of a derived type
+    // can run before it. The same generic type with a different type argument has its own static constructor. In each
+    // of those, the read stays an effect. The code of an interface can also run before its static constructor.
+    [Test]
+    [Arguments("class Q { static int f; static int g; static Q() { f = 1; g = 2; } static int R() => CALL; }", InOrder)]
+    [Arguments("struct Q { static int f; static int g; static Q() { f = 1; g = 2; } int R() => CALL; }", InOrder)]
+    [Arguments("class Q { static int f; static int g; static Q() { g = 2; f = CALL; } }", InOrder)]
+    [Arguments("class Q { static int f; static int g; static Q() { f = 1; } int h = CALL; }", InOrder)]
+    [Arguments(
+        "class Q(int v) : Calls2(CALL) { static int f; static int g; static Q() { f = 1; } int W => v; }",
+        InOrder)]
+    [Arguments(
+        "class Q { static int f; static int g; static Q() { f = 1; } static System.Func<int> R() => () => CALL; }",
+        InOrder)]
+    [Arguments(
+        "class Q { static int f; static int g; static Q() { f = 1; } static int R() { return L(); int L() => CALL; } }",
+        InOrder)]
+    [Arguments("class Q<T> { static int f; static int g; static Q() { f = 1; } static int R() => CALL; }", InOrder)]
+    [Arguments(
+        "class Q<T> { static int f; static int g; static Q() { f = 1; } "
+        + "static int R() => Calls2.Pair(b: Q<int>.f, a: Q<int>.g); }",
+        InOrderAndChangesEvaluation)]
+    [Arguments(
+        "class Q { static int f; static int g; static Q() { f = 1; } class N { static int R() => CALL; } }",
+        InOrderAndChangesEvaluation)]
+    [Arguments(
+        "class Q { protected static int f; protected static int g; static Q() { f = 1; } } "
+        + "class D : Q { static int R() => CALL; }",
+        InOrderAndChangesEvaluation)]
+    [Arguments(
+        "interface Q { static int f; static int g; static Q() { f = 1; } int R() => CALL; }",
+        InOrderAndChangesEvaluation)]
+    public async Task AReadOfAStaticFieldInCodeOfItsTypeIsARead(string type, string title)
+    {
+        string source =
+            "class Calls2(int v) { public int V { get; } = v; public static int Pair(int a, int b) => a - b; } "
+            + type.Replace(oldValue: "CALL", newValue: "Calls2.Pair(b: f, a: g)");
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: source)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Title))
+            .IsEquivalentTo(expected: [title], ordering: CollectionOrdering.Matching);
+    }
+
     // One argument declares a variable, and a different argument names it. A new order can put the use before the
     // declaration, thus the provider offers no fix.
     [Test]

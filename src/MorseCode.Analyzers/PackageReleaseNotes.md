@@ -11,7 +11,8 @@ gives the variable its value, as in int x; Two(b: Set(), a: x), and the result d
 when the write or the use is in a local function that the argument calls or passes to a delegate.
 
 Changed: the fix of MC0001 counts the read of a static field as an effect when the type of the field
-has a static constructor, because the first read runs that constructor. The title of the fix then
+has a static constructor, because the first read runs that constructor. A read in the code of that
+type itself is still no effect, because the constructor has started there. The title of the fix then
 says that it changes the order in which the arguments run, and a fix of all reports with the other
 title leaves the call alone. Before, the fix could change which of two static constructors ran first
 under the title that says nothing changes. The fix sees a static constructor only in source code,

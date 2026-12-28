@@ -411,7 +411,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
             IFieldReferenceOperation reference =>
                 reference.Instance is { } instance
                     ? Stronger(first: Evaluation.Read, second: EvaluationOf(operation: instance))
-                    : EvaluationOfStatic(field: reference.Field),
+                    : EvaluationOfStatic(read: reference),
             // An implicit conversion, and a conversion with as, cannot throw. An explicit conversion can: an unbox, a
             // cast to a derived type, or a numeric conversion of a value that does not fit. Thus, it is an effect.
             IConversionOperation { OperatorMethod: null } conversion
@@ -424,10 +424,26 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     // The first read of a static field runs the static constructor of its type, which can do anything. A type with only
     // initializers has a static constructor that the compiler declares. C# sets no time for it, thus no order of the
     // arguments keeps that time.
-    private static Evaluation EvaluationOfStatic(ISymbol field) =>
-        field.ContainingType.StaticConstructors.Any(predicate: static constructor => !constructor.IsImplicitlyDeclared)
+    private static Evaluation EvaluationOfStatic(IFieldReferenceOperation read) =>
+        read.Field.ContainingType.StaticConstructors.Any(
+            predicate: static constructor => !constructor.IsImplicitlyDeclared)
+        && !IsInCodeOfItsType(read: read)
             ? Evaluation.Effect
             : Evaluation.Read;
+
+    // The static constructor of a class or a struct starts before other code of that type runs, thus a read there does
+    // not start it. Code of a nested type and of a derived type can run before it, and so can code of the same generic
+    // type with a different type argument. C# does not give this order for the code of an interface.
+    private static bool IsInCodeOfItsType(IFieldReferenceOperation read)
+    {
+        ISymbol? code = read.SemanticModel?.GetEnclosingSymbol(position: read.Syntax.SpanStart);
+        INamedTypeSymbol type = read.Field.ContainingType;
+
+        return type.TypeKind is TypeKind.Class or TypeKind.Struct
+               && SymbolEqualityComparer.Default.Equals(
+                   x: code as INamedTypeSymbol ?? code?.ContainingType,
+                   y: type);
+    }
 
     private static Evaluation Stronger(Evaluation first, Evaluation second) => first > second ? first : second;
 
