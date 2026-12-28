@@ -4,6 +4,11 @@
 # two do not share state: that one owns NuGet releases, this owns the documentation site. It follows
 # SodaFlow's docs.yml.
 #
+# The site describes the released packages. Thus, a push of a stable morsecode- tag publishes it, and a push
+# to main only builds it. Between two releases, main has changes that no package has yet. To publish a
+# correction of a page before the next release, start this workflow by hand from main. "Publish the
+# documentation site" in RELEASING.md gives the details.
+#
 # Publishing needs GitHub Pages enabled for the repository, with the source set to "GitHub Actions"
 # (Settings > Pages). Until then the deploy job fails; the build job, which pull requests run, does
 # not depend on it.
@@ -12,6 +17,11 @@ name: Documentation
 on:
   push:
     branches: [ main ]
+    # Each package has its own tags, and a stable tag of any package publishes. The second pattern leaves out
+    # a prerelease, which has a hyphen after the version. GitHub does not use the path filter below for a tag.
+    tags:
+      - 'morsecode-*-[0-9]*'
+      - '!morsecode-*-[0-9]*-*'
     paths:
       - 'docs/**'
       - 'src/**'
@@ -20,7 +30,7 @@ on:
   # Pull requests have no path filter, so that the check of the build job can be required. GitHub waits
   # for a required check of a workflow that a path filter skips, and the pull request never merges.
   # samples.yml has no filter for the same cause. A push to main keeps its filter: only a change to the
-  # site needs a deploy.
+  # site needs a build.
   pull_request:
   workflow_dispatch:
 
@@ -31,7 +41,7 @@ permissions:
 
 # A group for each ref, so that a run of a pull request cannot cancel a run of main. GitHub cancels a run
 # that waits in a group when a newer run comes into that group. With one group for each run, a pull
-# request cancelled the deploy of main that waited. A newer push to a pull request cancels its older run.
+# request cancelled a deploy that waited. A newer push to a pull request cancels its older run.
 concurrency:
   group: docs-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -42,6 +52,8 @@ jobs:
   build:
     name: Documentation
     runs-on: ubuntu-latest
+    outputs:
+      publishes: ${{ steps.publishes.outputs.publishes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -85,9 +97,38 @@ jobs:
         with:
           path: docs/_site
 
-  # Pull requests build the site to catch breakage, but only main publishes it.
+      # A run by hand from main publishes. A run of a tag publishes when its commit is on main, thus a patch
+      # from a branch of an earlier major does not. It also does not publish when a stable tag is on a later
+      # commit of main, because the site then has the pages of that commit, or gets them from its run. The
+      # checkout has only one commit, and these questions need the history and the tags.
+      - name: Decide if this run publishes the site
+        id: publishes
+        run: |
+          stable='^morsecode-[a-z-]+-[0-9]+\.[0-9]+\.[0-9]+$'
+          publishes=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            publishes=true
+          elif [ "$GITHUB_REF_TYPE" = tag ] && [[ "$GITHUB_REF_NAME" =~ $stable ]]; then
+            git fetch --quiet --unshallow origin \
+              '+refs/heads/main:refs/remotes/origin/main' '+refs/tags/morsecode-*:refs/tags/morsecode-*'
+            if git merge-base --is-ancestor HEAD origin/main; then
+              here=$(git tag --points-at HEAD)
+              later=$(git tag --contains HEAD --merged origin/main \
+                | grep -E "$stable" | grep -vxF "$here" || true)
+              if [ -z "$later" ]; then
+                publishes=true
+              else
+                echo "A later commit of main has a stable tag:" $later
+              fi
+            else
+              echo "The commit of $GITHUB_REF_NAME is not on main."
+            fi
+          fi
+          echo "publishes=$publishes" | tee -a "$GITHUB_OUTPUT"
+
+  # The github-pages environment also decides: its settings name the branches and the tags that can deploy.
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: needs.build.outputs.publishes == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:
