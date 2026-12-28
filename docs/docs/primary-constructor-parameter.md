@@ -91,8 +91,11 @@ when the code runs:
   Unable to resolve service for type 'IClock&' while attempting to activate 'Greeter'.
   ```
 
-  `ActivatorUtilities.CreateFactory` throws `ArgumentException`, with the message
-  `Type must not be ByRef`. A registration that calls the constructor itself works, such as
+  Where you give `CreateInstance` a value for that parameter, the message is
+  `A suitable constructor for type 'Greeter' could not be located`. The same goes for
+  `ActivatorUtilities.CreateFactory` when one of its argument types is for that parameter. Without
+  one, `CreateFactory` throws `ArgumentException`, with the message `Type must not be ByRef`. A
+  registration that calls the constructor itself works, such as
   `services.AddTransient(provider => new Greeter(provider.GetRequiredService<IClock>()))`. Another
   container can refuse the type too, so try yours before you change a type that it creates.
 
