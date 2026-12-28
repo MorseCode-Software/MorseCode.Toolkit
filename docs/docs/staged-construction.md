@@ -80,7 +80,7 @@ If a handle of your own wraps the handle that it got, `Unwrap` on the inner hand
 result when it holds the same instance. A struct has no instance, so for a struct it refuses the
 result of the wrapper.
 
-`Unwrap` is there from version 0.4.0 of the package, on `Constructor<T>` and on `Stage<,,>`.
+`Unwrap` is there from version 1.0.0 of the package, on `Constructor<T>` and on `Stage<,,>`.
 `Constructed<TResult>` also has a `Value` property, which gives the value of any handle's result
 with no check.
 
