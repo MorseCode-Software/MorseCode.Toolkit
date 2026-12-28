@@ -21,7 +21,7 @@ namespace MorseCode.Analyzers.RoslynFloor;
 ///     </para>
 ///     <para>
 ///         A mark can also give a position. The comment
-///         <c>/* at: MC1007 "text" */</c> marks one report that must start at
+///         <c>/* at: MC0107 "text" */</c> marks one report that must start at
 ///         the first token after the comment. The message of that report must hold
 ///         the text in quotes. The text is optional, and so is <c>+fix</c> after
 ///         the identifier. Other marks with a position can come between the mark

@@ -226,6 +226,16 @@ internal sealed class KnownSymbols
     public bool IsStageFrom(IMethodSymbol method) => IsMember(method: method, type: this.stageFactory, name: "From");
 
     /// <summary>
+    ///     Gives true if <paramref name="method" /> is <c>Unwrap</c> of
+    ///     <c>Constructor</c> or of <c>Stage</c>.
+    /// </summary>
+    /// <param name="method">The method.</param>
+    /// <returns>True for the two methods.</returns>
+    public bool IsUnwrap(IMethodSymbol method) =>
+        IsMember(method: method, type: this.constructor, name: "Unwrap")
+        || IsMember(method: method, type: this.stage, name: "Unwrap");
+
+    /// <summary>
     ///     Gives true if <paramref name="property" /> is <c>Value</c> of
     ///     <c>Constructed</c>.
     /// </summary>

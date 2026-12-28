@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 
 namespace MorseCode.StagedConstruction;
@@ -34,7 +35,9 @@ namespace MorseCode.StagedConstruction;
 ///         method makes one. The continuation of the subclass must return one.
 ///         The compiler checks only that type, and not that the value came from
 ///         this handle. The analyzer of this package reports a continuation that
-///         returns null or the result of a different handle.
+///         returns null or the result of a different handle. A base that gets the
+///         value through <see cref="Unwrap{TResult}" /> also refuses them when it
+///         runs.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TBaseValues">
@@ -42,9 +45,17 @@ namespace MorseCode.StagedConstruction;
 ///     or it gives them to the constructor of its base class.
 /// </typeparam>
 [PublicAPI]
-public abstract class Constructor<TBaseValues>
+// ReSharper disable once InheritdocConsiderUsage - The interface is internal, and its summary is not for a consumer.
+public abstract class Constructor<TBaseValues> : IResultSource
 {
     private string? usedBy;
+
+    // The result that Construct made. It has no value until the constructor returns.
+    private ResultIdentity constructed;
+
+    // The handle that Select made. An override of SelectCore can make a handle that does not know this one, thus this
+    // handle knows that one, and not the opposite.
+    private IResultSource? selected;
 
     /// <summary>
     ///     Calls <paramref name="constructor" /> with the values of the base.
@@ -81,7 +92,56 @@ public abstract class Constructor<TBaseValues>
 
         SingleUse.Claim(usedBy: ref this.usedBy, member: nameof(this.Construct));
 
-        return new Constructed<TResult>(value: this.ConstructCore(constructor: constructor));
+        Constructed<TResult> result = new(value: this.ConstructCore(constructor: constructor));
+        this.constructed = ResultIdentity.Of(result: result);
+
+        return result;
+    }
+
+    /// <summary>
+    ///     Gets the value from <paramref name="result" />, if this handle made it.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A base calls this method on the handle that it gave to the
+    ///         continuation, with the result that the continuation returned. The
+    ///         <see cref="Constructed{TResult}.Value" /> property gives the value of
+    ///         the result of each handle.
+    ///     </para>
+    ///     <para>
+    ///         A result of the handle that <see cref="Select{TSelectedValues}" /> made
+    ///         from this handle is also a result of this handle. So is a result of a
+    ///         handle that wraps this one and gives the same instance back. A struct
+    ///         has no instance, thus the result of a handle that wraps this one fails
+    ///         for a struct.
+    ///     </para>
+    ///     <para>
+    ///         This method does not use the handle. A call before or after
+    ///         <see cref="Construct{TResult}" /> does not make a different call fail.
+    ///     </para>
+    /// </remarks>
+    /// <param name="result">The result that the continuation returned.</param>
+    /// <typeparam name="TResult">The type of the value. Usually, it is the subclass.</typeparam>
+    /// <returns>The value that the constructor returned.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     <paramref name="result" /> is null, or a different handle made it.
+    /// </exception>
+    public TResult Unwrap<TResult>(Constructed<TResult>? result) => ResultSource.Unwrap(handle: this, result: result);
+
+    /// <inheritdoc />
+    bool IResultSource.Examine(ResultIdentity result, Stack<IResultSource> others)
+    {
+        if (this.constructed.IsSameAs(other: result))
+        {
+            return true;
+        }
+
+        if (this.selected is { } handle)
+        {
+            others.Push(item: handle);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -136,7 +196,10 @@ public abstract class Constructor<TBaseValues>
 
         SingleUse.Claim(usedBy: ref this.usedBy, member: nameof(this.Select));
 
-        return this.SelectCore(selector: selector);
+        Constructor<TSelectedValues> handle = this.SelectCore(selector: selector);
+        this.selected = handle;
+
+        return handle;
     }
 
     /// <summary>

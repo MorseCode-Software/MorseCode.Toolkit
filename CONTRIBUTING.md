@@ -188,8 +188,26 @@ claim, so that call does not use the handle. The handles of `Constructor.From`, 
 
 Only `Construct` makes a `Constructed<TResult>`, so a continuation that forgets the call does not
 compile. The compiler still accepts `null!`, the result of another handle, and a continuation that
-throws. The analyzer reports the first two, and `ViewModelBase.CreateBase` checks the value at run
+throws. The analyzer reports the first two, and `Unwrap` of the two handles refuses them at run
 time.
+
+`Unwrap` compares the `Constructed<TResult>` itself, or the instance in it. The instance is for a
+base between two others that wraps the handle it got: each handle then makes a result of its own,
+around one instance. A struct has no instance, so only the result itself counts for it.
+
+The handle that `Select` makes doesn't know its source, because an override of `SelectCore` can make
+any handle. So the source knows that handle, and not the other way around. A stage knows each handle
+that went to the continuation, and there can be more than one, because a derived stage can call the
+continuation again. `ResultSource` walks over them and asks each one time, because handles can know
+each other, and a handle can know itself. A handle that asked the next one directly would then end
+the process with a stack overflow.
+
+`Unwrap` throws an `InvalidOperationException` for null, because the mistake is in the continuation
+and not in the base that called it. A handle keeps the result it made, so an object lives at least
+as long as the handle that made it.
+
+`ViewModelBase.CreateBase` doesn't use `Unwrap`. For a struct it also accepts an equal value from
+another handle, which `Unwrap` refuses.
 
 ## VirtualizingItemsControl inside the library
 
@@ -535,7 +553,7 @@ The analyzers compile against Roslyn 4.4.0, the oldest version that loads them.
   the type with the change, including a part in another file, and is not offered when that adds an
   error. It does not look at the callers, which are often in another type or project. That is why a
   parameter of a ref struct gets `scoped in`.
-- **MC1007** knows by name the SodaFlow members that run their function before they return. The
+- **MC0107** knows by name the SodaFlow members that run their function before they return. The
   other way to know is `[InstantHandle]`, and that attribute is conditional: a library that does not
   define `JETBRAINS_ANNOTATIONS` does not carry it in its assembly.
 

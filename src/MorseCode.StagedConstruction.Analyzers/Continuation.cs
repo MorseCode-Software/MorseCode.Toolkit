@@ -242,6 +242,54 @@ internal sealed class Continuation
             : OperationTree.ChoiceValues(choice: choice);
 
     /// <summary>
+    ///     Gives each call to <c>Construct</c>, <c>Select</c>, or <c>Advance</c> on
+    ///     the handle that is certainly not the first use of it. See
+    ///     <see cref="HandleUses" />. A <c>Select</c> gives a new handle, and a call
+    ///     on that handle is not a use of the first one.
+    /// </summary>
+    /// <returns>The calls, in the order of the code.</returns>
+    public IEnumerable<IInvocationOperation> LaterUses()
+    {
+        IInvocationOperation[] calls =
+        [
+            .. this.Operations.OfType<IInvocationOperation>()
+                .Where(
+                    predicate: call =>
+                        (this.Symbols.IsConstruct(method: call.TargetMethod)
+                         || this.Symbols.IsSelect(method: call.TargetMethod)
+                         || this.Symbols.IsAdvance(method: call.TargetMethod))
+                        && this.IsHandle(operation: call.Instance))
+        ];
+
+        // Most continuations have one call. Then the analyzer makes no graph.
+        if (calls.Length < 2)
+        {
+            return [];
+        }
+
+        // The key is the operation that gives the handle, with the function itself for the parameter.
+        return calls.Select(selector: call => (Call: call, Source: this.SourceOf(handle: call.Instance)))
+            .Where(predicate: static use => use.Source is not null)
+            .GroupBy(keySelector: static use => use.Source, elementSelector: static use => use.Call)
+            .Where(predicate: static uses => uses.Skip(count: 1).Any())
+            .SelectMany(
+                selector: uses =>
+                    new HandleUses(
+                            continuation: this.Function,
+                            origin: uses.Key as IInvocationOperation,
+                            uses: uses,
+                            graphOf: function =>
+                                this.values.Value.GraphOf(
+                                    function: function,
+                                    cancellationToken: this.cancellationToken),
+                            isNeverNull: type =>
+                                this.Symbols.IsHandle(type: type) || this.Symbols.IsConstructed(type: type),
+                            cancellationToken: this.cancellationToken)
+                        .Later())
+            .OrderBy(keySelector: static call => call.Syntax.Span.End);
+    }
+
+    /// <summary>
     ///     Gives true if <paramref name="function" /> is a continuation with a handle
     ///     of its own. The analyzer examines that lambda by itself.
     /// </summary>
@@ -250,6 +298,32 @@ internal sealed class Continuation
     public bool IsContinuation(IAnonymousFunctionOperation function) =>
         From(lambda: function, symbols: this.Symbols, graph: this.graph, cancellationToken: this.cancellationToken)
             is not null;
+
+    // The operation that gives the handle: the Select, or the function of the continuation for the parameter. Null if
+    // the operation can give more than one handle. No value of a local variable is a local variable, thus the search
+    // ends.
+    private IOperation? SourceOf(IOperation? handle) =>
+        OperationTree.Unwrap(operation: handle) switch
+        {
+            IParameterReferenceOperation => this.Function,
+            IInvocationOperation select => select,
+            ILocalReferenceOperation read => this.SourceOfEach(handles: this.ValuesOf(read: read)),
+            (ICoalesceOperation or IConditionalOperation or ISwitchExpressionOperation) and var choice =>
+                this.SourceOfEach(handles: this.ChoiceValues(choice: choice)),
+            _ => null
+        };
+
+    private IOperation? SourceOfEach(IEnumerable<IOperation> handles)
+    {
+        IOperation?[] sources =
+        [
+            .. handles.Where(predicate: static value => OperationTree.Unwrap(operation: value) is not IThrowOperation)
+                .Select(selector: this.SourceOf)
+                .Distinct()
+        ];
+
+        return sources.Length == 1 ? sources[0] : null;
+    }
 
     // The syntax of each write of the variable that can get to a read that is not the handle. Null if the
     // analyzer does not follow the variable at one of its reads. The analyzer keeps the result, because

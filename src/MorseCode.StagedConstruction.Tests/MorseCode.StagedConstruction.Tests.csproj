@@ -50,6 +50,7 @@
         <Compile Include="StagedConstructionTests.cs"/>
         <Compile Include="StageSubclassTests.cs"/>
         <Compile Include="StageTests.cs"/>
+        <Compile Include="UnwrapTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>

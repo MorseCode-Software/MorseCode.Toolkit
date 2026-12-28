@@ -38,8 +38,12 @@ public class Animal(in AnimalValues values)
 
     public static TResult CreateBase<TResult>(
         string name,
-        StageContinuation<string, Constructor<AnimalValues>, TResult> continuation) =>
-        continuation(name.ToUpperInvariant(), Constructor.From(new AnimalValues(name))).Value;
+        StageContinuation<string, Constructor<AnimalValues>, TResult> continuation)
+    {
+        Constructor<AnimalValues> construct = Constructor.From(new AnimalValues(name));
+
+        return construct.Unwrap(continuation(name.ToUpperInvariant(), construct));
+    }
 }
 
 public sealed class Dog : Animal
@@ -63,12 +67,22 @@ The compiler infers `TResult` from the lambdas, so a `Create` method writes no t
 
 `construct.Construct` returns a `Constructed<TResult>`, and the continuation must return one. Only
 `Construct` makes that type, so a continuation that never calls `Construct` does not compile unless
-it returns `null!`. `Animal.CreateBase` reads `.Value` on what the continuation returns and gives
-the finished `Dog` to its caller.
+it returns `null!`. `Animal.CreateBase` calls `construct.Unwrap` on what the continuation returns,
+and gives the finished `Dog` to its caller.
 
 The compiler checks only that the continuation returns a `Constructed<TResult>`, and not that it
-came from this handle. The analyzer inside the package reports the usual ways to return a different
-one: see [Continuation rules](continuation-rules.md).
+came from this handle. `Unwrap` makes that check at run time: it throws an
+`InvalidOperationException` for null and for the result of a different handle. A result of a handle
+that `Select` made from this one is accepted. The analyzer inside the package reports the usual
+mistakes when you compile: see [Continuation rules](continuation-rules.md).
+
+If a handle of your own wraps the handle that it got, `Unwrap` on the inner handle accepts the
+result when it holds the same instance. A struct has no instance, so for a struct it refuses the
+result of the wrapper.
+
+`Unwrap` is there from version 1.0.0 of the package, on `Constructor<T>` and on `Stage<,,>`.
+`Constructed<TResult>` also has a `Value` property, which gives the value of any handle's result
+with no check.
 
 ## What it guarantees
 
@@ -80,8 +94,8 @@ one: see [Continuation rules](continuation-rules.md).
 - **A continuation cannot skip the constructor by mistake.** It must return a
   `Constructed<TResult>`, and only `Construct` makes one, so a `Create` method that forgets the call
   does not compile. The compiler does accept `null!`, and the result of a handle made with
-  `Constructor.From`. The analyzer reports both, as MC1003 and MC1004 in
-  [Continuation rules](continuation-rules.md).
+  `Constructor.From`. The analyzer reports both, as MC0103 and MC0104 in
+  [Continuation rules](continuation-rules.md), and `Unwrap` refuses both.
 - **A base can wrap the work of its subclass.** The base calls the continuation. It can do work
   before the call, and after it, for example inside a transaction:
 
@@ -89,10 +103,12 @@ one: see [Continuation rules](continuation-rules.md).
   public static TResult CreateBase<TResult>(
       StageContinuation<Output, Constructor<Values>, TResult> continuation)
   {
+      Constructor<Values> construct = Constructor.From(values);
+
       // open a scope
       try
       {
-          return continuation(output, Constructor.From(values)).Value;
+          return construct.Unwrap(continuation(output, construct));
       }
       finally
       {
