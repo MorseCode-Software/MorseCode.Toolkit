@@ -230,35 +230,70 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     private static bool StaysInAnAwait(SemanticModel model, ArgumentSyntax argument)
     {
         TypeInfo type = model.GetTypeInfo(expression: argument.Expression);
-
-        // Roslyn has no operation for an expression in parentheses, but for the one inside them.
-        ExpressionSyntax expression = argument.Expression;
-
-        while (expression is ParenthesizedExpressionSyntax parenthesized)
-        {
-            expression = parenthesized.Expression;
-        }
-
+        ExpressionSyntax expression = WithoutWrappers(expression: argument.Expression);
         IOperation? operation = model.GetOperation(node: expression);
 
         return argument.RefKindKeyword.IsKind(kind: SyntaxKind.None)
-            ? (type.ConvertedType ?? type.Type) is { IsRefLikeType: false }
+            ? !CanBeARefStruct(type: type.ConvertedType ?? type.Type)
               && !(operation?.Parent is IArgumentOperation { Parameter.RefKind: not RefKind.None }
                    && IsInARefStruct(model: model, expression: expression))
             : operation is not null && HasAPlace(reference: operation);
     }
 
-    // For an argument with no keyword and a parameter with in. The compiler keeps a copy of the value, but not of a
-    // member or an element of a ref struct, or of an element of a struct. A call itself gives a value.
-    private static bool IsInARefStruct(SemanticModel model, ExpressionSyntax expression) =>
+    // Parentheses, a null-forgiving operator, checked, and unchecked give the same place as the expression in them.
+    // Roslyn has no operation for them.
+    private static ExpressionSyntax WithoutWrappers(ExpressionSyntax expression) =>
         expression switch
         {
-            MemberAccessExpressionSyntax access =>
-                model.GetTypeInfo(expression: access.Expression).Type is { IsRefLikeType: true },
-            ElementAccessExpressionSyntax access =>
-                model.GetTypeInfo(expression: access.Expression).Type is { IsReferenceType: false },
-            _ => false
+            ParenthesizedExpressionSyntax parenthesized => WithoutWrappers(expression: parenthesized.Expression),
+            CheckedExpressionSyntax check => WithoutWrappers(expression: check.Expression),
+            PostfixUnaryExpressionSyntax postfix
+                when postfix.IsKind(kind: SyntaxKind.SuppressNullableWarningExpression) =>
+                WithoutWrappers(expression: postfix.Operand),
+            _ => expression
         };
+
+    // Not known counts as true.
+    private static bool CanBeARefStruct(ITypeSymbol? type) => type is not { IsRefLikeType: false };
+
+    // For an argument with no keyword and a parameter with in. The compiler keeps a copy of the value, but not of a
+    // field or an element in a ref struct, also through a struct in it. An object or an array on the way ends the
+    // search, because the compiler keeps that one. A call gives a value, and so does a property or an indexer that
+    // returns no reference.
+    private static bool IsInARefStruct(SemanticModel model, ExpressionSyntax expression)
+    {
+        ExpressionSyntax place = WithoutWrappers(expression: expression);
+
+        ExpressionSyntax? receiver =
+            place switch
+            {
+                MemberAccessExpressionSyntax access => access.Expression,
+                ElementAccessExpressionSyntax access => access.Expression,
+                _ => null
+            };
+
+        if (receiver is null
+            || model.GetSymbolInfo(expression: place).Symbol
+                is { IsStatic: true } or IPropertySymbol { RefKind: RefKind.None })
+        {
+            return false;
+        }
+
+        ITypeSymbol? type = model.GetTypeInfo(expression: receiver).Type;
+
+        return CanBeARefStruct(type: type)
+               || (type is { IsReferenceType: false }
+                   && (IsAnElementOfAReference(model: model, receiver: receiver)
+                       || IsInARefStruct(model: model, expression: receiver)));
+    }
+
+    // An element of an inline array has no symbol. The compiler takes a reference to it, thus the inline array must
+    // have a place too.
+    private static bool IsAnElementOfAReference(SemanticModel model, ExpressionSyntax receiver) =>
+        receiver.Parent is ElementAccessExpressionSyntax element
+        && model.GetSymbolInfo(expression: element).Symbol is null
+        && !(model.GetOperation(node: WithoutWrappers(expression: receiver)) is { } operation
+             && HasAPlace(reference: operation));
 
     // True for a reference that the async method can find again after an await: a variable, an element of an array, a
     // field of an object or of a type, and a field of a struct that has such a place itself. A call, a property, or an

@@ -153,12 +153,29 @@ internal sealed class NamedArgumentOrderCodeFixTests
     private const string AwaitDeclarations =
         """
         using System;
+        using System.Collections.Generic;
         using System.Runtime.CompilerServices;
         using System.Threading.Tasks;
 
-        public struct Pack { public int X; public int[] Items; }
+        public struct Pack
+        {
+            public int X;
 
-        public ref struct View { public int X; }
+            public int[] Items;
+
+            public Core Core;
+
+            public Cells Cells;
+
+            public int Size => X;
+        }
+
+        public struct Core { public int X; }
+
+        [InlineArray(2)]
+        public struct Cells { private int first; }
+
+        public ref struct View { public int X; public Pack Inner; public static int Count; }
 
         public sealed class Box
         {
@@ -189,6 +206,10 @@ internal sealed class NamedArgumentOrderCodeFixTests
 
             public static int In(in int a, int b) => a + b;
 
+            public static int InText(in string a, int b) => a.Length + b;
+
+            public static int InAny<T>(in T a, int b) => b;
+
             public static int Out(out int a, int b) => a = b;
 
             public static int OutSpan(out Span<int> a, int b) { a = default; return b; }
@@ -199,6 +220,8 @@ internal sealed class NamedArgumentOrderCodeFixTests
 
             public static View NewView() => default;
 
+            public static T New<T>() where T : allows ref struct => default!;
+
             public static int Late(Func<Task<int>> run) => run().Result;
         }
 
@@ -206,7 +229,16 @@ internal sealed class NamedArgumentOrderCodeFixTests
         {
             private static int field;
 
-            public static async Task<int> Run(Box box, int[] d, int n, string text, bool q)
+            public static async Task<int> Run<T, TRef>(
+                Box box,
+                int[] d,
+                int n,
+                string text,
+                bool q,
+                Pack[] packs,
+                string[] texts,
+                List<Pack> list)
+                where TRef : allows ref struct
             {
                 await Task.Yield();
                 int result = Take.CALL;
@@ -716,6 +748,14 @@ internal sealed class NamedArgumentOrderCodeFixTests
     [Arguments("In(b: await Task.FromResult(3), a: d.AsSpan()[^1])")]
     [Arguments("In(b: await Task.FromResult(3), a: Take.NewView().X)")]
     [Arguments("Out(b: await Task.FromResult(3), a: out Take.Get(box))")]
+    [Arguments("In(b: await Task.FromResult(3), a: packs.AsSpan()[0].X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: packs.AsSpan()[0].Core.X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: packs.AsSpan(1)[^1].X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: Take.NewView().Inner.X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: checked(d.AsSpan()[0]))")]
+    [Arguments("In(b: await Task.FromResult(3), a: unchecked((d.AsSpan()[0])))")]
+    [Arguments("InText(b: await Task.FromResult(3), a: texts.AsSpan()[0]!)")]
+    [Arguments("In(b: await Task.FromResult(3), a: Take.GetPack(box).Cells[0])")]
     public async Task NoFixIsOfferedWhenAnAwaitWouldComeAfterAReferenceOrARefStruct(string call)
     {
         IReadOnlyList<CodeFixHarness.Offer> offers =
@@ -754,6 +794,26 @@ internal sealed class NamedArgumentOrderCodeFixTests
     [Arguments(
         "Value(b: await Task.FromResult(3), a: Take.Get(box))",
         "Value(a: Take.Get(box), b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: packs.AsSpan()[0].Items[0])",
+        "In(a: packs.AsSpan()[0].Items[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: Take.GetPack(box).X)",
+        "In(a: Take.GetPack(box).X, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: text.AsSpan().Length)",
+        "In(a: text.AsSpan().Length, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: packs.AsSpan()[0].Size)",
+        "In(a: packs.AsSpan()[0].Size, b: await Task.FromResult(3))")]
+    [Arguments("In(b: await Task.FromResult(3), a: list[0].X)", "In(a: list[0].X, b: await Task.FromResult(3))")]
+    [Arguments("In(b: await Task.FromResult(3), a: View.Count)", "In(a: View.Count, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Any(b: await Task.FromResult(3), a: Take.New<T>())",
+        "Any(a: Take.New<T>(), b: await Task.FromResult(3))")]
+    [Arguments(
+        "InAny(b: await Task.FromResult(3), a: default(T))",
+        "InAny(a: default(T), b: await Task.FromResult(3))")]
     [Arguments("Out(b: await Task.FromResult(3), a: out _)", "Out(a: out _, b: await Task.FromResult(3))")]
     [Arguments(
         "OutSpan(b: await Task.FromResult(3), a: out Span<int> s)",
