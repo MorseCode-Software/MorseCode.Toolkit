@@ -268,9 +268,22 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     // field or an element in a ref struct, also through a struct in it. An object or an array on the way ends the
     // search, because the compiler keeps that one. A call gives a value, and so does a property or an indexer that
     // returns no reference.
-    private static bool IsInARefStruct(SemanticModel model, ExpressionSyntax expression)
+    // The compiler removes an operation that changes nothing, such as a cast to the same type or a sum with 0. Then,
+    // only a field of a ref struct has the same problem as with no operation. Versions of the compiler can remove
+    // different operations, thus each operation counts as removed.
+    private static bool IsInARefStruct(
+        SemanticModel model,
+        ExpressionSyntax expression,
+        bool isInAnOperation = false)
     {
         ExpressionSyntax place = WithoutWrappers(expression: expression);
+        ExpressionSyntax[] operands = [.. OperandsOf(operation: place)];
+
+        if (operands.Length > 0)
+        {
+            return operands.Any(
+                predicate: operand => IsInARefStruct(model: model, expression: operand, isInAnOperation: true));
+        }
 
         ExpressionSyntax? receiver =
             place switch
@@ -280,9 +293,11 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                 _ => null
             };
 
+        ISymbol? member = model.GetSymbolInfo(expression: place).Symbol;
+
         if (receiver is null
-            || model.GetSymbolInfo(expression: place).Symbol
-                is { IsStatic: true } or IPropertySymbol { RefKind: RefKind.None })
+            || member is { IsStatic: true } or IPropertySymbol { RefKind: RefKind.None }
+            || (isInAnOperation && member is not IFieldSymbol))
         {
             return false;
         }
@@ -292,8 +307,22 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         return CanBeARefStruct(type: type)
                || (type is { IsReferenceType: false }
                    && (IsAnElementOfAReference(model: model, receiver: receiver)
-                       || IsInARefStruct(model: model, expression: receiver)));
+                       || IsInARefStruct(
+                           model: model,
+                           expression: receiver,
+                           isInAnOperation: isInAnOperation)));
     }
+
+    // The operands that can be the value of an operation, or nothing for an expression that is no operation.
+    private static IEnumerable<ExpressionSyntax> OperandsOf(ExpressionSyntax operation) =>
+        operation switch
+        {
+            CastExpressionSyntax cast => [cast.Expression],
+            PrefixUnaryExpressionSyntax unary => [unary.Operand],
+            BinaryExpressionSyntax binary => [binary.Left, binary.Right],
+            ConditionalExpressionSyntax conditional => [conditional.WhenTrue, conditional.WhenFalse],
+            _ => []
+        };
 
     // An element of an inline array has no symbol. The compiler takes a reference to it, thus the inline array must
     // have a place too.

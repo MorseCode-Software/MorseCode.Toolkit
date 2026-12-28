@@ -175,7 +175,26 @@ internal sealed class NamedArgumentOrderCodeFixTests
         [InlineArray(2)]
         public struct Cells { private int first; }
 
-        public ref struct View { public int X; public Pack Inner; public static int Count; }
+        public ref struct View
+        {
+            public int X;
+
+            public int? Maybe;
+
+            public bool Flag;
+
+            public string Name;
+
+            public nint Address;
+
+            public (int First, int Second) Pair;
+
+            public Pack Inner;
+
+            public ref int Place;
+
+            public static int Count;
+        }
 
         public sealed class Box
         {
@@ -770,6 +789,43 @@ internal sealed class NamedArgumentOrderCodeFixTests
         await Assert.That(offers).IsEmpty();
     }
 
+    // The compiler removes an operation that changes nothing, such as a cast to the same type or a sum with 0. An "in"
+    // parameter then takes the field of the ref struct itself, and the result of the fix did not compile (CS4007). A
+    // conversion with no cast can also change nothing, such as one to a tuple with different names.
+    [Test]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int)Take.NewView().X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int)(int)Take.NewView().Inner.Core.X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: checked((int)Take.NewView().Inner.X))")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: ((Pack)Take.NewView().Inner).X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (string)Take.NewView().Name)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().Name as string)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (IntPtr)Take.NewView().Address)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int?)Take.NewView().Maybe)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int)Take.NewView().Pair.First)")]
+    [Arguments("InAny<(int, int)>(b: await Task.FromResult(3), a: Take.NewView().Pair)")]
+    [Arguments("InAny<IntPtr>(b: await Task.FromResult(3), a: Take.NewView().Address)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: +Take.NewView().X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().X + 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: 1 * Take.NewView().X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().Place - 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().X << 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().Flag || false)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: true == Take.NewView().Flag)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: true ? Take.NewView().X : 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: null ?? Take.NewView().Name)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (+Take.NewView().X) * 1 + 0)")]
+    public async Task NoFixIsOfferedWhenAnOperationOnAFieldOfARefStructChangesNothing(string call)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: AwaitDeclarations.Replace(oldValue: "CALL", newValue: call))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
     // An override repeats no constraint. Thus, only the type parameter of the base says that it can be a ref struct.
     [Test]
     public async Task NoFixIsOfferedWhenAnOverrideHasATypeParameterThatCanBeARefStruct()
@@ -841,6 +897,21 @@ internal sealed class NamedArgumentOrderCodeFixTests
     [Arguments(
         "In(b: await Task.FromResult(3), a: packs.AsSpan()[0].Size)",
         "In(a: packs.AsSpan()[0].Size, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: (int)d.AsSpan()[0])",
+        "In(a: (int)d.AsSpan()[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: packs.AsSpan()[0].X + 1)",
+        "In(a: packs.AsSpan()[0].X + 1, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: text.AsSpan().Length + 0)",
+        "In(a: text.AsSpan().Length + 0, b: await Task.FromResult(3))")]
+    [Arguments(
+        "InAny<long>(b: await Task.FromResult(3), a: Take.NewView().X)",
+        "InAny<long>(a: Take.NewView().X, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Value(b: await Task.FromResult(3), a: Take.NewView().X + 0)",
+        "Value(a: Take.NewView().X + 0, b: await Task.FromResult(3))")]
     [Arguments("In(b: await Task.FromResult(3), a: list[0].X)", "In(a: list[0].X, b: await Task.FromResult(3))")]
     [Arguments("In(b: await Task.FromResult(3), a: View.Count)", "In(a: View.Count, b: await Task.FromResult(3))")]
     [Arguments(
