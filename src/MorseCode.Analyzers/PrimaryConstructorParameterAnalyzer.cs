@@ -52,7 +52,8 @@ public sealed class PrimaryConstructorParameterAnalyzer : DiagnosticAnalyzer
         new DiagnosticDescriptor(
             id: "MC0003",
             title: "A primary constructor parameter is not in",
-            messageFormat: "The primary constructor parameter {0} of {1} is not in: write {2}, or copy the value to a field",
+            messageFormat: "The primary constructor parameter {0} of {1} is not in: write {2}, and copy the value to a "
+                           + "field if a member reads it",
             category: "Style",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,

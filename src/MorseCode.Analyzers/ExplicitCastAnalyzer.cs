@@ -180,11 +180,19 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        ITypeSymbol? sequence =
+            context.SemanticModel.GetTypeInfo(
+                    expression: loop.Expression,
+                    cancellationToken: context.CancellationToken)
+                .Type;
+
+        // The compiler reads a dynamic sequence through IEnumerable, thus it gives object as the type of each element.
+        // The way out is the one for a dynamic element.
         ReportEachElement(
             context: context,
             type: loop.Type,
             conversion: info.ElementConversion,
-            element: element,
+            element: sequence is { TypeKind: TypeKind.Dynamic } ? sequence : element,
             construct: "the foreach casts each element");
     }
 
@@ -289,6 +297,14 @@ public sealed class ExplicitCastAnalyzer : DiagnosticAnalyzer
         if (IsDictionaryEntry(type: target))
         {
             return "use a generic dictionary, or suppress the rule and give the reason";
+        }
+
+        // OfType is an extension method, and a call on a dynamic sequence finds no extension method. Thus, that call
+        // throws when the code runs. On a sequence with dynamic elements, OfType leaves out each element that the
+        // foreach converts to the type.
+        if (element.TypeKind == TypeKind.Dynamic)
+        {
+            return "change the code so that the conversion is not necessary";
         }
 
         if (conversion.IsUnboxing || conversion.IsReference || (!element.IsValueType && !target.IsValueType))

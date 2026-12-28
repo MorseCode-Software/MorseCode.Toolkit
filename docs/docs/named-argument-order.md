@@ -107,11 +107,15 @@ order can change what runs first. The title of the fix says which case you're in
 
 - **Put the arguments in the order of the parameters** when the new order can't change anything: no
   argument has an effect, or one has and every other one is a constant. Reading a variable, a
-  parameter, or a field has no effect. A cast that can throw, such as unboxing with `(int)value`,
-  counts as an effect. So does a delegate made from a method of an instance that can be null, such
-  as `holder.Get` or `new Func<int>(holder.Get)`: it throws `ArgumentException` when `holder` is
-  null, where reading `holder.Value` would throw `NullReferenceException`. A delegate from a static
-  method, from `this`, or from a value doesn't.
+  parameter, or a field has no effect. From version 0.1.4, reading a static field of a type with a
+  static constructor counts as an effect, because the first read runs that constructor. A read in
+  the code of that class or struct itself doesn't, because the constructor has already started
+  there. The fix sees a static constructor only in source code, and not in a compiled package. A
+  cast that can throw, such as unboxing with `(int)value`, counts as an effect. So does a delegate
+  made from a method of an instance that can be null, such as `holder.Get` or
+  `new Func<int>(holder.Get)`: it throws `ArgumentException` when `holder` is null, where reading
+  `holder.Value` would throw `NullReferenceException`. A delegate from a static method, from `this`,
+  or from a value doesn't.
 - **Put the arguments in the order of the parameters, which changes the order in which they run** in
   every other case, such as `Pair(b: Next(), a: x)`, where `Next()` might change `x`.
 
@@ -123,9 +127,14 @@ The fix isn't offered when one argument declares a variable, as `out int value` 
 argument uses it, because a new order could put the use first. The same holds when one argument
 writes a variable that another names: with `count = 5`, `count += 5`, `count++`, `out count`, or
 `ref count`, also inside a call in the argument. A new order could read `count` before it's written,
-and that doesn't compile when `count` has no value before the call. Writing a field of a local or a
+and that doesn't compile when `count` has no value before the call. From version 0.1.4, what a local
+function does with a variable from outside it counts as part of each argument that calls it or passes
+it on. So `Pair(b: Set(), a: count)` gets no fix when `Set` is a local function that writes `count`,
+and it does when `Set` writes nothing outside its body. Writing a field of a local or a
 parameter whose type is a struct, such as `point.X = 5`, counts as writing `point`, also through a
 field that is itself a struct. Writing a field of an object, such as `grid.Rows = 3`, doesn't.
+From version 0.1.4, neither does a member that an object initializer, a `with` expression, or an
+anonymous object sets, so `Open(id: list.Count, options: new Options { Count = 1 })` gets the fix.
 Neither does a discard: `out _` isn't a variable. A parameter's name before the colon isn't a use of
 a variable with the same name, so `Skip(value: count++, count: 1)` gets the fix. The fix isn't
 offered either when a directive such as `#if` sits between the arguments, because the directive
@@ -134,6 +143,12 @@ would end up guarding a different argument, or when the move would leave somethi
 comment of `c` would land before the parenthesis, when the comment would land before another
 argument on its line, and when it would land before a second `//` comment, after a comma that has a
 comment of its own.
+
+From version 0.1.4, the fix isn't offered either when it would put an argument with an `await` after
+a `Span<T>` or another ref struct, or after a reference that a method, a property, or an indexer
+returns. An async method can't keep those while the `await` runs, so the result wouldn't compile:
+`Fill(b: await Next(), a: items.AsSpan())` gets no fix. A reference to a variable, to an element of an
+array, or to a field of an object is fine, so `Bump(b: await Next(), a: ref count)` gets one.
 
 ## Changing its severity
 

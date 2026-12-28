@@ -34,7 +34,8 @@ namespace MorseCode.Analyzers.CodeFixes;
 ///         The provider offers no fix where a directive is between the arguments,
 ///         because the directive guards the argument at its position. It offers
 ///         no fix where the move puts a comment to the end of a line before a
-///         token on the same line.
+///         token on the same line, or where the result would not compile because
+///         of a variable or an await.
 ///     </para>
 /// </remarks>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(NamedArgumentOrderCodeFixProvider))]
@@ -52,6 +53,11 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     private const string KeepsEvaluationKey = "MC0001";
 
     private const string ChangesEvaluationKey = "MC0001.ChangesEvaluationOrder";
+
+    // ITypeParameterSymbol.AllowsRefLikeType, or null. It is newer than the Roslyn of this project. A Roslyn without it
+    // does not know the constraint either, thus no type parameter can be a ref struct there.
+    private static readonly System.Reflection.PropertyInfo? AllowsRefLikeType =
+        typeof(ITypeParameterSymbol).GetProperty(name: "AllowsRefLikeType");
 
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds => ImmutableArray.Create(item: RuleId);
@@ -79,7 +85,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
         {
             if (Find(root: root, diagnostic: diagnostic) is not { } target
                 || !KeepsTrivia(target: target)
-                || CanMove(model: model, list: target.List) is not { } keepsEvaluation)
+                || CanMove(model: model, target: target) is not { } keepsEvaluation)
             {
                 continue;
             }
@@ -129,7 +135,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                 .Where(
                     predicate: target =>
                         KeepsTrivia(target: target)
-                        && CanMove(model: model, list: target.List) is { } keepsEvaluation
+                        && CanMove(model: model, target: target) is { } keepsEvaluation
                         && (keepsEvaluation || !onlyWhereEvaluationStays))
         ];
 
@@ -172,20 +178,22 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     }
 
     // Null when the fix cannot move the arguments. That occurs when one argument declares or writes a variable
-    // that a different argument names. A new order can then put the use before the declaration or the write.
+    // that a different argument names. A new order can then put the use before the declaration or the write. It also
+    // occurs when the new order puts an await after an argument that cannot stay while the await runs.
     // Otherwise, true when the new order keeps the evaluation of the arguments.
-    private static bool? CanMove(SemanticModel model, SyntaxNode list)
+    private static bool? CanMove(SemanticModel model, Target target)
     {
         // The constructor arguments of an attribute are constants, typeof, and arrays of them, thus their
         // order has no effect.
-        if (list is not BaseArgumentListSyntax arguments)
+        if (target.List is not BaseArgumentListSyntax arguments)
         {
             return true;
         }
 
         if (arguments.Arguments.Any(
                 predicate: argument =>
-                    SetsANameOfAnother(model: model, argument: argument, arguments: arguments.Arguments)))
+                    SetsANameOfAnother(model: model, argument: argument, arguments: arguments.Arguments))
+            || PutsAnAwaitAfterAReference(model: model, arguments: arguments.Arguments, order: target.Order))
         {
             return null;
         }
@@ -203,8 +211,146 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                || (effects == 1 && evaluations.All(predicate: static evaluation => evaluation != Evaluation.Read));
     }
 
-    // True when the argument declares or writes a variable, and a different argument of the list has its name. A
-    // name before a colon is the name of a parameter or a member, and it reads no variable.
+    // True when the new order puts an argument with an await after one that was behind it, and the compiler cannot keep
+    // the value of that one while the await runs. The result then does not compile (CS4007, CS8178, or CS8325).
+    private static bool PutsAnAwaitAfterAReference(
+        SemanticModel model,
+        SeparatedSyntaxList<ArgumentSyntax> arguments,
+        IReadOnlyList<int> order) =>
+        Enumerable.Range(start: 0, count: order.Count)
+            .Where(predicate: position => HasAnAwait(argument: arguments[index: order[index: position]]))
+            .Any(
+                predicate: position =>
+                    order.Take(count: position)
+                        .Where(predicate: before => before > order[index: position])
+                        .Any(predicate: before => !StaysInAnAwait(model: model, argument: arguments[index: before])));
+
+    // An await in a lambda does not run when the argument does.
+    private static bool HasAnAwait(SyntaxNode argument) =>
+        argument.DescendantNodes(descendIntoChildren: static node => node is not AnonymousFunctionExpressionSyntax)
+            .Any(predicate: static node => node is AwaitExpressionSyntax);
+
+    // False for an argument that the compiler cannot keep while an await runs: a ref struct, also after a conversion,
+    // or a reference to a place that the async method cannot find again.
+    private static bool StaysInAnAwait(SemanticModel model, ArgumentSyntax argument)
+    {
+        TypeInfo type = model.GetTypeInfo(expression: argument.Expression);
+        ExpressionSyntax expression = WithoutWrappers(expression: argument.Expression);
+        IOperation? operation = model.GetOperation(node: expression);
+
+        return argument.RefKindKeyword.IsKind(kind: SyntaxKind.None)
+            ? !CanBeARefStruct(type: type.ConvertedType ?? type.Type)
+              && !(operation?.Parent is IArgumentOperation { Parameter.RefKind: not RefKind.None }
+                   && IsInARefStruct(model: model, expression: expression))
+            : operation is not null && HasAPlace(reference: operation);
+    }
+
+    // Parentheses, a null-forgiving operator, checked, and unchecked give the same place as the expression in them.
+    // Roslyn has no operation for them.
+    private static ExpressionSyntax WithoutWrappers(ExpressionSyntax expression) =>
+        expression switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => WithoutWrappers(expression: parenthesized.Expression),
+            CheckedExpressionSyntax check => WithoutWrappers(expression: check.Expression),
+            PostfixUnaryExpressionSyntax postfix
+                when postfix.IsKind(kind: SyntaxKind.SuppressNullableWarningExpression) =>
+                WithoutWrappers(expression: postfix.Operand),
+            _ => expression
+        };
+
+    // Not known counts as true. A type parameter with "allows ref struct" can be a ref struct, and IsRefLikeType is
+    // false for it.
+    private static bool CanBeARefStruct(ITypeSymbol? type) =>
+        type is not { IsRefLikeType: false }
+        || (type is ITypeParameterSymbol && AllowsRefLikeType?.GetValue(obj: type) is true);
+
+    // For an argument with no keyword and a parameter with in. The compiler keeps a copy of the value, but not of a
+    // field or an element in a ref struct, also through a struct in it. An object or an array on the way ends the
+    // search, because the compiler keeps that one. A call gives a value, and so does a property or an indexer that
+    // returns no reference.
+    // The compiler removes an operation that changes nothing, such as a cast to the same type or a sum with 0. Then,
+    // only a field of a ref struct has the same problem as with no operation. Versions of the compiler can remove
+    // different operations, thus each operation counts as removed.
+    private static bool IsInARefStruct(
+        SemanticModel model,
+        ExpressionSyntax expression,
+        bool isInAnOperation = false)
+    {
+        ExpressionSyntax place = WithoutWrappers(expression: expression);
+        ExpressionSyntax[] operands = [.. OperandsOf(operation: place)];
+
+        if (operands.Length > 0)
+        {
+            return operands.Any(
+                predicate: operand => IsInARefStruct(model: model, expression: operand, isInAnOperation: true));
+        }
+
+        ExpressionSyntax? receiver =
+            place switch
+            {
+                MemberAccessExpressionSyntax access => access.Expression,
+                ElementAccessExpressionSyntax access => access.Expression,
+                _ => null
+            };
+
+        ISymbol? member = model.GetSymbolInfo(expression: place).Symbol;
+
+        if (receiver is null
+            || member is { IsStatic: true } or IPropertySymbol { RefKind: RefKind.None }
+            || (isInAnOperation && member is not IFieldSymbol))
+        {
+            return false;
+        }
+
+        ITypeSymbol? type = model.GetTypeInfo(expression: receiver).Type;
+
+        return CanBeARefStruct(type: type)
+               || (type is { IsReferenceType: false }
+                   && (IsAnElementOfAReference(model: model, receiver: receiver)
+                       || IsInARefStruct(
+                           model: model,
+                           expression: receiver,
+                           isInAnOperation: isInAnOperation)));
+    }
+
+    // The operands that can be the value of an operation, or nothing for an expression that is no operation.
+    private static IEnumerable<ExpressionSyntax> OperandsOf(ExpressionSyntax operation) =>
+        operation switch
+        {
+            CastExpressionSyntax cast => [cast.Expression],
+            PrefixUnaryExpressionSyntax unary => [unary.Operand],
+            BinaryExpressionSyntax binary => [binary.Left, binary.Right],
+            ConditionalExpressionSyntax conditional => [conditional.WhenTrue, conditional.WhenFalse],
+            _ => []
+        };
+
+    // An element of an inline array has no symbol. The compiler takes a reference to it, thus the inline array must
+    // have a place too.
+    private static bool IsAnElementOfAReference(SemanticModel model, ExpressionSyntax receiver) =>
+        receiver.Parent is ElementAccessExpressionSyntax element
+        && model.GetSymbolInfo(expression: element).Symbol is null
+        && !(model.GetOperation(node: WithoutWrappers(expression: receiver)) is { } operation
+             && HasAPlace(reference: operation));
+
+    // True for a reference that the async method can find again after an await: a variable, an element of an array, a
+    // field of an object or of a type, and a field of a struct that has such a place itself. A call, a property, or an
+    // indexer that returns a reference gives it only one time. A case that is not known has no place.
+    private static bool HasAPlace(IOperation reference) =>
+        reference switch
+        {
+            IDeclarationExpressionOperation or IDiscardOperation => true,
+            { Type.IsRefLikeType: true } => false,
+            ILocalReferenceOperation
+                or IParameterReferenceOperation
+                or IInstanceReferenceOperation
+                or IArrayElementReferenceOperation
+                or IFieldReferenceOperation { Instance: null or { Type.IsReferenceType: true } } =>
+                true,
+            IFieldReferenceOperation { Instance: { } instance } => HasAPlace(reference: instance),
+            _ => false
+        };
+
+    // True when the argument declares or writes a variable, and a different argument of the list has its name.
     private static bool SetsANameOfAnother(
         SemanticModel model,
         SyntaxNode argument,
@@ -212,26 +358,112 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     {
         HashSet<string> set =
         [
-            .. argument.DescendantNodesAndSelf()
-                .SelectMany(selector: node => NamesThatItSets(model: model, node: node))
+            .. NamesOf(model: model, argument: argument, namesIn: node => NamesThatItSets(model: model, node: node))
         ];
 
         return set.Count > 0
                && arguments
                    .Where(predicate: other => other != argument)
-                   .SelectMany(selector: static other => other.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                   .Any(
-                       predicate: name =>
-                           name.Parent is not NameColonSyntax && set.Contains(item: name.Identifier.ValueText));
+                   .SelectMany(selector: other => NamesOf(model: model, argument: other, namesIn: NamesThatItUses))
+                   .Any(predicate: set.Contains);
     }
+
+    // The names that a function finds in an argument, and in the local functions that the argument names. The
+    // compiler follows the variables through a local function that the argument calls. A body can have variables of
+    // its own with the same names, and so can the body around it. Thus, a variable of such a function does not count.
+    // A function around the argument can be one that the argument names too, when a function that it calls goes back
+    // to it. Its variables are those of the call, thus they count in each other function.
+    private static IEnumerable<string> NamesOf(
+        SemanticModel model,
+        SyntaxNode argument,
+        System.Func<SyntaxNode, IEnumerable<SyntaxToken>> namesIn)
+    {
+        HashSet<SyntaxNode> functions = LocalFunctionsOf(model: model, argument: argument);
+
+        return argument.DescendantNodesAndSelf()
+            .SelectMany(selector: namesIn)
+            .Concat(
+                second: functions.SelectMany(
+                    selector: function =>
+                        function.DescendantNodes()
+                            .SelectMany(selector: namesIn)
+                            .Where(
+                                predicate: name =>
+                                    IsVariableFromOutside(
+                                        model: model,
+                                        name: name,
+                                        functions: functions.Where(
+                                            predicate: other =>
+                                                other == function || !other.Span.Contains(span: argument.Span))))))
+            .Select(selector: static name => name.ValueText);
+    }
+
+    // The local functions that an argument names, and those that their bodies name. The set stops the walk at a
+    // function that calls itself. A function that goes to a delegate, and has no call, counts too. The compiler needs
+    // a value there for each variable that it reads, and a lambda in the argument counts in the same way.
+    private static HashSet<SyntaxNode> LocalFunctionsOf(SemanticModel model, SyntaxNode argument)
+    {
+        HashSet<SyntaxNode> functions = [];
+        Queue<SyntaxNode> toRead = new([argument]);
+
+        while (toRead.Count > 0)
+        {
+            foreach (SyntaxNode function in toRead.Dequeue()
+                         .DescendantNodes()
+                         .OfType<SimpleNameSyntax>()
+                         .Select(selector: name => model.GetSymbolInfo(expression: name).Symbol)
+                         .OfType<IMethodSymbol>()
+                         .Where(predicate: static method => method.MethodKind == MethodKind.LocalFunction)
+                         .SelectMany(selector: static method => method.DeclaringSyntaxReferences)
+                         .Select(selector: static reference => reference.GetSyntax())
+                         .Where(predicate: functions.Add))
+            {
+                toRead.Enqueue(item: function);
+            }
+        }
+
+        return functions;
+    }
+
+    // True for the name of a variable that none of the functions declares.
+    private static bool IsVariableFromOutside(
+        SemanticModel model,
+        SyntaxToken name,
+        IEnumerable<SyntaxNode> functions) =>
+        name.Parent is IdentifierNameSyntax identifier
+        && model.GetSymbolInfo(expression: identifier).Symbol
+            is { Kind: SymbolKind.Local or SymbolKind.Parameter } variable
+        && !variable.DeclaringSyntaxReferences.Any(
+            predicate: declaration =>
+                functions.Any(predicate: function => function.Span.Contains(span: declaration.Span)));
+
+    private static IEnumerable<SyntaxToken> NamesThatItUses(SyntaxNode node) =>
+        node is IdentifierNameSyntax name && !NamesAMember(name: name) ? [name.Identifier] : [];
+
+    // True for a name that reads no variable. A name before a colon is the name of a parameter or a member. A name
+    // before an equals sign in an anonymous object, or in an initializer, is a member of the object that it makes.
+    private static bool NamesAMember(SyntaxNode name) =>
+        name.Parent is NameColonSyntax or NameEqualsSyntax
+        || (name.Parent is AssignmentExpressionSyntax assignment
+            && assignment.Left == name
+            && SetsAMember(assignment: assignment));
+
+    // True for a member of an object initializer or of a with expression, such as the Count = 1 of
+    // new Options { Count = 1 }. It writes the object that the expression makes, and no variable. An element of an
+    // array or of a collection can also be an assignment, and that one writes a variable.
+    private static bool SetsAMember(SyntaxNode assignment) =>
+        assignment.Parent is InitializerExpressionSyntax initializer
+        && (initializer.IsKind(kind: SyntaxKind.ObjectInitializerExpression)
+            || initializer.IsKind(kind: SyntaxKind.WithInitializerExpression));
 
     // The names of the variables that a node declares or writes. A write is an assignment, a compound
     // assignment, an increment, a decrement, or an argument with out or ref. The check compares only names.
     // Thus, each name alone counts, also the name of a field. A member of an object does not count.
-    private static IEnumerable<string> NamesThatItSets(SemanticModel model, SyntaxNode node) =>
+    private static IEnumerable<SyntaxToken> NamesThatItSets(SemanticModel model, SyntaxNode node) =>
         node switch
         {
-            SingleVariableDesignationSyntax designation => [designation.Identifier.ValueText],
+            SingleVariableDesignationSyntax designation => [designation.Identifier],
+            AssignmentExpressionSyntax assignment when SetsAMember(assignment: assignment) => [],
             AssignmentExpressionSyntax assignment => NamesIn(model: model, target: assignment.Left),
             PrefixUnaryExpressionSyntax prefix
                 when prefix.IsKind(kind: SyntaxKind.PreIncrementExpression)
@@ -250,11 +482,11 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
 
     // The names in the target of a write: a name alone, also in parentheses, and each such name of a tuple. A
     // field of a struct local or a struct parameter gives the name of that variable. A discard is no variable.
-    private static IEnumerable<string> NamesIn(SemanticModel model, ExpressionSyntax target) =>
+    private static IEnumerable<SyntaxToken> NamesIn(SemanticModel model, ExpressionSyntax target) =>
         target switch
         {
             IdentifierNameSyntax name when model.GetSymbolInfo(expression: name).Symbol is IDiscardSymbol => [],
-            IdentifierNameSyntax name => [name.Identifier.ValueText],
+            IdentifierNameSyntax name => [name.Identifier],
             ParenthesizedExpressionSyntax parenthesized => NamesIn(model: model, target: parenthesized.Expression),
             TupleExpressionSyntax tuple =>
                 tuple.Arguments.SelectMany(selector: element => NamesIn(model: model, target: element.Expression)),
@@ -267,7 +499,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
     // Thus, a write to such a field can be the first write to the variable. The new order can then put a read of
     // the variable before it (CS0170). A field of an object is not part of the variable, thus the walk stops at
     // a reference type.
-    private static IEnumerable<string> VariableOfFields(SemanticModel model, ExpressionSyntax receiver) =>
+    private static IEnumerable<SyntaxToken> VariableOfFields(SemanticModel model, ExpressionSyntax receiver) =>
         receiver switch
         {
             ParenthesizedExpressionSyntax parenthesized =>
@@ -275,7 +507,7 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
             IdentifierNameSyntax name
                 when model.GetSymbolInfo(expression: name).Symbol
                     is ILocalSymbol { Type.IsValueType: true } or IParameterSymbol { Type.IsValueType: true } =>
-                [name.Identifier.ValueText],
+                [name.Identifier],
             MemberAccessExpressionSyntax access
                 when access.IsKind(kind: SyntaxKind.SimpleMemberAccessExpression)
                      && model.GetSymbolInfo(expression: access).Symbol is IFieldSymbol { Type.IsValueType: true } =>
@@ -323,9 +555,10 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                 Stronger(first: Evaluation.Read, second: EvaluationOf(operation: instance)),
             ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation =>
                 Evaluation.Read,
-            IFieldReferenceOperation { Instance: null } => Evaluation.Read,
-            IFieldReferenceOperation { Instance: { } instance } =>
-                Stronger(first: Evaluation.Read, second: EvaluationOf(operation: instance)),
+            IFieldReferenceOperation reference =>
+                reference.Instance is { } instance
+                    ? Stronger(first: Evaluation.Read, second: EvaluationOf(operation: instance))
+                    : EvaluationOfStatic(read: reference),
             // An implicit conversion, and a conversion with as, cannot throw. An explicit conversion can: an unbox, a
             // cast to a derived type, or a numeric conversion of a value that does not fit. Thus, it is an effect.
             IConversionOperation { OperatorMethod: null } conversion
@@ -333,6 +566,30 @@ public sealed class NamedArgumentOrderCodeFixProvider : CodeFixProvider
                 EvaluationOf(operation: conversion.Operand),
             _ => Evaluation.Effect
         };
+    }
+
+    // The first read of a static field runs the static constructor of its type, which can do anything. A type with only
+    // initializers has a static constructor that the compiler declares. C# sets no time for it, thus no order of the
+    // arguments keeps that time.
+    private static Evaluation EvaluationOfStatic(IFieldReferenceOperation read) =>
+        read.Field.ContainingType.StaticConstructors.Any(
+            predicate: static constructor => !constructor.IsImplicitlyDeclared)
+        && !IsInCodeOfItsType(read: read)
+            ? Evaluation.Effect
+            : Evaluation.Read;
+
+    // The static constructor of a class or a struct starts before other code of that type runs, thus a read there does
+    // not start it. Code of a nested type and of a derived type can run before it, and so can code of the same generic
+    // type with a different type argument. C# does not give this order for the code of an interface.
+    private static bool IsInCodeOfItsType(IFieldReferenceOperation read)
+    {
+        ISymbol? code = read.SemanticModel?.GetEnclosingSymbol(position: read.Syntax.SpanStart);
+        INamedTypeSymbol type = read.Field.ContainingType;
+
+        return type.TypeKind is TypeKind.Class or TypeKind.Struct
+               && SymbolEqualityComparer.Default.Equals(
+                   x: code as INamedTypeSymbol ?? code?.ContainingType,
+                   y: type);
     }
 
     private static Evaluation Stronger(Evaluation first, Evaluation second) => first > second ? first : second;

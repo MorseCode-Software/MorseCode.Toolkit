@@ -578,6 +578,45 @@ internal sealed class ExplicitCastAnalyzerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // OfType is an extension method, and a call on a dynamic sequence finds no extension method. That call throws
+    // RuntimeBinderException. On a sequence with dynamic elements, OfType leaves out each element that the foreach
+    // converts. Thus, the advice does not name OfType. A DictionaryEntry keeps its own advice, which does not either.
+    [Test]
+    public async Task ADynamicElementGetsAdviceWithoutOfType()
+    {
+        IReadOnlyList<Diagnostic> found =
+            await AnalyzerHarness.Analyze(
+                    analyzer: new ExplicitCastAnalyzer(),
+                    source: """
+                            using System.Collections;
+                            using System.Collections.Generic;
+
+                            public static class Loops
+                            {
+                                public static void Run(dynamic sequence, IEnumerable<dynamic> values)
+                                {
+                                    foreach (string text in sequence) { _ = text; }
+                                    foreach (int number in sequence) { _ = number; }
+                                    foreach (string text in values) { _ = text; }
+                                    foreach (DictionaryEntry entry in sequence) { _ = entry; }
+                                    foreach (var value in sequence) { _ = value; }
+                                }
+                            }
+                            """)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(found.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "Avoid the explicit cast to string: the foreach casts each element; change the code so that the conversion is not necessary",
+                    "Avoid the explicit cast to int: the foreach casts each element; change the code so that the conversion is not necessary",
+                    "Avoid the explicit cast to string: the foreach casts each element; change the code so that the conversion is not necessary",
+                    "Avoid the explicit cast to DictionaryEntry: the foreach casts each element; use a generic dictionary, or suppress the rule and give the reason"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // A foreach over an IDictionary gets each DictionaryEntry from the enumerator of IDictionary. OfType reads
     // the IEnumerable, which gives a KeyValuePair for a generic dictionary, thus OfType gives no element there.
     // The advice does not name it. A type with the same name in a different namespace gets the usual advice.

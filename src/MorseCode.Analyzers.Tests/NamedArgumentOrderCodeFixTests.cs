@@ -29,6 +29,7 @@ internal sealed class NamedArgumentOrderCodeFixTests
     private const string Declarations =
         """
         using System;
+        using System.Collections.Generic;
 
         public static class Calls
         {
@@ -53,6 +54,43 @@ internal sealed class NamedArgumentOrderCodeFixTests
             public static int When(int a, bool b) => b ? a : 0;
 
             public static int Bump(ref int a) => a++;
+
+            public static int Configure(object options, int b) => options.GetHashCode() + b;
+        }
+
+        public record Shape(int X)
+        {
+            public int Size { get; init; }
+        }
+
+        public sealed class Options
+        {
+            public int Rows { get; set; }
+
+            public Grid Inner { get; } = new();
+        }
+
+        public static class First
+        {
+            public const int Limit = 3;
+
+            public static readonly int Value;
+
+            public static readonly Grid Shared = new();
+
+            static First() => Value = Calls.Next();
+        }
+
+        public static class Second
+        {
+            public static readonly int Value;
+
+            static Second() => Value = Calls.Next();
+        }
+
+        public static class Plain
+        {
+            public static readonly int Value = 4;
         }
 
         public sealed class Grid
@@ -107,6 +145,123 @@ internal sealed class NamedArgumentOrderCodeFixTests
 
     private const string End =
         """
+            }
+        }
+        """;
+
+    // The declarations for the samples with an await. Each parameter a takes its argument in a different way.
+    private const string AwaitDeclarations =
+        """
+        using System;
+        using System.Collections.Generic;
+        using System.Runtime.CompilerServices;
+        using System.Threading.Tasks;
+
+        public struct Pack
+        {
+            public int X;
+
+            public int[] Items;
+
+            public Core Core;
+
+            public Cells Cells;
+
+            public int Size => X;
+        }
+
+        public struct Core { public int X; }
+
+        [InlineArray(2)]
+        public struct Cells { private int first; }
+
+        public ref struct View
+        {
+            public int X;
+
+            public int? Maybe;
+
+            public bool Flag;
+
+            public string Name;
+
+            public nint Address;
+
+            public (int First, int Second) Pair;
+
+            public Pack Inner;
+
+            public ref int Place;
+
+            public static int Count;
+        }
+
+        public sealed class Box
+        {
+            public int V;
+
+            public Pack Inner;
+
+            public ref int this[int index] => ref V;
+
+            public ref int Item0 => ref V;
+        }
+
+        public static class Take
+        {
+            public static int Span(Span<int> a, int b) => a.Length + b;
+
+            public static int Text(ReadOnlySpan<char> a, int b) => a.Length + b;
+
+            public static int Any<T>(T a, int b) where T : allows ref struct => b;
+
+            public static int Write(ref DefaultInterpolatedStringHandler a, int b) => b;
+
+            public static int Middle(int c, Span<int> a, int b) => a.Length + b + c;
+
+            public static int Value(int a, int b) => a + b;
+
+            public static int Ref(ref int a, int b) => a + b;
+
+            public static int In(in int a, int b) => a + b;
+
+            public static int InText(in string a, int b) => a.Length + b;
+
+            public static int InAny<T>(in T a, int b) => b;
+
+            public static int Out(out int a, int b) => a = b;
+
+            public static int OutSpan(out Span<int> a, int b) { a = default; return b; }
+
+            public static ref int Get(Box box) => ref box.V;
+
+            public static ref Pack GetPack(Box box) => ref box.Inner;
+
+            public static View NewView() => default;
+
+            public static T New<T>() where T : allows ref struct => default!;
+
+            public static int Late(Func<Task<int>> run) => run().Result;
+        }
+
+        public static class Sample
+        {
+            private static int field;
+
+            public static async Task<int> Run<T, TRef>(
+                Box box,
+                int[] d,
+                int n,
+                string text,
+                bool q,
+                Pack[] packs,
+                string[] texts,
+                List<Pack> list)
+                where TRef : allows ref struct
+            {
+                await Task.Yield();
+                int result = Take.CALL;
+                return result + field;
             }
         }
         """;
@@ -516,6 +671,285 @@ internal sealed class NamedArgumentOrderCodeFixTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // The first read of a static field runs the static constructor of its type. Thus, that read is an effect, also
+    // through a field of the value. With a second effect or a read, the title says that the order changes. Before,
+    // it said only that the fix puts the arguments in order. A constant does not run the static constructor. A type
+    // that has only initializers sets no time for them, thus a read of its field stays a read.
+    [Test]
+    [Arguments("Pair(b: Second.Value, a: First.Value)", InOrderAndChangesEvaluation)]
+    [Arguments("Pair(b: Second.Value, a: x)", InOrderAndChangesEvaluation)]
+    [Arguments("Pair(b: First.Shared.Rows, a: x)", InOrderAndChangesEvaluation)]
+    [Arguments("Pair(b: Second.Value, a: First.Limit)", InOrder)]
+    [Arguments("Pair(b: First.Limit, a: x)", InOrder)]
+    [Arguments("Pair(b: Plain.Value, a: x)", InOrder)]
+    public async Task AReadOfAStaticFieldIsAnEffectWhenItsTypeHasAStaticConstructor(string call, string title)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: $"        result = Calls.{call};").ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Title))
+            .IsEquivalentTo(expected: [title], ordering: CollectionOrdering.Matching);
+    }
+
+    // The static constructor of a type has started before code of that type runs. Thus, a read of its static field
+    // there is only a read, also in a lambda and in a local function. The code of a nested type and of a derived type
+    // can run before it. The same generic type with a different type argument has its own static constructor. In each
+    // of those, the read stays an effect. The code of an interface can also run before its static constructor.
+    [Test]
+    [Arguments("class Q { static int f; static int g; static Q() { f = 1; g = 2; } static int R() => CALL; }", InOrder)]
+    [Arguments("struct Q { static int f; static int g; static Q() { f = 1; g = 2; } int R() => CALL; }", InOrder)]
+    [Arguments("class Q { static int f; static int g; static Q() { g = 2; f = CALL; } }", InOrder)]
+    [Arguments("class Q { static int f; static int g; static Q() { f = 1; } int h = CALL; }", InOrder)]
+    [Arguments(
+        "class Q(int v) : Calls2(CALL) { static int f; static int g; static Q() { f = 1; } int W => v; }",
+        InOrder)]
+    [Arguments(
+        "class Q { static int f; static int g; static Q() { f = 1; } static System.Func<int> R() => () => CALL; }",
+        InOrder)]
+    [Arguments(
+        "class Q { static int f; static int g; static Q() { f = 1; } static int R() { return L(); int L() => CALL; } }",
+        InOrder)]
+    [Arguments("class Q<T> { static int f; static int g; static Q() { f = 1; } static int R() => CALL; }", InOrder)]
+    [Arguments(
+        "class Q<T> { static int f; static int g; static Q() { f = 1; } "
+        + "static int R() => Calls2.Pair(b: Q<int>.f, a: Q<int>.g); }",
+        InOrderAndChangesEvaluation)]
+    [Arguments(
+        "class Q { static int f; static int g; static Q() { f = 1; } class N { static int R() => CALL; } }",
+        InOrderAndChangesEvaluation)]
+    [Arguments(
+        "class Q { protected static int f; protected static int g; static Q() { f = 1; } } "
+        + "class D : Q { static int R() => CALL; }",
+        InOrderAndChangesEvaluation)]
+    [Arguments(
+        "interface Q { static int f; static int g; static Q() { f = 1; } int R() => CALL; }",
+        InOrderAndChangesEvaluation)]
+    public async Task AReadOfAStaticFieldInCodeOfItsTypeIsARead(string type, string title)
+    {
+        string source =
+            "class Calls2(int v) { public int V { get; } = v; public static int Pair(int a, int b) => a - b; } "
+            + type.Replace(oldValue: "CALL", newValue: "Calls2.Pair(b: f, a: g)");
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: source)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Title))
+            .IsEquivalentTo(expected: [title], ordering: CollectionOrdering.Matching);
+    }
+
+    // An async method cannot keep a ref struct, or a reference that a call returns, while an await runs. A new order
+    // can put such an argument before the one with the await, and the result of the fix did not compile (CS4007,
+    // CS8178, or CS8325). Thus, the provider offers no fix.
+    [Test]
+    [Arguments("Span(b: await Task.FromResult(3), a: d.AsSpan())")]
+    [Arguments("Span(b: await Task.FromResult(3), a: d)")]
+    [Arguments("Span(b: await Task.FromResult(3), a: default)")]
+    [Arguments("Text(b: await Task.FromResult(3), a: text)")]
+    [Arguments("Text(b: await Task.FromResult(3), a: \"x\")")]
+    [Arguments("Any(b: await Task.FromResult(3), a: d.AsSpan())")]
+    [Arguments("Write(b: await Task.FromResult(3), a: $\"{n}\")")]
+    [Arguments("Span(b: q ? await Task.FromResult(3) : 1, a: d)")]
+    [Arguments("Middle(b: await Task.FromResult(3), c: 1, a: d)")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref Take.Get(box))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref (Take.Get(box)))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref box[0])")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref box.Item0)")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref Take.GetPack(box).X)")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref d.AsSpan()[0])")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref (q ? ref n : ref d[0]))")]
+    [Arguments("In(b: await Task.FromResult(3), a: in Take.Get(box))")]
+    [Arguments("In(b: await Task.FromResult(3), a: d.AsSpan()[0])")]
+    [Arguments("In(b: await Task.FromResult(3), a: (d.AsSpan()[0]))")]
+    [Arguments("In(b: await Task.FromResult(3), a: d.AsSpan()[^1])")]
+    [Arguments("In(b: await Task.FromResult(3), a: Take.NewView().X)")]
+    [Arguments("Out(b: await Task.FromResult(3), a: out Take.Get(box))")]
+    [Arguments("In(b: await Task.FromResult(3), a: packs.AsSpan()[0].X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: packs.AsSpan()[0].Core.X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: packs.AsSpan(1)[^1].X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: Take.NewView().Inner.X)")]
+    [Arguments("In(b: await Task.FromResult(3), a: checked(d.AsSpan()[0]))")]
+    [Arguments("In(b: await Task.FromResult(3), a: unchecked((d.AsSpan()[0])))")]
+    [Arguments("InText(b: await Task.FromResult(3), a: texts.AsSpan()[0]!)")]
+    [Arguments("In(b: await Task.FromResult(3), a: Take.GetPack(box).Cells[0])")]
+    [Arguments("Any(b: await Task.FromResult(3), a: Take.New<TRef>())")]
+    [Arguments("Any(b: await Task.FromResult(3), a: default(TRef))")]
+    public async Task NoFixIsOfferedWhenAnAwaitWouldComeAfterAReferenceOrARefStruct(string call)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: AwaitDeclarations.Replace(oldValue: "CALL", newValue: call))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // The compiler removes an operation that changes nothing, such as a cast to the same type or a sum with 0. An "in"
+    // parameter then takes the field of the ref struct itself, and the result of the fix did not compile (CS4007). A
+    // conversion with no cast can also change nothing, such as one to a tuple with different names.
+    [Test]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int)Take.NewView().X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int)(int)Take.NewView().Inner.Core.X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: checked((int)Take.NewView().Inner.X))")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: ((Pack)Take.NewView().Inner).X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (string)Take.NewView().Name)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().Name as string)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (IntPtr)Take.NewView().Address)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int?)Take.NewView().Maybe)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (int)Take.NewView().Pair.First)")]
+    [Arguments("InAny<(int, int)>(b: await Task.FromResult(3), a: Take.NewView().Pair)")]
+    [Arguments("InAny<IntPtr>(b: await Task.FromResult(3), a: Take.NewView().Address)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: +Take.NewView().X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().X + 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: 1 * Take.NewView().X)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().Place - 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().X << 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: Take.NewView().Flag || false)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: true == Take.NewView().Flag)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: true ? Take.NewView().X : 0)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: null ?? Take.NewView().Name)")]
+    [Arguments("InAny(b: await Task.FromResult(3), a: (+Take.NewView().X) * 1 + 0)")]
+    public async Task NoFixIsOfferedWhenAnOperationOnAFieldOfARefStructChangesNothing(string call)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: AwaitDeclarations.Replace(oldValue: "CALL", newValue: call))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // An override repeats no constraint. Thus, only the type parameter of the base says that it can be a ref struct.
+    [Test]
+    public async Task NoFixIsOfferedWhenAnOverrideHasATypeParameterThatCanBeARefStruct()
+    {
+        const string source =
+            """
+            using System.Threading.Tasks;
+
+            public abstract class Base
+            {
+                public abstract Task<int> Run<T>() where T : allows ref struct;
+
+                protected static T New<T>() where T : allows ref struct => default!;
+
+                protected static int Any<T>(T a, int b) where T : allows ref struct => b;
+            }
+
+            public sealed class Derived : Base
+            {
+                public override async Task<int> Run<T>() => Any(b: await Task.FromResult(3), a: New<T>());
+            }
+            """;
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: source)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // The async method can keep the place of a variable, of an element of an array, and of a field of an object. It
+    // copies the value for a parameter with in and no keyword, and for a parameter that takes a value. An await in a
+    // lambda does not run during the call. An argument with a ref struct can also move to a place after the await, and
+    // two arguments that keep their order do not count. Each of these results compiles.
+    [Test]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref n)", "Ref(a: ref n, b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref (n))", "Ref(a: ref (n), b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref d[0])", "Ref(a: ref d[0], b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref box.V)", "Ref(a: ref box.V, b: await Task.FromResult(3))")]
+    [Arguments("Ref(b: await Task.FromResult(3), a: ref field)", "Ref(a: ref field, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Ref(b: await Task.FromResult(3), a: ref box.Inner.X)",
+        "Ref(a: ref box.Inner.X, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Ref(b: await Task.FromResult(3), a: ref Take.GetPack(box).Items[0])",
+        "Ref(a: ref Take.GetPack(box).Items[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: Take.Get(box))",
+        "In(a: Take.Get(box), b: await Task.FromResult(3))")]
+    [Arguments("In(b: await Task.FromResult(3), a: box[0])", "In(a: box[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "Value(b: await Task.FromResult(3), a: d.AsSpan()[0])",
+        "Value(a: d.AsSpan()[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "Value(b: await Task.FromResult(3), a: Take.Get(box))",
+        "Value(a: Take.Get(box), b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: packs.AsSpan()[0].Items[0])",
+        "In(a: packs.AsSpan()[0].Items[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: Take.GetPack(box).X)",
+        "In(a: Take.GetPack(box).X, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: text.AsSpan().Length)",
+        "In(a: text.AsSpan().Length, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: packs.AsSpan()[0].Size)",
+        "In(a: packs.AsSpan()[0].Size, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: (int)d.AsSpan()[0])",
+        "In(a: (int)d.AsSpan()[0], b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: packs.AsSpan()[0].X + 1)",
+        "In(a: packs.AsSpan()[0].X + 1, b: await Task.FromResult(3))")]
+    [Arguments(
+        "In(b: await Task.FromResult(3), a: text.AsSpan().Length + 0)",
+        "In(a: text.AsSpan().Length + 0, b: await Task.FromResult(3))")]
+    [Arguments(
+        "InAny<long>(b: await Task.FromResult(3), a: Take.NewView().X)",
+        "InAny<long>(a: Take.NewView().X, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Value(b: await Task.FromResult(3), a: Take.NewView().X + 0)",
+        "Value(a: Take.NewView().X + 0, b: await Task.FromResult(3))")]
+    [Arguments("In(b: await Task.FromResult(3), a: list[0].X)", "In(a: list[0].X, b: await Task.FromResult(3))")]
+    [Arguments("In(b: await Task.FromResult(3), a: View.Count)", "In(a: View.Count, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Any(b: await Task.FromResult(3), a: Take.New<T>())",
+        "Any(a: Take.New<T>(), b: await Task.FromResult(3))")]
+    [Arguments(
+        "InAny(b: await Task.FromResult(3), a: default(T))",
+        "InAny(a: default(T), b: await Task.FromResult(3))")]
+    [Arguments("Out(b: await Task.FromResult(3), a: out _)", "Out(a: out _, b: await Task.FromResult(3))")]
+    [Arguments(
+        "OutSpan(b: await Task.FromResult(3), a: out Span<int> s)",
+        "OutSpan(a: out Span<int> s, b: await Task.FromResult(3))")]
+    [Arguments(
+        "Span(b: Take.Late(async () => await Task.FromResult(3)), a: d)",
+        "Span(a: d, b: Take.Late(async () => await Task.FromResult(3)))")]
+    [Arguments(
+        "Middle(b: n, c: await Task.FromResult(3), a: d)",
+        "Middle(c: await Task.FromResult(3), a: d, b: n)")]
+    [Arguments(
+        "Middle(a: [1, 2], b: await Task.FromResult(3), c: 1)",
+        "Middle(c: 1, a: [1, 2], b: await Task.FromResult(3))")]
+    public async Task AnArgumentThatStaysWhileAnAwaitRunsGetsTheFix(string call, string expected)
+    {
+        string source = AwaitDeclarations.Replace(oldValue: "CALL", newValue: call);
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await CodeFixHarness.Offers(
+                    analyzer: new NamedArgumentOrderAnalyzer(),
+                    provider: new NamedArgumentOrderCodeFixProvider(),
+                    source: source)
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Result))
+            .IsEquivalentTo(
+                expected: [source.Replace(oldValue: call, newValue: expected)],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // One argument declares a variable, and a different argument names it. A new order can put the use before the
     // declaration, thus the provider offers no fix.
     [Test]
@@ -555,6 +989,108 @@ internal sealed class NamedArgumentOrderCodeFixTests
     {
         IReadOnlyList<CodeFixHarness.Offer> offers =
             await Offers(body: "        " + statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // An argument that calls a local function runs its body, and the compiler follows the variables through that
+    // body. Thus, a write or a read there counts as one in the argument, also through a second local function. The
+    // result of the fix did not compile for the first six samples (CS0165). A local function that goes to a
+    // delegate counts too, because the compiler needs a value for each variable that it reads at that place. The
+    // last two samples show that a walk through functions that call themselves or each other ends.
+    [Test]
+    [Arguments("int n; result = Calls.Pair(b: Set(), a: n); int Set() { n = 5; return 1; }")]
+    [Arguments("int n; result = Calls.Pair(b: Outer(), a: n); int Outer() => Set(); int Set() { n = 5; return 1; }")]
+    [Arguments("int n; result = Calls.Pair(b: Set(), a: Get()); int Set() { n = 5; return 1; } int Get() => n;")]
+    [Arguments("int n; result = Calls.Pair(b: n = 5, a: Get()); int Get() => n;")]
+    [Arguments("int n; result = Calls.Pair(b: n = 5, a: Calls.Use(0, Get)); int Get() => n;")]
+    [Arguments("int n; result = Calls.Pair(b: Set<int>(), a: n); int Set<T>() { n = 5; return 1; }")]
+    [Arguments("int n = 1; result = Calls.Pair(b: Down(2), a: n); int Down(int v) => v == 0 ? n = 5 : Down(v - 1);")]
+    [Arguments(
+        "int n = 1; result = Calls.Pair(b: Even(2), a: n); "
+        + "int Even(int v) => v == 0 ? 1 : Odd(v - 1); int Odd(int v) => v == 0 ? n = 5 : Even(v - 1);")]
+    public async Task NoFixIsOfferedWhenALocalFunctionUsesAVariableThatADifferentArgumentUses(string statements)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: "        " + statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
+    }
+
+    // A local function that writes no variable from outside its body does not stop the fix. Its own parameters and
+    // variables are not the ones of the call, also when they have the same name.
+    [Test]
+    [Arguments("Format(n)", "static int Format(int v) => v + 1;")]
+    [Arguments("Format(n)", "static int Format(int n) { n++; return n; }")]
+    [Arguments("Format()", "static int Format() { int n = 1; n++; return n; }")]
+    [Arguments("Format()", "int Format() => n + 1;")]
+    [Arguments("Format()", "int Format() { m = 5; return m; }")]
+    [Arguments("Format(2)", "static int Format(int v) => v == 0 ? 0 : Format(v - 1);")]
+    [Arguments(
+        "Format(2)",
+        "static int Format(int v) => v == 0 ? 1 : Other(v - 1); static int Other(int v) => v == 0 ? 0 : Format(v - 1);")]
+    public async Task ALocalFunctionThatWritesNoVariableOfADifferentArgumentGetsTheFix(string call, string function)
+    {
+        string body = $"        int n = 1; int m = 2; result = Calls.Pair(b: {call}, a: n) + m; {function}";
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => (offer.Key ?? string.Empty, offer.Result)))
+            .IsEquivalentTo(
+                expected:
+                [
+                    (ChangesEvaluationKey,
+                        Source(body: body.Replace(oldValue: $"b: {call}, a: n", newValue: $"a: n, b: {call}")))
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A variable of a local function that the argument calls belongs to that function, also when a local function in it
+    // uses the variable. Thus, it is not the variable of the call that has the same name. Before, the provider offered
+    // no fix for these samples. In the last one, the function calls itself, and each call has its own variable.
+    [Test]
+    [Arguments(
+        "Outer()",
+        "static int Outer() { int n = 2; return Inner() + n; int Inner() { n = 5; return n; } }")]
+    [Arguments(
+        "Outer(2)",
+        "static int Outer(int n) { return Inner() + n; int Inner() { n = 5; return Deep(); int Deep() => n++; } }")]
+    [Arguments(
+        "Outer(2)",
+        "static int Outer(int n) { return n == 0 ? 0 : Inner(); int Inner() { n--; return Outer(n); } }")]
+    public async Task AVariableOfALocalFunctionAroundADifferentOneDoesNotStopTheFix(string call, string function)
+    {
+        string body = $"        int n = 1; result = Calls.Pair(b: {call}, a: n); {function}";
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => (offer.Key ?? string.Empty, offer.Result)))
+            .IsEquivalentTo(
+                expected:
+                [
+                    (ChangesEvaluationKey,
+                        Source(body: body.Replace(oldValue: $"b: {call}, a: n", newValue: $"a: n, b: {call}")))
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The call is in a local function, and a function that it calls also calls the function around the call. That
+    // function is thus one that the argument names, but its variable is still the one of the call. The result of the
+    // fix did not compile for the first sample (CS0165) without that difference.
+    [Test]
+    [Arguments(
+        "int Outer(int v) { int n; return v == 0 ? 0 : Calls.Pair(b: Inner(), a: n); "
+        + "int Inner() { n = 5; return Outer(0); } }")]
+    [Arguments(
+        "int Outer(int v) { int n = 1; return v == 0 ? 0 : Calls.Pair(b: Inner(), a: n); "
+        + "int Inner() { return Set() + Outer(0); int Set() { n = 5; return 1; } } }")]
+    public async Task NoFixIsOfferedWhenAFunctionWritesAVariableOfTheFunctionAroundTheCall(string function)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: $"        result = Outer(1); {function}")
+                .ConfigureAwait(continueOnCapturedContext: false);
 
         await Assert.That(offers).IsEmpty();
     }
@@ -600,6 +1136,57 @@ internal sealed class NamedArgumentOrderCodeFixTests
                             newValue: "Pair(a: p.Owner.Rows, b: p.Owner.Rows = 3)"))
                 ],
                 ordering: CollectionOrdering.Matching);
+    }
+
+    // A member of an object initializer or of a with expression belongs to the object that the argument makes. The
+    // name of a member of an anonymous object belongs to it too. None of them writes or reads a variable, thus a
+    // different argument can have the same name. Before, the provider offered no fix for each of these calls.
+    [Test]
+    [Arguments(
+        "Configure(b: grid.Rows, options: new Options { Rows = 1 })",
+        "Configure(options: new Options { Rows = 1 }, b: grid.Rows)")]
+    [Arguments(
+        "Configure(b: Rows++, options: new Options { Rows = 1 })",
+        "Configure(options: new Options { Rows = 1 }, b: Rows++)")]
+    [Arguments(
+        "Configure(b: grid.Rows, options: new Options { Inner = { Rows = 1 } })",
+        "Configure(options: new Options { Inner = { Rows = 1 } }, b: grid.Rows)")]
+    [Arguments(
+        "Configure(b: X, options: shape with { X = 5 })",
+        "Configure(options: shape with { X = 5 }, b: X)")]
+    [Arguments(
+        "Configure(b: Rows++, options: new { Rows = 2 })",
+        "Configure(options: new { Rows = 2 }, b: Rows++)")]
+    public async Task TheNameOfAMemberThatAnInitializerSetsDoesNotStopTheFix(string call, string expected)
+    {
+        string body = $"        int Rows = 1; int X = 2; Shape shape = new(X: X); result = Calls.{call} + Rows;";
+
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: body).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers.Select(selector: static offer => offer.Result))
+            .IsEquivalentTo(
+                expected: [Source(body: body.Replace(oldValue: call, newValue: expected))],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // An initializer can also write a variable. An element of an array or of a collection can be an assignment, and
+    // so can the value that a member gets. An anonymous object can read a variable in the value of a member. The
+    // provider offers no fix when a different argument names that variable.
+    [Test]
+    [Arguments("int y; result = Calls.Configure(b: new[] { y = 5, 2 }.Length, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: new List<int> { (y = 5), 2 }.Count, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: new Options { Rows = (y = 5) }.Rows, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: new Options { Rows = y = 5 }.Rows, options: y);")]
+    [Arguments("int y; result = Calls.Configure(b: y = 5, options: new { y });")]
+    [Arguments("int y; result = Calls.Configure(b: y = 5, options: new { Rows = y });")]
+    [Arguments("int y; result = Calls.Configure(b: y = 5, options: new Options { Rows = y });")]
+    public async Task NoFixIsOfferedWhenAnInitializerUsesAVariableThatADifferentArgumentUses(string statements)
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(body: "        " + statements).ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(offers).IsEmpty();
     }
 
     // A discard is not a variable, thus two of them do not name each other. A name before a colon is the name of a

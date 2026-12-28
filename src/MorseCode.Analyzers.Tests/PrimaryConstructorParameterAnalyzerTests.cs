@@ -42,8 +42,34 @@ internal sealed class PrimaryConstructorParameterAnalyzerTests
 
         await Assert.That(found[0].GetMessage())
             .IsEqualTo(
-                expected: "The primary constructor parameter value of Holder is not in: write in, or copy the value "
-                          + "to a field");
+                expected: "The primary constructor parameter value of Holder is not in: write in, and copy the "
+                          + "value to a field if a member reads it");
+    }
+
+    // The copy to a field does not remove the report. With no modifier, a member can still read and write the
+    // parameter. Thus, the message asks for in, and the copy is for a member that reads the value. With in and the
+    // copy, the rule has no report. Before, the message gave the copy as a second way out.
+    [Test]
+    public async Task ACopyToAFieldWithoutInIsReportedAndTheMessageAsksForBoth()
+    {
+        IReadOnlyList<Diagnostic> copied =
+            await Analyze(source: CopyToAField(parameter: "int value"))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        IReadOnlyList<Diagnostic> both =
+            await Analyze(source: CopyToAField(parameter: "in int value"))
+                .ConfigureAwait(continueOnCapturedContext: false);
+
+        await Assert.That(copied.Select(selector: static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+                expected:
+                [
+                    "The primary constructor parameter value of Both is not in: write in, and copy the value to a "
+                    + "field if a member reads it"
+                ],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(both).IsEmpty();
     }
 
     // A parameter by reference: ref, out, ref readonly, and scoped ref. The compiler refuses a member that uses
@@ -229,8 +255,8 @@ internal sealed class PrimaryConstructorParameterAnalyzerTests
 
         await Assert.That(found[0].GetMessage())
             .IsEqualTo(
-                expected: "The primary constructor parameter values of Open is not in: write scoped in, or copy the "
-                          + "value to a field");
+                expected: "The primary constructor parameter values of Open is not in: write scoped in, and copy "
+                          + "the value to a field if a member reads it");
     }
 
     // An in parameter of the constructor of a ref struct lets the result capture the reference. Thus, a caller
@@ -265,11 +291,12 @@ internal sealed class PrimaryConstructorParameterAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "The primary constructor parameter value of Number is not in: write scoped in, or copy the value "
-                    + "to a field",
-                    "The primary constructor parameter values of Open is not in: write scoped in, or copy the value "
-                    + "to a field",
-                    "The primary constructor parameter value of Plain is not in: write in, or copy the value to a field"
+                    "The primary constructor parameter value of Number is not in: write scoped in, and copy the "
+                    + "value to a field if a member reads it",
+                    "The primary constructor parameter values of Open is not in: write scoped in, and copy the "
+                    + "value to a field if a member reads it",
+                    "The primary constructor parameter value of Plain is not in: write in, and copy the value "
+                    + "to a field if a member reads it"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
@@ -297,8 +324,8 @@ internal sealed class PrimaryConstructorParameterAnalyzerTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "The primary constructor parameter values of Open is not in: write scoped in, or copy the value "
-                    + "to a field"
+                    "The primary constructor parameter values of Open is not in: write scoped in, and copy the "
+                    + "value to a field if a member reads it"
                 ],
                 ordering: CollectionOrdering.Matching);
     }
@@ -345,6 +372,17 @@ internal sealed class PrimaryConstructorParameterAnalyzerTests
         await Assert.That(Covered(found: found)).IsEquivalentTo(expected: ["value"], ordering: CollectionOrdering.Matching);
         await Assert.That(found[0].Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(expected: 5);
     }
+
+    // A class that copies its parameter to a field, and a member that reads the field.
+    private static string CopyToAField(string parameter) =>
+        $$"""
+          public class Both({{parameter}})
+          {
+              private readonly int value = value;
+
+              public int Next() => this.value + 1;
+          }
+          """;
 
     private static Task<IReadOnlyList<Diagnostic>> Analyze(string source) =>
         AnalyzerHarness.Analyze(analyzer: new PrimaryConstructorParameterAnalyzer(), source: source);

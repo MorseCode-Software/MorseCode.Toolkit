@@ -21,10 +21,10 @@ public sealed class Holder(in int value)    // No report.
 }
 ```
 
-The message names the parameter and the type:
+The message names the parameter and the type. From version 0.1.4, it reads:
 
 ```text
-warning MC0003: The primary constructor parameter value of Holder is not in: write in, or copy the value to a field
+warning MC0003: The primary constructor parameter value of Holder is not in: write in, and copy the value to a field if a member reads it
 ```
 
 ## Why `in`
@@ -79,11 +79,25 @@ when the code runs:
 - **A `dynamic` argument.** `new Holder(value)` with a `dynamic` value is bound when the code runs,
   and that binding doesn't pass a value to an `in` parameter. It throws `RuntimeBinderException`,
   rebuilt or not.
-- **A serializer or a container that matches the parameter types of a constructor.**
-  `System.Text.Json` throws `InvalidOperationException` when it deserializes a type through a
-  constructor with an `in` parameter, because the type of that parameter is now a reference. A
-  dependency injection container that reads the parameter types of a constructor can refuse it in
-  the same way, so try yours before you change a type that it creates.
+- **A serializer that matches the parameter types of a constructor.** `System.Text.Json` throws
+  `InvalidOperationException` when it deserializes a type through a constructor with an `in`
+  parameter, because the type of that parameter is now a reference. `Newtonsoft.Json` deserializes
+  such a type.
+- **A dependency injection container.** `Microsoft.Extensions.DependencyInjection` can't create a
+  type through a constructor with an `in` parameter. It throws `InvalidOperationException`, and so
+  does `ActivatorUtilities.CreateInstance`:
+
+  ```text
+  Unable to resolve service for type 'IClock&' while attempting to activate 'Greeter'.
+  ```
+
+  Where you give `CreateInstance` a value for that parameter, the message is
+  `A suitable constructor for type 'Greeter' could not be located`. The same goes for
+  `ActivatorUtilities.CreateFactory` when one of its argument types is for that parameter. Without
+  one, `CreateFactory` throws `ArgumentException`, with the message `Type must not be ByRef`. A
+  registration that calls the constructor itself works, such as
+  `services.AddTransient(provider => new Greeter(provider.GetRequiredService<IClock>()))`. Another
+  container can refuse the type too, so try yours before you change a type that it creates.
 
 An expression tree, such as `value => new Holder(value)`, and
 `Activator.CreateInstance(typeof(Holder), 4)` keep working.
