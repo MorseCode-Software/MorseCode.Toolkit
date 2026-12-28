@@ -80,7 +80,7 @@ one: see [Continuation rules](continuation-rules.md).
 - **A continuation cannot skip the constructor by mistake.** It must return a
   `Constructed<TResult>`, and only `Construct` makes one, so a `Create` method that forgets the call
   does not compile. The compiler does accept `null!`, and the result of a handle made with
-  `Constructor.From`. The analyzer reports both, as MC1003 and MC1004 in
+  `Constructor.From`. The analyzer reports both, as MC0103 and MC0104 in
   [Continuation rules](continuation-rules.md).
 - **A base can wrap the work of its subclass.** The base calls the continuation. It can do work
   before the call, and after it, for example inside a transaction:
