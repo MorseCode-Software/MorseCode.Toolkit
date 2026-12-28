@@ -365,6 +365,47 @@ public sealed class VirtualizingItemsControlTests
             .IsEqualTo(expected: "VirtualizingItemsControl sets ItemsSource itself. Set Source instead.");
     }
 
+    // An app can catch the exception. The control then still shows its source, and scrolls.
+    [Test]
+    public async Task TheControlShowsItsSourceAfterItRefusesAnItemsSource()
+    {
+        VirtualModel model = new(total: 1000);
+
+        (int refused, IReadOnlyList<string> before, IReadOnlyList<string> after, IReadOnlyList<string> requested) =
+            await ShownVirtual.Run(
+                model: model,
+                test: shown =>
+                {
+                    IReadOnlyList<string> atStart = shown.Texts;
+                    int exceptions = 0;
+
+                    foreach (List<int>? items in new[] { new List<int> { 1, 2, 3 }, null })
+                    {
+                        try
+                        {
+                            shown.List.ItemsSource = items;
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            exceptions++;
+                        }
+
+                        shown.Settle();
+                    }
+
+                    IReadOnlyList<string> afterRefusal = shown.Texts;
+                    model.Request(position: 500);
+                    shown.Settle();
+
+                    return (exceptions, atStart, afterRefusal, shown.Texts);
+                });
+
+        await Assert.That(refused).IsEqualTo(expected: 2);
+        await Assert.That(after).IsEquivalentTo(expected: before, ordering: CollectionOrdering.Matching);
+        await Assert.That(requested).Contains(expected: "Row 500");
+        await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [500]);
+    }
+
     [Test]
     public async Task APlaceholderWithNoTemplateShowsNoTextAndHasAHeight()
     {

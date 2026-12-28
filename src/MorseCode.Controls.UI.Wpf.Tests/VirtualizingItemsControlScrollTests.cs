@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using MorseCode.Controls.UI.Tests;
 using SodaFlow.Functional;
 using TUnit.Assertions;
@@ -141,6 +142,73 @@ public sealed class VirtualizingItemsControlScrollTests
         await Assert.That(before).IsEqualTo(expected: 0);
         await Assert.That(texts).Contains(expected: "Row 500");
         await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [500]);
+    }
+
+    // A panel that does not virtualize has a container for the row before the scroll. Thus, only the place of the
+    // container says that the first scroll did nothing.
+    [Test]
+    public async Task ARequestScrollsAgainWhenTheFirstScrollDoesNotShowTheRow()
+    {
+        VirtualModel model = new(total: 20);
+
+        IReadOnlyList<string> texts =
+            await ShownVirtual.Run(
+                model: model,
+                options: new VirtualOptions
+                {
+                    Panel =
+                        Maybe<Func<ItemsPanelTemplate>>.Some(
+                            value: static () => ShownVirtual.PanelTemplate<StackPanel>())
+                },
+                test: shown =>
+                {
+                    bool isFirst = true;
+
+                    ShownVirtual.Descendants<StackPanel>(element: shown.List).First().RequestBringIntoView +=
+                        (_, e) =>
+                        {
+                            e.Handled = isFirst;
+                            isFirst = false;
+                        };
+
+                    model.Request(position: 19);
+                    shown.Settle();
+
+                    return shown.Texts;
+                });
+
+        await Assert.That(texts).Contains(expected: "Row 19");
+        await Assert.That(model.ScrollReports).IsEquivalentTo(expected: [19]);
+    }
+
+    // A hidden list cannot scroll. A list that has a container for each row must not take the call for done.
+    [Test]
+    public async Task ScrollIntoViewOnAHiddenListThatHasEachRowScrollsWhenTheListShows()
+    {
+        VirtualModel model = new(total: 20);
+
+        IReadOnlyList<string> texts =
+            await ShownVirtual.Run(
+                model: model,
+                options: new VirtualOptions
+                {
+                    Panel =
+                        Maybe<Func<ItemsPanelTemplate>>.Some(
+                            value: static () => ShownVirtual.PanelTemplate<StackPanel>())
+                },
+                test: static shown =>
+                {
+                    shown.Parent.Visibility = Visibility.Collapsed;
+                    shown.Settle();
+                    shown.List.ScrollIntoView(index: 19);
+                    shown.Settle();
+                    shown.Parent.Visibility = Visibility.Visible;
+                    shown.Settle();
+
+                    return shown.Texts;
+                });
+
+        await Assert.That(texts).Contains(expected: "Row 19");
     }
 
     [Test]
